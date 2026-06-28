@@ -6,8 +6,8 @@
 
 import type { SswStatsRow } from "../../src/types/intel.js";
 import { describe, expect, it } from "vitest";
-import { calculateGap } from "../src/cross-analyzer.js";
-import type { LaborStats, SupportOrgStats } from "../src/data-fetcher.js";
+import { calculateGap } from "../../src/core/cross-analyzer.js";
+import type { LaborStats, SupportOrgStats } from "../../src/core/data-fetcher.js";
 
 describe("calculateGap", () => {
   const baseLaborStats: LaborStats[] = [

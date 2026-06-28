@@ -6,9 +6,9 @@
 
 import type { SswStatsRow } from "../../src/types/intel.js";
 import { describe, expect, it, vi } from "vitest";
-import { InMemoryCache } from "../src/cache.js";
-import type { DataFetcher, LaborStats, SupportOrgStats } from "../src/data-fetcher.js";
-import { IntelEngine } from "../src/engine.js";
+import { InMemoryCache } from "../../src/core/cache.js";
+import type { DataFetcher, LaborStats, SupportOrgStats } from "../../src/core/data-fetcher.js";
+import { IntelEngine } from "../../src/core/engine.js";
 
 function createFakeDataFetcher(overrides?: Partial<DataFetcher>): DataFetcher {
   return {
