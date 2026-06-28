@@ -1,0 +1,70 @@
+# 外国人労働者の賃金（在留資格区分別） — 年次推移（令和元年〜令和5年 / 2019〜2023）
+# Foreign workers' wage by visa-status category — annual time series (2019–2023)
+# Upah pekerja asing per kategori status visa — deret waktu tahunan (2019–2023)
+#
+# 出典 / Source / Sumber:
+#   厚生労働省「賃金構造基本統計調査」（一般労働者・外国人労働者第1表）
+#   Ministry of Health, Labour and Welfare, "Basic Survey on Wage Structure" — Foreign Workers Table 1
+#   Kementerian Kesehatan, Tenaga Kerja, dan Kesejahteraan, "Survei Dasar Struktur Upah"
+#   令和5年: https://www.mhlw.go.jp/toukei/itiran/roudou/chingin/kouzou/z2023/index.html
+#   令和4年: https://www.mhlw.go.jp/toukei/itiran/roudou/chingin/kouzou/z2022/index.html
+#   令和3年: https://www.jil.go.jp/kokunai/blt/backnumber/2022/06/c_01.html
+#   令和2年: https://www.mhlw.go.jp/toukei/itiran/roudou/chingin/kouzou/z2020/index.html
+#   令和元年: https://www.mhlw.go.jp/toukei/itiran/roudou/chingin/kouzou/z2019/index.html
+#   JILPT 解説: https://www.jil.go.jp/kokunai/blt/backnumber/2024/06/c_01.html
+#
+# ライセンス / License / Lisensi: 政府標準利用規約 第2.0版 (CC BY 4.0 互換)
+# 単位 / Unit: 円（所定内給与額、円・整数）/ JPY (scheduled monthly wage)
+#
+# 値の定義 / Value definition:
+#   monthlyWageYen : 6月分として支給された所定内給与額の平均（一般労働者）。所得税等控除前。
+#                    超過労働給与額（時間外手当等）は含まれない。
+#                    Monthly scheduled wage paid for June (general workers), pre-tax,
+#                    excluding overtime / late-night / holiday allowances.
+#   ageAvgYears    : 平均年齢 / Average age
+#   tenureAvgYears : 平均勤続年数 / Average tenure (years)
+#
+# 在留資格区分 / Visa status categories:
+#   total                 : 外国人労働者計 / All foreign workers
+#   professional_technical: 専門的・技術的分野（特定技能を除く）
+#   ssw                   : 特定技能（1号・2号）
+#   status_based          : 身分に基づくもの（永住者・配偶者・定住者）
+#   technical_intern      : 技能実習
+#   other                 : その他（特定活動及び留学以外の資格外活動）
+#
+# 注 / Notes:
+#   - 「特定技能」区分は 2020 年（令和2年）調査から集計開始。それ以前は値なし。
+#   - 標本誤差や報告対象事業所の範囲変更により年次間比較には注意。
+#   - 「留学（資格外活動）」の一般労働者賃金は調査対象外（別途短時間労働者表に掲載）。
+#
+# カラム / Columns:
+#   year, visaStatus, monthlyWageYen, ageAvgYears, tenureAvgYears, asOf
+year,visaStatus,monthlyWageYen,ageAvgYears,tenureAvgYears,asOf
+2019,total,223100,32.7,3.0,2019-06-30
+2019,professional_technical,324300,33.5,2.9,2019-06-30
+2019,status_based,244600,42.5,5.4,2019-06-30
+2019,technical_intern,156900,26.4,1.6,2019-06-30
+2019,other,214900,30.1,2.4,2019-06-30
+2020,total,218100,32.5,3.1,2020-06-30
+2020,professional_technical,302200,33.0,2.8,2020-06-30
+2020,ssw,174600,28.3,2.1,2020-06-30
+2020,status_based,257000,42.8,5.5,2020-06-30
+2020,technical_intern,161700,26.0,1.6,2020-06-30
+2021,total,228100,32.7,3.4,2021-06-30
+2021,professional_technical,326500,32.9,3.3,2021-06-30
+2021,ssw,194900,28.0,2.0,2021-06-30
+2021,status_based,270600,43.2,6.1,2021-06-30
+2021,technical_intern,164100,26.0,1.6,2021-06-30
+2021,other,189600,29.4,2.3,2021-06-30
+2022,total,248400,32.9,3.3,2022-06-30
+2022,professional_technical,299600,32.0,3.1,2022-06-30
+2022,ssw,205700,28.5,2.2,2022-06-30
+2022,status_based,280700,44.1,5.9,2022-06-30
+2022,technical_intern,177800,26.1,1.7,2022-06-30
+2022,other,220900,30.5,2.4,2022-06-30
+2023,total,232600,33.0,3.2,2023-06-30
+2023,professional_technical,296700,31.8,3.0,2023-06-30
+2023,ssw,198000,28.9,2.4,2023-06-30
+2023,status_based,264800,44.7,5.7,2023-06-30
+2023,technical_intern,181700,26.2,1.7,2023-06-30
+2023,other,231300,30.8,2.5,2023-06-30

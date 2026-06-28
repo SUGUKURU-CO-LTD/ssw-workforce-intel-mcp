@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<!--
+  Workforce Intel — 市場マップ (都道府県別 Gap Score ヒートマップ)
+  Workforce Intel — Market Map (Prefecture Gap Score Heatmap)
+  Workforce Intel — Peta Pasar (Heatmap Gap Score per Prefektur)
+-->
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <title>Workforce Intel — 市場マップ</title>
+  <script type="importmap">
+  {
+    "imports": {
+      "@modelcontextprotocol/ext-apps": "https://cdn.jsdelivr.net/npm/@modelcontextprotocol/ext-apps@1.7.1/dist/src/app-with-deps.js"
+    }
+  }
+  </script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #fff;
+      --fg: #1a1a2e;
+      --accent: #e76f51;
+      --muted: #6b7280;
+      --border: #e5e7eb;
+      --gap-high: #e63946;
+      --gap-mid: #f4a261;
+      --gap-low: #2a9d8f;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root { --bg: #0f172a; --fg: #e2e8f0; --border: #334155; }
+    }
+    body { background: var(--bg); color: var(--fg); min-height: 100vh; }
+    #container { display: flex; flex-direction: column; height: 100vh; }
+    #header { padding: 12px 16px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+    #header h1 { font-size: 14px; font-weight: 600; }
+    #header .subtitle { font-size: 11px; color: var(--muted); }
+    #map-area { flex: 1; position: relative; overflow: hidden; }
+    #map-svg { width: 100%; height: 100%; }
+    .prefecture { stroke: var(--border); stroke-width: 0.5; cursor: pointer; transition: opacity 0.15s; }
+    .prefecture:hover { opacity: 0.8; stroke-width: 1.5; stroke: var(--fg); }
+    .prefecture.selected { stroke: var(--fg); stroke-width: 2; }
+    #tooltip {
+      position: absolute; pointer-events: none; background: rgba(15,23,42,0.9);
+      color: #f8fafc; border-radius: 6px; padding: 8px 12px; font-size: 12px;
+      max-width: 180px; display: none; z-index: 10; box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+    }
+    #tooltip .name { font-weight: 600; margin-bottom: 4px; }
+    #tooltip .score { color: var(--accent); font-size: 14px; font-weight: 700; }
+    #legend {
+      position: absolute; bottom: 16px; right: 16px;
+      background: var(--bg); border: 1px solid var(--border);
+      border-radius: 8px; padding: 10px 14px; font-size: 11px;
+    }
+    #legend h3 { font-size: 11px; font-weight: 600; margin-bottom: 6px; color: var(--muted); }
+    #legend-bar { width: 120px; height: 8px; border-radius: 4px; margin-bottom: 4px; background: linear-gradient(to right, var(--gap-low), var(--gap-mid), var(--gap-high)); }
+    #legend-labels { display: flex; justify-content: space-between; }
+    #loading { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
+    .spinner { width: 32px; height: 32px; border: 3px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    #error-msg { color: var(--accent); font-size: 13px; text-align: center; padding: 16px; display: none; }
+    #attribution { position: absolute; bottom: 8px; left: 16px; font-size: 10px; color: var(--muted); }
+    #industry-badge { background: var(--accent); color: #fff; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; }
+    /* Phase D-2: 案件作成パネル / Case create panel / Panel pembuatan kasus */
+    #case-panel {
+      position: absolute; top: 16px; left: 16px; z-index: 20;
+      background: var(--bg); border: 1px solid var(--border); border-radius: 10px;
+      padding: 14px 16px; min-width: 220px; max-width: 280px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.15); display: none;
+      animation: slideIn 0.18s ease-out;
+    }
+    @keyframes slideIn { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: translateY(0); } }
+    #case-panel h3 { font-size: 13px; font-weight: 700; margin-bottom: 6px; }
+    #case-panel .pref-name { color: var(--accent); font-size: 16px; font-weight: 700; margin-bottom: 4px; }
+    #case-panel .gap-info { font-size: 11px; color: var(--muted); margin-bottom: 10px; }
+    #case-panel-close { position: absolute; top: 8px; right: 10px; background: none; border: none; cursor: pointer; font-size: 16px; color: var(--muted); }
+    #btn-create-case {
+      display: block; width: 100%; padding: 8px 0; background: var(--accent); color: #fff;
+      border: none; border-radius: 6px; font-size: 13px; font-weight: 600; cursor: pointer;
+      text-align: center; transition: opacity 0.15s;
+    }
+    #btn-create-case:hover { opacity: 0.85; }
+    #btn-create-case:disabled { opacity: 0.4; cursor: not-allowed; }
+  </style>
+</head>
+<body>
+<div id="container">
+  <div id="header">
+    <div>
+      <h1>Workforce Intel — 市場マップ</h1>
+      <div class="subtitle">空白地域 Gap Score ヒートマップ / Underserved Region Heatmap</div>
+    </div>
+    <span id="industry-badge">—</span>
+  </div>
+  <div id="map-area">
+    <svg id="map-svg"><title>市場マップ / Market Map</title></svg>
+    <div id="loading"><div class="spinner"></div><span style="font-size:13px;color:var(--muted)">データを読み込み中…（AI がツールを呼ぶと即時表示）</span></div>
+    <div id="error-msg"></div>
+    <div id="tooltip">
+      <div class="name" id="tt-name"></div>
+      <div>Gap Score: <span class="score" id="tt-score"></span></div>
+      <div id="tt-extra" style="color:var(--muted);font-size:11px;margin-top:4px"></div>
+    </div>
+    <div id="legend">
+      <h3>Gap Score</h3>
+      <div id="legend-bar"></div>
+      <div id="legend-labels"><span>低</span><span>高</span></div>
+    </div>
+    <div id="attribution"></div>
+    <!-- Phase D-2: 案件作成パネル / Case create panel / Panel pembuatan kasus -->
+    <div id="case-panel">
+      <button type="button" id="case-panel-close" aria-label="閉じる">×</button>
+      <h3>📌 この地域で案件作成</h3>
+      <div class="pref-name" id="panel-pref-name">—</div>
+      <div class="gap-info" id="panel-gap-info"></div>
+      <button type="button" id="btn-create-case">＋ 案件を作成 / Create Case</button>
+    </div>
+  </div>
+</div>
+<script type="module">
+// 市場マップ MCP App — D3 v7 + ext-apps App bridge
+// Market Map MCP App — D3 v7 + ext-apps App bridge
+// App Peta Pasar MCP — D3 v7 + ext-apps App bridge
+import { App, applyDocumentTheme, applyHostStyleVariables } from "@modelcontextprotocol/ext-apps";
+
+const D3_CDN = "https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js";
+const JAPAN_GEOJSON = "https://raw.githubusercontent.com/dataofjapan/land/master/japan.geojson";
+
+// 都道府県コード → 日本語名のマッピング（fallback）
+// Prefecture code to Japanese name mapping (fallback)
+// Pemetaan kode prefektur ke nama Jepang (fallback)
+const PREF_NAME_MAP = {
+  "01":"北海道","02":"青森県","03":"岩手県","04":"宮城県","05":"秋田県","06":"山形県","07":"福島県",
+  "08":"茨城県","09":"栃木県","10":"群馬県","11":"埼玉県","12":"千葉県","13":"東京都","14":"神奈川県",
+  "15":"新潟県","16":"富山県","17":"石川県","18":"福井県","19":"山梨県","20":"長野県","21":"岐阜県",
+  "22":"静岡県","23":"愛知県","24":"三重県","25":"滋賀県","26":"京都府","27":"大阪府","28":"兵庫県",
+  "29":"奈良県","30":"和歌山県","31":"鳥取県","32":"島根県","33":"岡山県","34":"広島県","35":"山口県",
+  "36":"徳島県","37":"香川県","38":"愛媛県","39":"高知県","40":"福岡県","41":"佐賀県","42":"長崎県",
+  "43":"熊本県","44":"大分県","45":"宮崎県","46":"鹿児島県","47":"沖縄県"
+};
+
+let app;
+let d3;
+let geoData;
+let regionData = [];
+let selectedIndustry = "";
+let selectedRegion = null; // 選択中の地域データ / Currently selected region data / Data wilayah yang dipilih
+
+async function loadD3() {
+  // D3 を動的インポートで読み込む / Load D3 dynamically
+  return new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = D3_CDN;
+    script.onload = () => resolve(window.d3);
+    script.onerror = reject;
+    document.head.appendChild(script);
+  });
+}
+
+async function loadGeoJSON() {
+  const resp = await fetch(JAPAN_GEOJSON);
+  if (!resp.ok) throw new Error(`GeoJSON fetch failed: ${resp.status}`);
+  return resp.json();
+}
+
+function showLoading(show) {
+  document.getElementById("loading").style.display = show ? "flex" : "none";
+}
+function showError(msg) {
+  const el = document.getElementById("error-msg");
+  el.textContent = msg;
+  el.style.display = msg ? "block" : "none";
+  showLoading(false);
+}
+
+function renderMap(regions) {
+  if (!d3 || !geoData) return;
+  showLoading(false);
+
+  const scoreByPref = {};
+  for (const r of regions) {
+    scoreByPref[r.prefecture] = r;
+  }
+
+  const colorScale = d3.scaleLinear()
+    .domain([0, 50, 100])
+    .range(["#2a9d8f", "#f4a261", "#e63946"])
+    .clamp(true);
+
+  const svg = d3.select("#map-svg");
+  svg.selectAll("*").remove();
+  const { width, height } = svg.node().getBoundingClientRect();
+
+  const projection = d3.geoMercator().fitSize([width, height], geoData);
+  const path = d3.geoPath().projection(projection);
+
+  const tooltip = document.getElementById("tooltip");
+  const ttName = document.getElementById("tt-name");
+  const ttScore = document.getElementById("tt-score");
+  const ttExtra = document.getElementById("tt-extra");
+
+  svg.selectAll(".prefecture")
+    .data(geoData.features)
+    .join("path")
+    .attr("class", "prefecture")
+    .attr("d", path)
+    .attr("fill", d => {
+      const name = d.properties?.nam_ja || d.properties?.name || "";
+      const region = scoreByPref[name];
+      return region ? colorScale(region.gapScore) : "#cbd5e1";
+    })
+    .on("mousemove", (event, d) => {
+      const name = d.properties?.nam_ja || d.properties?.name || "";
+      const region = scoreByPref[name];
+      ttName.textContent = name || "—";
+      ttScore.textContent = region ? region.gapScore.toFixed(1) : "データなし";
+      ttExtra.textContent = region ? region.rationale : "";
+      tooltip.style.display = "block";
+      tooltip.style.left = `${event.offsetX + 12}px`;
+      tooltip.style.top = `${event.offsetY - 8}px`;
+    })
+    .on("mouseleave", () => { tooltip.style.display = "none"; })
+    .on("click", async (event, d) => {
+      const prefName = d.properties?.nam_ja || d.properties?.name || "";
+      if (!prefName || !selectedIndustry) return;
+      d3.selectAll(".prefecture").classed("selected", false);
+      d3.select(event.currentTarget).classed("selected", true);
+
+      // Phase D-2: 案件作成パネルを表示 / Show case create panel / Tampilkan panel pembuatan kasus
+      const region = regionData.find(r => r.prefecture === prefName);
+      selectedRegion = region ?? { prefecture: prefName, gapScore: null };
+      showCasePanel(prefName, region);
+
+      try {
+        // 都道府県クリックで intel_find_underserved_regions を呼び出す
+        // Call intel_find_underserved_regions on prefecture click
+        // Panggil intel_find_underserved_regions saat klik prefektur
+        await app.callServerTool({
+          name: "intel_find_underserved_regions",
+          arguments: { industry: selectedIndustry, prefecture: prefName },
+        });
+      } catch (e) {
+      }
+    });
+}
+
+async function init() {
+  try {
+    [d3, geoData] = await Promise.all([loadD3(), loadGeoJSON()]);
+  } catch (e) {
+    showError("地図データの読み込みに失敗しました。/ Failed to load map data.");
+    return;
+  }
+
+  // App bridge 初期化 / Initialize App bridge
+  app = new App({ name: "ssw-workforce-market-map", version: "0.1.0" });
+
+  app.onhostcontextchanged = (ctx) => {
+    if (ctx.theme) applyDocumentTheme(ctx.theme);
+    if (ctx.styles?.variables) applyHostStyleVariables(ctx.styles.variables);
+  };
+
+  app.ontoolresult = (result) => {
+    if (result.isError) {
+      showError("ツール実行エラー / Tool execution error");
+      return;
+    }
+    const data = result.structuredContent ?? (result.content?.[0]?.type === "text" ? JSON.parse(result.content[0].text) : null);
+    if (!data) return;
+
+    if (data.regions) {
+      // find_underserved_regions の結果
+      regionData = data.regions;
+      renderMap(regionData);
+      if (data.attribution) {
+        document.getElementById("attribution").textContent =
+          `出典: ${data.attribution.source}${data.attribution.asOf ? ` (${data.attribution.asOf})` : ""}`;
+      }
+    } else if (data.rows) {
+      // get_ssw_stats の結果（参考表示）
+      renderMap([]);
+    }
+  };
+
+  app.ontoolinput = (params) => {
+    const args = params.arguments;
+    if (args?.industry) {
+      selectedIndustry = String(args.industry);
+      document.getElementById("industry-badge").textContent = selectedIndustry;
+    }
+  };
+
+  await app.connect().catch(e => {
+    showLoading(false);
+    renderMap([]);
+  });
+
+  const ctx = app.getHostContext();
+  if (ctx?.theme) applyDocumentTheme(ctx.theme);
+  if (ctx?.styles?.variables) applyHostStyleVariables(ctx.styles.variables);
+}
+
+// ==========================================================================
+// Phase D-2: 案件作成パネル
+// Phase D-2: Case create panel
+// Phase D-2: Panel pembuatan kasus
+// ==========================================================================
+function showCasePanel(prefName, region) {
+  const panel = document.getElementById("case-panel");
+  document.getElementById("panel-pref-name").textContent = prefName;
+  document.getElementById("panel-gap-info").textContent = region
+    ? `Gap Score: ${region.gapScore.toFixed(1)} / 労働ギャップ: ${region.laborGap?.toFixed(0) ?? "—"}`
+    : "データなし";
+  panel.style.display = "block";
+}
+
+function hideCasePanel() {
+  document.getElementById("case-panel").style.display = "none";
+  selectedRegion = null;
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  document.getElementById("case-panel-close").addEventListener("click", hideCasePanel);
+
+  document.getElementById("btn-create-case").addEventListener("click", async () => {
+    if (!selectedRegion || !selectedIndustry) return;
+    const btn = document.getElementById("btn-create-case");
+    btn.disabled = true;
+    btn.textContent = "作成中...";
+
+    try {
+      // MCP App → standard-mcp-server の case_create ツールを呼び出す
+      // Call standard-mcp-server's case_create tool from MCP App
+      // Panggil tool case_create standard-mcp-server dari MCP App
+      await app.callServerTool({
+        name: "case_create",
+        arguments: {
+          industry: selectedIndustry,
+          target_prefecture: selectedRegion.prefecture,
+          intel_gap_score: selectedRegion.gapScore,
+          intel_source: "ssw-workforce-intel-mcp/market-map",
+        },
+      });
+      btn.textContent = "✓ 作成しました";
+      setTimeout(() => { btn.disabled = false; btn.textContent = "＋ 案件を作成 / Create Case"; }, 2000);
+    } catch (e) {
+      btn.disabled = false;
+      btn.textContent = "＋ 案件を作成 / Create Case";
+    }
+  });
+});
+
+init();
+</script>
+</body>
+</html>

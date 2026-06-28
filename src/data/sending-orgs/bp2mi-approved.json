@@ -1,0 +1,85 @@
+{
+  "rows": [
+    {
+      "orgId": "BP2MI-001",
+      "orgName": "PT Nusantara Skill Training Center",
+      "country": "インドネシア",
+      "province": "ジャワ東部",
+      "industries": ["農業", "飲食料品製造業"],
+      "approvalStatus": "approved",
+      "approvalDate": "2024-03-15",
+      "annualCapacity": 200
+    },
+    {
+      "orgId": "BP2MI-002",
+      "orgName": "PT Bali Agri Workforce",
+      "country": "インドネシア",
+      "province": "バリ",
+      "industries": ["農業"],
+      "approvalStatus": "approved",
+      "approvalDate": "2024-05-20",
+      "annualCapacity": 120
+    },
+    {
+      "orgId": "BP2MI-003",
+      "orgName": "PT Surabaya Global Human Resources",
+      "country": "インドネシア",
+      "province": "ジャワ東部",
+      "industries": ["飲食料品製造業", "外食業", "介護"],
+      "approvalStatus": "approved",
+      "approvalDate": "2023-11-01",
+      "annualCapacity": 350
+    },
+    {
+      "orgId": "BP2MI-004",
+      "orgName": "PT Bandung Technical Academy",
+      "country": "インドネシア",
+      "province": "ジャワ西部",
+      "industries": ["建設", "素材加工"],
+      "approvalStatus": "approved",
+      "approvalDate": "2024-08-10",
+      "annualCapacity": 180
+    },
+    {
+      "orgId": "BP2MI-005",
+      "orgName": "PT Lampung Agri Partners",
+      "country": "インドネシア",
+      "province": "ランプン",
+      "industries": ["農業", "漁業"],
+      "approvalStatus": "approved",
+      "approvalDate": "2025-01-22",
+      "annualCapacity": 150
+    },
+    {
+      "orgId": "BP2MI-006",
+      "orgName": "PT Semarang Care Institute",
+      "country": "インドネシア",
+      "province": "ジャワ中部",
+      "industries": ["介護", "ビルクリーニング"],
+      "approvalStatus": "approved",
+      "approvalDate": "2024-06-30",
+      "annualCapacity": 100
+    },
+    {
+      "orgId": "BP2MI-007",
+      "orgName": "PT Makassar Marine Training",
+      "country": "インドネシア",
+      "province": "南スラウェシ",
+      "industries": ["漁業", "造船・舶用工業"],
+      "approvalStatus": "approved",
+      "approvalDate": "2025-03-05",
+      "annualCapacity": 80
+    },
+    {
+      "orgId": "BP2MI-008",
+      "orgName": "PT Medan Hospitality School",
+      "country": "インドネシア",
+      "province": "北スマトラ",
+      "industries": ["宿泊", "外食業"],
+      "approvalStatus": "approved",
+      "approvalDate": "2024-12-18",
+      "annualCapacity": 90
+    }
+  ],
+  "publishedAt": "2026-01-15"
+}

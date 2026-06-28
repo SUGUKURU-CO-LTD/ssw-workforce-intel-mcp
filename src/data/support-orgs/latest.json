@@ -1,0 +1,1123 @@
+{
+  "rows": [
+    {
+      "orgId": "19登-000004",
+      "orgName": "株式会社ワークマネジメント",
+      "prefecture": "愛知県",
+      "prefCode": "23",
+      "city": "名古屋市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000005",
+      "orgName": "ＡＲＭＳ株式会社",
+      "prefecture": "愛知県",
+      "prefCode": "23",
+      "city": "刈谷市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000006",
+      "orgName": "Ｔ＆Ｔ事業協同組合",
+      "prefecture": "鹿児島県",
+      "prefCode": "46",
+      "city": "姶良市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000008",
+      "orgName": "ＧＢ　ＡＳＩＡ協同組合",
+      "prefecture": "福岡県",
+      "prefCode": "40",
+      "city": "京都郡",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000009",
+      "orgName": "株式会社キャリア・フォースカブシキカイシャ",
+      "prefecture": "北海道",
+      "prefCode": "01",
+      "city": "札幌市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000010",
+      "orgName": "株式会社アイアジア",
+      "prefecture": "北海道",
+      "prefCode": "01",
+      "city": "帯広市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000011",
+      "orgName": "ＪＡＰＡＮ　ＰＯＬＡＲＩＳ株式会社カブシキカイシャ",
+      "prefecture": "北海道",
+      "prefCode": "01",
+      "city": "札幌市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000012",
+      "orgName": "キャリアバンク株式会社カブシキガイシャ",
+      "prefecture": "北海道",
+      "prefCode": "01",
+      "city": "札幌市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000027",
+      "orgName": "アジアコンサルティング株式会社",
+      "prefecture": "愛知県",
+      "prefCode": "23",
+      "city": "知立市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000031",
+      "orgName": "株式会社ＪＯＢ　ＢＡＮＫカブシキカイシャ",
+      "prefecture": "沖縄県",
+      "prefCode": "47",
+      "city": "那覇市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000037",
+      "orgName": "ワークスタッフ株式会社",
+      "prefecture": "茨城県",
+      "prefCode": "08",
+      "city": "守谷市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000039",
+      "orgName": "オプシス株式会社",
+      "prefecture": "長野県",
+      "prefCode": "20",
+      "city": "上田市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000040",
+      "orgName": "株式会社アドバンスカブシキガイシャ",
+      "prefecture": "茨城県",
+      "prefCode": "08",
+      "city": "龍ヶ崎市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000057",
+      "orgName": "雑賀　昭（オアシス行政書士事務所）ザツガアキラギョウセイショシジムショ",
+      "prefecture": "愛知県",
+      "prefCode": "23",
+      "city": "名古屋市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000058",
+      "orgName": "株式会社ギミックカブシキガイシャ",
+      "prefecture": "愛知県",
+      "prefCode": "23",
+      "city": "名古屋市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000059",
+      "orgName": "株式会社ジェイタウンカブシキガイシャ",
+      "prefecture": "愛知県",
+      "prefCode": "23",
+      "city": "名古屋市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000072",
+      "orgName": "野中　友裕（カノン行政書士法務事務所）ホウム",
+      "prefecture": "福岡県",
+      "prefCode": "40",
+      "city": "福岡市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000073",
+      "orgName": "青山　周広（青山行政書士法務事務所）",
+      "prefecture": "長崎県",
+      "prefCode": "42",
+      "city": "長崎市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000074",
+      "orgName": "西日本国際人材センター株式会社",
+      "prefecture": "福岡県",
+      "prefCode": "40",
+      "city": "福岡市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000077",
+      "orgName": "井上　勉（リーガルゲート行政書士事務所）ギョウセイショシジムショ",
+      "prefecture": "大分県",
+      "prefCode": "44",
+      "city": "大分市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000080",
+      "orgName": "Ａ－ＢＲＩＤＧＥ事業協同組合ジギョウキョウドウクミアイ",
+      "prefecture": "北海道",
+      "prefCode": "01",
+      "city": "札幌市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000086",
+      "orgName": "株式会社シエラカブシキガイシャ",
+      "prefecture": "愛知県",
+      "prefCode": "23",
+      "city": "名古屋市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000090",
+      "orgName": "株式会社アクア",
+      "prefecture": "福岡県",
+      "prefCode": "40",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000091",
+      "orgName": "グローバルコネクション株式会社",
+      "prefecture": "福岡県",
+      "prefCode": "40",
+      "city": "福岡市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000095",
+      "orgName": "西日本良友株式会社",
+      "prefecture": "福岡県",
+      "prefCode": "40",
+      "city": "福岡市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000098",
+      "orgName": "ナレ・インターナショナル株式会社",
+      "prefecture": "福岡県",
+      "prefCode": "40",
+      "city": "福岡市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000099",
+      "orgName": "宮松　潔（ハン国際行政書士事務所）",
+      "prefecture": "福岡県",
+      "prefCode": "40",
+      "city": "福岡市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000100",
+      "orgName": "中村　浩三（中村社会保険労務士事務所，中村総合法務・行政書士事務所）ナカムラコウゾウナカムラシャカイホケンロウムシジムショナカムラソウゴウホウムギョウセイショシジムショ",
+      "prefecture": "北海道",
+      "prefCode": "01",
+      "city": "札幌市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000101",
+      "orgName": "一般社団法人海外人材開発推進機構イッパンシャダンホウジンカイガイジンザイカイハツスイシンキコウ",
+      "prefecture": "北海道",
+      "prefCode": "01",
+      "city": "札幌市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000103",
+      "orgName": "株式会社アシストワンカブシキカイシャ",
+      "prefecture": "北海道",
+      "prefCode": "01",
+      "city": "河東郡",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000107",
+      "orgName": "アース建設コンサルタント株式会社",
+      "prefecture": "宮崎県",
+      "prefCode": "45",
+      "city": "宮崎市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000112",
+      "orgName": "株式会社ビザアシスト",
+      "prefecture": "福岡県",
+      "prefCode": "40",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000114",
+      "orgName": "学校法人北九州ＹＭＣＡ学園",
+      "prefecture": "福岡県",
+      "prefCode": "40",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000116",
+      "orgName": "株式会社ＷＯＲＬＤ　ＢＲＩＤＧＥ",
+      "prefecture": "福岡県",
+      "prefCode": "40",
+      "city": "福岡市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000117",
+      "orgName": "仲宗根　隼人（沖縄在留資格サポートセンター）ナカソネハヤトオキナワザイリュウシカク",
+      "prefecture": "沖縄県",
+      "prefCode": "47",
+      "city": "那覇市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000131",
+      "orgName": "一般社団法人はれとけ",
+      "prefecture": "福岡県",
+      "prefCode": "40",
+      "city": "築上郡",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000137",
+      "orgName": "有限会社チャイナ企画ユウゲンガイシャキカク",
+      "prefecture": "愛知県",
+      "prefCode": "23",
+      "city": "名古屋市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000139",
+      "orgName": "ベトナムトレーディング株式会社",
+      "prefecture": "熊本県",
+      "prefCode": "43",
+      "city": "熊本市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000144",
+      "orgName": "渡慶次　佳朗　(グスクード社会保険労務士事務所)",
+      "prefecture": "沖縄県",
+      "prefCode": "47",
+      "city": "那覇市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000167",
+      "orgName": "ナウス株式会社",
+      "prefecture": "熊本県",
+      "prefCode": "43",
+      "city": "宇土市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000178",
+      "orgName": "日越貿易株式会社ニチエツボウエキカブシキカイシャ",
+      "prefecture": "千葉県",
+      "prefCode": "12",
+      "city": "市川市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000192",
+      "orgName": "光武　幸治（行政書士光武幸治法務事務所）",
+      "prefecture": "長崎県",
+      "prefCode": "42",
+      "city": "佐世保市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000215",
+      "orgName": "土井　義昭（行政書士ドヰ福祉法務事務所）",
+      "prefecture": "千葉県",
+      "prefCode": "12",
+      "city": "船橋市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000281",
+      "orgName": "株式会社リエイ",
+      "prefecture": "千葉県",
+      "prefCode": "12",
+      "city": "浦安市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000302",
+      "orgName": "学校法人宮崎総合学院",
+      "prefecture": "宮崎県",
+      "prefCode": "45",
+      "city": "宮崎市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000334",
+      "orgName": "株式会社ジャイスカブシキカイシャ",
+      "prefecture": "沖縄県",
+      "prefCode": "47",
+      "city": "那覇市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000335",
+      "orgName": "ロテック協同組合",
+      "prefecture": "千葉県",
+      "prefCode": "12",
+      "city": "千葉市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000345",
+      "orgName": "福島　賢哉（国際行政書士事務所　ＷＯＲＬＤ　ＡＴＬＡＳ）",
+      "prefecture": "熊本県",
+      "prefCode": "43",
+      "city": "熊本市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000346",
+      "orgName": "瑞穂通商株式会社",
+      "prefecture": "熊本県",
+      "prefCode": "43",
+      "city": "熊本市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000354",
+      "orgName": "柴本　勇（カレッジ行政書士事務所）",
+      "prefecture": "茨城県",
+      "prefCode": "08",
+      "city": "水戸市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000396",
+      "orgName": "長崎県中小企業ビジネス支援協同組合",
+      "prefecture": "長崎県",
+      "prefCode": "42",
+      "city": "西海市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000398",
+      "orgName": "西日本産業交流事業協同組合",
+      "prefecture": "長崎県",
+      "prefCode": "42",
+      "city": "佐世保市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000399",
+      "orgName": "日越協同組合ニチエツ",
+      "prefecture": "熊本県",
+      "prefCode": "43",
+      "city": "熊本市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000404",
+      "orgName": "ＦＲＯＭながさき協同組合",
+      "prefecture": "長崎県",
+      "prefCode": "42",
+      "city": "長崎市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000405",
+      "orgName": "藤岡　みち子（ふじ行政書士事務所）",
+      "prefecture": "千葉県",
+      "prefCode": "12",
+      "city": "市川市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000411",
+      "orgName": "ＳＳＫ協力事業協同組合",
+      "prefecture": "長崎県",
+      "prefCode": "42",
+      "city": "佐世保市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000414",
+      "orgName": "株式会社ｂｒｉｎｇ",
+      "prefecture": "茨城県",
+      "prefCode": "08",
+      "city": "牛久市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000439",
+      "orgName": "株式会社キャリスタ",
+      "prefecture": "千葉県",
+      "prefCode": "12",
+      "city": "木更津市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000448",
+      "orgName": "株式会社アジリティ",
+      "prefecture": "千葉県",
+      "prefCode": "12",
+      "city": "白井市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000452",
+      "orgName": "株式会社山壱",
+      "prefecture": "茨城県",
+      "prefCode": "08",
+      "city": "古河市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000461",
+      "orgName": "株式会社国際言語文化センターカブシキカイシャコクサイゲンゴブンカ",
+      "prefecture": "沖縄県",
+      "prefCode": "47",
+      "city": "那覇市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000462",
+      "orgName": "株式会社新学カブシキカイシャシンマナ",
+      "prefecture": "沖縄県",
+      "prefCode": "47",
+      "city": "うるま市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000483",
+      "orgName": "株式会社マスヤ",
+      "prefecture": "千葉県",
+      "prefCode": "12",
+      "city": "富津市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000505",
+      "orgName": "くまかい協同組合キョウドウクミアイ",
+      "prefecture": "熊本県",
+      "prefCode": "43",
+      "city": "熊本市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000528",
+      "orgName": "行政書士法人ときわギョウセイショシホウジン",
+      "prefecture": "沖縄県",
+      "prefCode": "47",
+      "city": "那覇市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000547",
+      "orgName": "木村　憲二（Ｆｏｒｅｉｇｎ　Ｓｕｐｐｏｒｔ　Ｃｅｎｔｅｒ）",
+      "prefecture": "熊本県",
+      "prefCode": "43",
+      "city": "熊本市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000587",
+      "orgName": "株式会社リンケージ",
+      "prefecture": "長野県",
+      "prefCode": "20",
+      "city": "上田市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000616",
+      "orgName": "株式会社ジャンボツアーズカブシキカイシャ",
+      "prefecture": "沖縄県",
+      "prefCode": "47",
+      "city": "那覇市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000665",
+      "orgName": "ファイン・サービス株式会社",
+      "prefecture": "熊本県",
+      "prefCode": "43",
+      "city": "阿蘇市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000666",
+      "orgName": "南九州畜産食品協同組合",
+      "prefecture": "鹿児島県",
+      "prefCode": "46",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000667",
+      "orgName": "大崎町商工会オオサキマチショウコウカイ",
+      "prefecture": "鹿児島県",
+      "prefCode": "46",
+      "city": "曽於郡",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000679",
+      "orgName": "横田　修（総合人材サポートらくらく）",
+      "prefecture": "茨城県",
+      "prefCode": "08",
+      "city": "行方市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000787",
+      "orgName": "日経事業協同組合",
+      "prefecture": "長野県",
+      "prefCode": "20",
+      "city": "伊那市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000790",
+      "orgName": "株式会社交流中心",
+      "prefecture": "茨城県",
+      "prefCode": "08",
+      "city": "鉾田市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000806",
+      "orgName": "ＡＲＵＫＯＯ　Ｇｌｏｂａｌ　Ｗｏｒｋｓ株式会社",
+      "prefecture": "長崎県",
+      "prefCode": "42",
+      "city": "佐世保市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000818",
+      "orgName": "九州経済交流事業協同組合",
+      "prefecture": "熊本県",
+      "prefCode": "43",
+      "city": "熊本市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000841",
+      "orgName": "プラセスワーク協同組合",
+      "prefecture": "熊本県",
+      "prefCode": "43",
+      "city": "熊本市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000857",
+      "orgName": "株式会社ジョブズ・エル",
+      "prefecture": "長野県",
+      "prefCode": "20",
+      "city": "上田市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000858",
+      "orgName": "特定非営利活動法人茨城インドネシア協会トクテイヒエイリカツドウホウジン",
+      "prefecture": "茨城県",
+      "prefCode": "08",
+      "city": "東茨城郡",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000867",
+      "orgName": "協同組合シーエスアール",
+      "prefecture": "長野県",
+      "prefCode": "20",
+      "city": "上田市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000877",
+      "orgName": "協同組合中央経友会",
+      "prefecture": "長野県",
+      "prefCode": "20",
+      "city": "安曇野市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000881",
+      "orgName": "一般社団法人国際交流協会",
+      "prefecture": "長野県",
+      "prefCode": "20",
+      "city": "伊那市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000884",
+      "orgName": "株式会社ＡＩＣ",
+      "prefecture": "長野県",
+      "prefCode": "20",
+      "city": "伊那市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000925",
+      "orgName": "業務推進協同組合",
+      "prefecture": "熊本県",
+      "prefCode": "43",
+      "city": "合志市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000932",
+      "orgName": "佐藤　広明（行政書士佐藤広明事務所）",
+      "prefecture": "鹿児島県",
+      "prefCode": "46",
+      "city": "鹿児島市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000936",
+      "orgName": "大分テクノサポート協同組合",
+      "prefecture": "大分県",
+      "prefCode": "44",
+      "city": "大分市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000956",
+      "orgName": "一般社団法人特定技能外国人支援協会",
+      "prefecture": "大分県",
+      "prefCode": "44",
+      "city": "大分市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-000958",
+      "orgName": "株式会社エヌカブシキガイシャ",
+      "prefecture": "長崎県",
+      "prefCode": "42",
+      "city": "平戸市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-001009",
+      "orgName": "公益財団法人人材育成振興財団",
+      "prefecture": "大分県",
+      "prefCode": "44",
+      "city": "大分市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-001129",
+      "orgName": "株式会社ツトムＴＴＭ",
+      "prefecture": "熊本県",
+      "prefCode": "43",
+      "city": "宇城市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-001202",
+      "orgName": "イタックス株式会社",
+      "prefecture": "鹿児島県",
+      "prefCode": "46",
+      "city": "鹿児島市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-001265",
+      "orgName": "フロンティア鹿児島協同組合",
+      "prefecture": "鹿児島県",
+      "prefCode": "46",
+      "city": "鹿屋市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-001409",
+      "orgName": "有限会社さくら荘",
+      "prefecture": "大分県",
+      "prefCode": "44",
+      "city": "大分市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-001627ノボ",
+      "orgName": "企業活性化事業協同組合キギョウカッセイカジギョウキョウドウクミアイ",
+      "prefecture": "宮崎県",
+      "prefCode": "45",
+      "city": "都城市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-001668ノボ",
+      "orgName": "株式会社ホットライン",
+      "prefecture": "佐賀県",
+      "prefCode": "41",
+      "city": "佐賀市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-001870",
+      "orgName": "有限会社アズユウゲンガイシャ",
+      "prefecture": "宮崎県",
+      "prefCode": "45",
+      "city": "宮崎市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-001890",
+      "orgName": "株式会社ネクステージカブシキガイシャ",
+      "prefecture": "鹿児島県",
+      "prefCode": "46",
+      "city": "鹿児島市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-001931",
+      "orgName": "鹿児島国際交流協同組合カゴシマコクサイコウリュウキョウドウクミアイ",
+      "prefecture": "鹿児島県",
+      "prefCode": "46",
+      "city": "鹿児島市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-001985",
+      "orgName": "東南亜細亜経済交流協同組合",
+      "prefecture": "佐賀県",
+      "prefCode": "41",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-002116",
+      "orgName": "外浦漁業協同組合",
+      "prefecture": "宮崎県",
+      "prefCode": "45",
+      "city": "日南市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-002265",
+      "orgName": "株式会社新興プラント工業シンコウコウギョウ",
+      "prefecture": "大分県",
+      "prefCode": "44",
+      "city": "大分市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-002314",
+      "orgName": "森　敬太郎（ブリッジ友愛）モリケイタロウユウアイ",
+      "prefecture": "大分県",
+      "prefCode": "44",
+      "city": "日田市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-002317",
+      "orgName": "人材リンク株式会社",
+      "prefecture": "鹿児島県",
+      "prefCode": "46",
+      "city": "出水市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-002323",
+      "orgName": "協同組合リライズ",
+      "prefecture": "鹿児島県",
+      "prefCode": "46",
+      "city": "鹿児島市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-002390",
+      "orgName": "宇佐商工会議所",
+      "prefecture": "大分県",
+      "prefCode": "44",
+      "city": "宇佐市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-002394",
+      "orgName": "南郷漁業協同組合ナンゴウギョギョウキョウドウクミアイ",
+      "prefecture": "宮崎県",
+      "prefCode": "45",
+      "city": "日南市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-002444",
+      "orgName": "特定非営利活動法人ＫＬＳトクテイヒエイリカツドウホウジン",
+      "prefecture": "鹿児島県",
+      "prefCode": "46",
+      "city": "鹿児島市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-002498",
+      "orgName": "宮崎ウッド事業協同組合ミヤザキジギョウキョウドウクミアイ",
+      "prefecture": "宮崎県",
+      "prefCode": "45",
+      "city": "西都市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-002606",
+      "orgName": "田畑　了一タバタリョウイチ",
+      "prefecture": "宮崎県",
+      "prefCode": "45",
+      "city": "都城市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-002718",
+      "orgName": "ハートングループ株式会社",
+      "prefecture": "鹿児島県",
+      "prefCode": "46",
+      "city": "鹿屋市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-002998",
+      "orgName": "日南市漁業協同組合",
+      "prefecture": "宮崎県",
+      "prefCode": "45",
+      "city": "日南市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-003004",
+      "orgName": "エーアンドエフ事業協同組合",
+      "prefecture": "鹿児島県",
+      "prefCode": "46",
+      "city": "志布志市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-003335",
+      "orgName": "宮崎県鰻販売事業協同組合",
+      "prefecture": "宮崎県",
+      "prefCode": "45",
+      "city": "宮崎市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-003349",
+      "orgName": "大﨑　渙司（大﨑行政書士事務所）",
+      "prefecture": "宮崎県",
+      "prefCode": "45",
+      "city": "宮崎市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "19登-003352",
+      "orgName": "株式会社くしまアオイファーム",
+      "prefecture": "宮崎県",
+      "prefCode": "45",
+      "city": "串間市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "20登-003783",
+      "orgName": "株式会社江藤建設工業",
+      "prefecture": "鹿児島県",
+      "prefCode": "46",
+      "city": "鹿児島市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "20登-004194",
+      "orgName": "学校法人神村学園ガッコウホウジンカミムラガクエン",
+      "prefecture": "鹿児島県",
+      "prefCode": "46",
+      "city": "いちき串木野市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "20登-004377",
+      "orgName": "株式会社エースホームカブシキガイシャ",
+      "prefecture": "佐賀県",
+      "prefCode": "41",
+      "city": "神埼市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "20登-004388",
+      "orgName": "株式会社ヒューテックカブシキガイシャ",
+      "prefecture": "佐賀県",
+      "prefCode": "41",
+      "city": "武雄市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "20登-004435",
+      "orgName": "九州アジア人財開発協同組合キュウシュウジンザイカイハツキョウドウクミアイ",
+      "prefecture": "鹿児島県",
+      "prefCode": "46",
+      "city": "鹿児島市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "20登-005109",
+      "orgName": "特定非営利活動法人　えがお",
+      "prefecture": "佐賀県",
+      "prefCode": "41",
+      "city": "佐賀市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "20登-005727",
+      "orgName": "山下　陽子（やました行政書士事務所）",
+      "prefecture": "佐賀県",
+      "prefCode": "41",
+      "city": "藤津郡",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "21登-006138",
+      "orgName": "株式会社プレースホーム",
+      "prefecture": "佐賀県",
+      "prefCode": "41",
+      "city": "神埼市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    },
+    {
+      "orgId": "21登-006260",
+      "orgName": "株式会社アウルメイトカブシキガイシャ",
+      "prefecture": "佐賀県",
+      "prefCode": "41",
+      "city": "佐賀市",
+      "supportedIndustries": ["全分野"],
+      "isActive": true
+    }
+  ],
+  "publishedAt": "2026-05-28",
+  "source": {
+    "name": "出入国在留管理庁 登録支援機関登録簿",
+    "url": "https://www.moj.go.jp/isa/content/001463078.xlsx",
+    "asOf": "2026-05-28",
+    "totalRegisteredCount": 11365,
+    "note": "主要農業県・九州を中心に公式登録簿から抽出。登録簿は分野別対応を持たないため supportedIndustries は全分野として扱う。"
+  }
+}

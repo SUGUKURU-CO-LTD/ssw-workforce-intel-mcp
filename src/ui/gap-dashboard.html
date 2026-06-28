@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<!--
+  Workforce Intel — Gap ダッシュボード (Top-N 地域 + 業界比較)
+  Workforce Intel — Gap Dashboard (Top-N Regions + Industry Comparison)
+  Workforce Intel — Dasbor Gap (Top-N Wilayah + Perbandingan Industri)
+-->
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <title>Workforce Intel — Gap ダッシュボード</title>
+  <script type="importmap">
+  {
+    "imports": {
+      "@modelcontextprotocol/ext-apps": "https://cdn.jsdelivr.net/npm/@modelcontextprotocol/ext-apps@1.7.1/dist/src/app-with-deps.js"
+    }
+  }
+  </script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #fff; --fg: #1a1a2e; --accent: #e76f51; --accent2: #264653;
+      --muted: #6b7280; --border: #e5e7eb;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root { --bg: #0f172a; --fg: #e2e8f0; --border: #334155; --accent2: #38bdf8; }
+    }
+    body { background: var(--bg); color: var(--fg); }
+    #container { display: flex; flex-direction: column; min-height: 100vh; padding: 16px; gap: 16px; }
+    #header h1 { font-size: 15px; font-weight: 700; }
+    #header .meta { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    #cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .stat-card { border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
+    .stat-card .label { font-size: 11px; color: var(--muted); }
+    .stat-card .value { font-size: 22px; font-weight: 700; color: var(--accent); margin-top: 2px; }
+    #chart-section { border: 1px solid var(--border); border-radius: 8px; padding: 16px; }
+    #chart-section h2 { font-size: 13px; font-weight: 600; margin-bottom: 12px; }
+    #bar-chart { width: 100%; overflow: visible; }
+    .bar { fill: var(--accent); rx: 3; cursor: pointer; transition: opacity 0.15s; }
+    .bar:hover { opacity: 0.8; }
+    .bar-label { font-size: 11px; fill: var(--fg); }
+    .bar-value { font-size: 10px; fill: var(--muted); }
+    .axis text { fill: var(--fg); font-size: 10px; }
+    .axis line, .axis path { stroke: var(--border); }
+    #attribution { font-size: 10px; color: var(--muted); text-align: right; margin-top: 4px; }
+    #loading { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 32px; }
+    .spinner { width: 24px; height: 24px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    #empty-msg { text-align: center; padding: 32px; color: var(--muted); font-size: 13px; }
+  </style>
+</head>
+<body>
+<div id="container">
+  <div id="header">
+    <h1>Workforce Intel — Gap ダッシュボード</h1>
+    <div class="meta" id="meta-line">労働力不足×外国人依存度×支援機関密度 クロス分析</div>
+  </div>
+  <div id="cards">
+    <div class="stat-card"><div class="label">分析対象地域数</div><div class="value" id="region-count">—</div></div>
+    <div class="stat-card"><div class="label">最大 Gap Score</div><div class="value" id="max-score">—</div></div>
+    <div class="stat-card"><div class="label">平均 Gap Score</div><div class="value" id="avg-score">—</div></div>
+  </div>
+  <div id="chart-section">
+    <h2>Top 地域 Gap Score ランキング</h2>
+    <div id="loading"><div class="spinner"></div><span style="font-size:12px;color:var(--muted)">データ待機中…（AI がツールを呼ぶと即時表示）</span></div>
+    <div id="empty-msg" style="display:none">ツールを実行するとグラフが表示されます。</div>
+    <svg id="bar-chart" style="display:none"><title>ギャップ棒グラフ / Gap Bar Chart</title></svg>
+  </div>
+  <div id="attribution"></div>
+</div>
+<script type="module">
+// Gap ダッシュボード MCP App — D3 v7 + ext-apps App bridge
+// Gap Dashboard MCP App — D3 v7 + ext-apps App bridge
+// App Dasbor Gap MCP — D3 v7 + ext-apps App bridge
+import { App, applyDocumentTheme, applyHostStyleVariables } from "@modelcontextprotocol/ext-apps";
+
+const D3_CDN = "https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js";
+
+async function loadD3() {
+  return new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = D3_CDN;
+    s.onload = () => resolve(window.d3);
+    s.onerror = reject;
+    document.head.appendChild(s);
+  });
+}
+
+let d3Lib;
+loadD3().then(lib => { d3Lib = lib; }).catch(e => {});
+
+function renderDashboard(regions, attribution) {
+  const loading = document.getElementById("loading");
+  const emptyMsg = document.getElementById("empty-msg");
+  const chartSvg = document.getElementById("bar-chart");
+
+  loading.style.display = "none";
+
+  if (!regions || regions.length === 0) {
+    emptyMsg.style.display = "block";
+    chartSvg.style.display = "none";
+    return;
+  }
+  emptyMsg.style.display = "none";
+  chartSvg.style.display = "block";
+
+  // サマリカード更新 / Update summary cards
+  const scores = regions.map(r => r.gapScore);
+  document.getElementById("region-count").textContent = regions.length;
+  document.getElementById("max-score").textContent = Math.max(...scores).toFixed(1);
+  document.getElementById("avg-score").textContent = (scores.reduce((a, b) => a + b, 0) / scores.length).toFixed(1);
+
+  if (attribution) {
+    document.getElementById("attribution").textContent =
+      `出典: ${attribution.source}${attribution.asOf ? ` (${attribution.asOf})` : ""}`;
+  }
+
+  if (!d3Lib) { return; }
+  const d3 = d3Lib;
+
+  // Top 15 でグラフ描画 / Draw bar chart for top 15
+  // Gambar grafik batang untuk top 15
+  const top = [...regions].sort((a, b) => b.gapScore - a.gapScore).slice(0, 15);
+
+  const margin = { top: 10, right: 60, bottom: 10, left: 80 };
+  const barH = 28;
+  const totalH = top.length * barH + margin.top + margin.bottom;
+  const containerW = chartSvg.parentElement?.clientWidth ?? 400;
+  const W = containerW - margin.left - margin.right;
+
+  d3.select("#bar-chart").selectAll("*").remove();
+  const svg = d3.select("#bar-chart")
+    .attr("width", containerW)
+    .attr("height", totalH)
+    .attr("viewBox", `0 0 ${containerW} ${totalH}`);
+
+  const g = svg.append("g").attr("transform", `translate(${margin.left},${margin.top})`);
+
+  const xScale = d3.scaleLinear().domain([0, 100]).range([0, W]);
+  const yScale = d3.scaleBand().domain(top.map(r => r.prefecture)).range([0, top.length * barH]).padding(0.25);
+
+  const colorScale = d3.scaleLinear().domain([0, 50, 100]).range(["#2a9d8f", "#f4a261", "#e63946"]).clamp(true);
+
+  // バー描画 / Draw bars
+  g.selectAll(".bar")
+    .data(top)
+    .join("rect")
+    .attr("class", "bar")
+    .attr("x", 0)
+    .attr("y", d => yScale(d.prefecture))
+    .attr("height", yScale.bandwidth())
+    .attr("width", d => xScale(d.gapScore))
+    .attr("rx", 3)
+    .attr("fill", d => colorScale(d.gapScore));
+
+  // 都道府県ラベル / Prefecture labels
+  g.selectAll(".bar-label")
+    .data(top)
+    .join("text")
+    .attr("class", "bar-label")
+    .attr("x", -6)
+    .attr("y", d => yScale(d.prefecture) + yScale.bandwidth() / 2)
+    .attr("dy", "0.35em")
+    .attr("text-anchor", "end")
+    .text(d => d.prefecture);
+
+  // スコアラベル / Score labels
+  g.selectAll(".bar-value")
+    .data(top)
+    .join("text")
+    .attr("class", "bar-value")
+    .attr("x", d => xScale(d.gapScore) + 4)
+    .attr("y", d => yScale(d.prefecture) + yScale.bandwidth() / 2)
+    .attr("dy", "0.35em")
+    .text(d => d.gapScore.toFixed(1));
+}
+
+// App bridge 初期化 / Initialize App bridge
+const app = new App({ name: "ssw-workforce-gap-dashboard", version: "0.1.0" });
+
+app.onhostcontextchanged = (ctx) => {
+  if (ctx.theme) applyDocumentTheme(ctx.theme);
+  if (ctx.styles?.variables) applyHostStyleVariables(ctx.styles.variables);
+};
+
+app.ontoolresult = (result) => {
+  if (result.isError) return;
+  const data = result.structuredContent ?? (result.content?.[0]?.type === "text" ? (() => { try { return JSON.parse(result.content[0].text); } catch { return null; } })() : null);
+  if (!data) return;
+  if (data.regions) {
+    renderDashboard(data.regions, data.attribution);
+    const industry = data.attribution?.note ?? "";
+    document.getElementById("meta-line").textContent =
+      `業界: ${industry || "—"} | 労働力不足×外国人依存度×支援機関密度 クロス分析`;
+  }
+};
+
+app.ontoolinput = (params) => {
+  const args = params.arguments;
+  if (args?.industry) {
+    document.getElementById("meta-line").textContent = `業界: ${args.industry} | データ取得中…`;
+  }
+};
+
+await app.connect().catch(e => {
+  document.getElementById("loading").style.display = "none";
+  document.getElementById("empty-msg").style.display = "block";
+});
+
+const ctx = app.getHostContext();
+if (ctx?.theme) applyDocumentTheme(ctx.theme);
+if (ctx?.styles?.variables) applyHostStyleVariables(ctx.styles.variables);
+</script>
+</body>
+</html>

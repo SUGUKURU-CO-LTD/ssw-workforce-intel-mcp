@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<!--
+  Workforce Intel — Intel Command 戦略司令塔 v2
+  Workforce Intel — Intel Command Strategic HQ v2
+  Workforce Intel — Markas Strategi Intel Command v2
+-->
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <title>Workforce Intel Command</title>
+  <script type="importmap">
+  {
+    "imports": {
+      "@modelcontextprotocol/ext-apps": "https://cdn.jsdelivr.net/npm/@modelcontextprotocol/ext-apps@1.7.1/dist/src/app-with-deps.js"
+    }
+  }
+  </script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #0a0f1e; --bg2: #111827; --bg3: #1e2a3a; --bg4: #243447;
+      --border: #1e3a5f; --fg: #e2e8f0; --fg2: #94a3b8; --fg3: #64748b;
+      --accent: #38bdf8; --accent2: #818cf8; --accent3: #a78bfa;
+      --success: #34d399; --warn: #fbbf24; --danger: #f87171;
+      --immediate: #f87171; --high: #fb923c; --watch: #fbbf24; --potential: #34d399; --low: #64748b;
+      --glow: 0 0 20px rgba(56,189,248,0.15);
+      font-family: "SF Pro Display", "Hiragino Sans", system-ui, sans-serif;
+      font-size: 13px; color: var(--fg); background: var(--bg);
+    }
+
+    #app { display: grid; grid-template-rows: 48px auto 1fr auto; height: 100vh; overflow: hidden; }
+
+    /* Header */
+    #header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 20px; border-bottom: 1px solid var(--border); background: var(--bg2);
+    }
+    #header-left { display: flex; align-items: center; gap: 12px; }
+    #logo { font-size: 16px; font-weight: 800; letter-spacing: -0.5px; }
+    #logo span { color: var(--accent); }
+    #subtitle { font-size: 10px; color: var(--fg2); }
+    #header-right { display: flex; align-items: center; gap: 10px; }
+    .badge { padding: 2px 8px; border-radius: 8px; font-size: 10px; font-weight: 600; }
+    .badge-period { background: rgba(56,189,248,0.12); color: var(--accent); border: 1px solid rgba(56,189,248,0.3); }
+    .badge-total { background: rgba(129,140,248,0.12); color: var(--accent2); border: 1px solid rgba(129,140,248,0.3); }
+    #last-updated { font-size: 9px; color: var(--fg3); }
+
+    /* KPI Bar */
+    #kpi-bar { display: flex; gap: 1px; background: var(--border); border-bottom: 1px solid var(--border); flex-shrink: 0; }
+    .kpi-item { flex: 1; background: var(--bg2); padding: 8px 12px; display: flex; flex-direction: column; align-items: center; }
+    .kpi-label { font-size: 9px; color: var(--fg3); text-align: center; letter-spacing: 0.3px; }
+    .kpi-value { font-size: 16px; font-weight: 800; color: var(--accent); margin: 2px 0; }
+    .kpi-sub { font-size: 9px; color: var(--fg3); }
+
+    /* Main */
+    #main { display: grid; grid-template-columns: 300px 1fr 320px; overflow: hidden; }
+    .panel { border-right: 1px solid var(--border); overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+    .panel:last-child { border-right: none; border-left: 1px solid var(--border); }
+    .panel-title { font-size: 10px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: var(--fg3); margin-bottom: 2px; }
+
+    /* Quota Cards */
+    .quota-card {
+      background: var(--bg3); border: 1px solid var(--border); border-radius: 8px;
+      padding: 10px 12px; cursor: pointer; transition: all 0.15s; position: relative;
+    }
+    .quota-card:hover { border-color: var(--accent); box-shadow: var(--glow); }
+    .quota-card.selected { border-color: var(--accent); background: rgba(56,189,248,0.06); }
+    .quota-card.new-2024::after {
+      content: "R6新設"; position: absolute; top: 6px; right: 6px;
+      background: var(--accent3); color: #fff; font-size: 8px; font-weight: 700;
+      padding: 1px 5px; border-radius: 3px;
+    }
+    .quota-card-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+    .quota-industry { font-size: 12px; font-weight: 600; }
+    .urgency-dot { width: 7px; height: 7px; border-radius: 50%; }
+    .urgency-critical { background: var(--danger); box-shadow: 0 0 4px var(--danger); }
+    .urgency-high { background: var(--warn); }
+    .urgency-medium { background: var(--accent); }
+    .urgency-low { background: var(--success); }
+    .urgency-new { background: var(--accent3); }
+    .quota-bar-wrap { height: 5px; background: rgba(255,255,255,0.06); border-radius: 3px; margin-bottom: 5px; }
+    .quota-bar { height: 100%; border-radius: 3px; transition: width 0.5s ease-out; }
+    .quota-bar.critical { background: linear-gradient(90deg, var(--warn), var(--danger)); }
+    .quota-bar.high { background: linear-gradient(90deg, var(--accent), var(--warn)); }
+    .quota-bar.medium { background: linear-gradient(90deg, var(--success), var(--accent)); }
+    .quota-bar.low { background: var(--success); }
+    .quota-bar.new { background: var(--accent3); }
+    .quota-numbers { display: flex; justify-content: space-between; font-size: 10px; color: var(--fg2); }
+    .quota-numbers .current { color: var(--fg); font-weight: 600; }
+
+    /* Center */
+    #center { overflow: hidden; display: flex; flex-direction: column; }
+    #center-header { padding: 8px 14px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+    #center-title { font-size: 12px; font-weight: 700; }
+    #industry-selector { background: var(--bg3); border: 1px solid var(--border); color: var(--fg); padding: 3px 8px; border-radius: 5px; font-size: 11px; }
+    #view-toggle { display: flex; gap: 3px; margin-left: auto; }
+    .view-btn { background: var(--bg3); border: 1px solid var(--border); color: var(--fg2); padding: 3px 8px; border-radius: 5px; font-size: 10px; cursor: pointer; transition: all 0.15s; }
+    .view-btn.active { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 700; }
+    #map-container { flex: 1; position: relative; overflow: hidden; }
+    #map-svg { width: 100%; height: 100%; }
+
+    /* Tooltip */
+    #map-tooltip {
+      position: absolute; pointer-events: none; z-index: 20;
+      background: var(--bg2); border: 1px solid var(--accent); border-radius: 8px;
+      padding: 10px 12px; font-size: 11px; min-width: 180px; display: none;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+    }
+    #map-tooltip .tt-name { font-weight: 700; font-size: 13px; margin-bottom: 4px; }
+    #map-tooltip .tt-row { display: flex; justify-content: space-between; gap: 10px; color: var(--fg2); margin-top: 2px; }
+    #map-tooltip .tt-val { color: var(--fg); font-weight: 600; }
+
+    /* Legend */
+    #map-legend {
+      position: absolute; bottom: 12px; left: 12px;
+      background: var(--bg2); border: 1px solid var(--border); border-radius: 6px;
+      padding: 8px 12px; font-size: 10px;
+    }
+    #map-legend h4 { font-size: 9px; color: var(--fg3); margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.5px; }
+    .legend-item { display: flex; align-items: center; gap: 5px; margin-top: 3px; }
+    .legend-dot { width: 8px; height: 8px; border-radius: 50%; }
+
+    /* Branch Cards v2 */
+    .branch-card {
+      background: var(--bg3); border: 1px solid var(--border); border-radius: 8px;
+      padding: 10px 12px; transition: all 0.15s; cursor: pointer;
+    }
+    .branch-card:hover { border-color: var(--accent2); box-shadow: 0 0 12px rgba(129,140,248,0.1); }
+    .branch-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+    .branch-pref { font-size: 13px; font-weight: 700; }
+    .branch-score { font-size: 18px; font-weight: 900; background: linear-gradient(135deg, var(--accent), var(--accent2)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .priority-tag { padding: 2px 6px; border-radius: 4px; font-size: 9px; font-weight: 700; }
+    .priority-immediate { background: rgba(248,113,113,0.15); color: var(--immediate); }
+    .priority-high { background: rgba(251,146,60,0.15); color: var(--high); }
+    .priority-watch { background: rgba(251,191,36,0.15); color: var(--watch); }
+    .priority-potential { background: rgba(52,211,153,0.15); color: var(--potential); }
+    .priority-low { background: rgba(100,116,139,0.15); color: var(--low); }
+
+    /* 7-axis breakdown bars */
+    .axis-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 8px 0; }
+    .axis-row { display: flex; align-items: center; gap: 4px; font-size: 10px; }
+    .axis-label { width: 50px; color: var(--fg3); flex-shrink: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .axis-bar-wrap { flex: 1; height: 4px; background: rgba(255,255,255,0.06); border-radius: 2px; }
+    .axis-bar { height: 100%; border-radius: 2px; transition: width 0.4s; }
+    .axis-val { width: 20px; text-align: right; font-weight: 600; font-size: 9px; }
+
+    .branch-insights { margin-top: 6px; }
+    .branch-insight { font-size: 10px; color: var(--fg2); padding: 1px 0; display: flex; gap: 3px; }
+    .branch-insight::before { content: "→"; color: var(--accent); flex-shrink: 0; }
+
+    /* Loading */
+    #loading-overlay {
+      position: absolute; inset: 0; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 12px;
+      background: var(--bg); z-index: 100;
+    }
+    .spinner { width: 32px; height: 32px; border: 3px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.7s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    #loading-text { font-size: 12px; color: var(--fg2); }
+
+    /* Attribution */
+    #attribution { padding: 4px 16px; font-size: 9px; color: var(--fg3); border-top: 1px solid var(--border); background: var(--bg2); text-align: center; }
+
+    ::-webkit-scrollbar { width: 3px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+  </style>
+</head>
+<body>
+<div id="app">
+  <header id="header">
+    <div id="header-left">
+      <div id="logo">Workforce <span>Intel</span> Command</div>
+      <div id="subtitle">特定技能 戦略司令塔 v2 / Strategic Intelligence HQ</div>
+    </div>
+    <div id="header-right">
+      <span class="badge badge-period" id="period-badge">令和6〜10年度</span>
+      <span class="badge badge-total" id="total-badge">全16分野 82万人</span>
+      <span id="last-updated">読み込み中...</span>
+    </div>
+  </header>
+
+  <div id="kpi-bar">
+    <div class="kpi-item">
+      <div class="kpi-label">5年間受入上限</div>
+      <div class="kpi-value" id="kpi-total-quota">—</div>
+      <div class="kpi-sub">FY2024-2028</div>
+    </div>
+    <div class="kpi-item">
+      <div class="kpi-label">在留者数</div>
+      <div class="kpi-value" id="kpi-current">—</div>
+      <div class="kpi-sub">特定技能1号</div>
+    </div>
+    <div class="kpi-item">
+      <div class="kpi-label">残余枠</div>
+      <div class="kpi-value" id="kpi-remaining">—</div>
+      <div class="kpi-sub" id="kpi-util-rate">利用率 —%</div>
+    </div>
+    <div class="kpi-item">
+      <div class="kpi-label">支部候補</div>
+      <div class="kpi-value" id="kpi-branches">—</div>
+      <div class="kpi-sub">immediate + high</div>
+    </div>
+    <div class="kpi-item">
+      <div class="kpi-label">R6新設</div>
+      <div class="kpi-value" id="kpi-new">4</div>
+      <div class="kpi-sub">自動車運送・鉄道・林業・木材</div>
+    </div>
+  </div>
+
+  <div id="main">
+    <div class="panel" id="quota-panel">
+      <div class="panel-title">📊 受入枠進捗 / Quota Progress</div>
+      <div id="quota-cards"><div style="color:var(--fg3);font-size:11px;text-align:center;padding:16px">読み込み中...</div></div>
+    </div>
+
+    <div id="center">
+      <div id="center-header">
+        <span id="center-title">戦略マップ</span>
+        <select id="industry-selector">
+          <option value="農業">農業</option>
+          <option value="漁業">漁業</option>
+          <option value="飲食料品製造業">飲食料品製造業</option>
+          <option value="外食業">外食業</option>
+          <option value="介護">介護</option>
+          <option value="建設">建設</option>
+          <option value="工業製品製造業">工業製品製造業</option>
+          <option value="宿泊">宿泊</option>
+          <option value="自動車運送業">自動車運送業 🆕</option>
+          <option value="林業">林業 🆕</option>
+        </select>
+        <div id="view-toggle">
+          <button type="button" class="view-btn active" data-view="branch">支部候補</button>
+          <button type="button" class="view-btn" data-view="gap">ギャップ</button>
+          <button type="button" class="view-btn" data-view="quota">枠利用率</button>
+        </div>
+      </div>
+      <div id="map-container">
+        <svg id="map-svg"><title>日本地図 / Japan Map</title></svg>
+        <div id="map-tooltip">
+          <div class="tt-name" id="tt-pref">—</div>
+          <div class="tt-row"><span>支部スコア v2</span><span class="tt-val" id="tt-branch">—</span></div>
+          <div class="tt-row"><span>需要強度</span><span class="tt-val" id="tt-demand">—</span></div>
+          <div class="tt-row"><span>支援不足</span><span class="tt-val" id="tt-support">—</span></div>
+          <div class="tt-row"><span>参入余地</span><span class="tt-val" id="tt-entry">—</span></div>
+          <div class="tt-row"><span>優先度</span><span class="tt-val" id="tt-priority">—</span></div>
+        </div>
+        <div id="map-legend"><h4>凡例</h4><div id="legend-items"></div></div>
+        <div id="loading-overlay">
+          <div class="spinner"></div>
+          <div id="loading-text">データを取得中…（AI がツールを呼ぶと即時表示）</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel" id="branch-panel">
+      <div class="panel-title">🎯 支部候補 v2 / Branch Candidates</div>
+      <div id="branch-cards"><div style="color:var(--fg3);font-size:11px;text-align:center;padding:16px">分野を選択してください</div></div>
+    </div>
+  </div>
+</div>
+<div id="attribution">
+  出典: 出入国在留管理庁 / 閣議決定（令和6年3月29日）/ 厚労省 職業安定業務統計・賃金構造基本統計 / Workforce 支援機関DB — 政府標準利用規約（CC BY 互換）
+</div>
+
+<script type="module">
+import { App, applyDocumentTheme, applyHostStyleVariables } from "@modelcontextprotocol/ext-apps";
+
+const D3_CDN = "https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js";
+const JAPAN_GEOJSON = "https://raw.githubusercontent.com/dataofjapan/land/master/japan.geojson";
+
+let app, d3, geoData;
+let currentView = "branch";
+let currentIndustry = "農業";
+let quotaData = null;
+let branchV2Data = null;
+let gapData = null;
+
+function fmt(n) { if (n == null) return "—"; return n >= 10000 ? `${(n / 10000).toFixed(1)}万` : n.toLocaleString("ja-JP"); }
+function pct(n) { return n != null ? `${(n * 100).toFixed(1)}%` : "—"; }
+function hideLoading() { document.getElementById("loading-overlay").style.display = "none"; }
+
+async function loadD3() {
+  return new Promise((resolve, reject) => {
+    if (window.d3) { resolve(window.d3); return; }
+    const s = document.createElement("script");
+    s.src = D3_CDN; s.onload = () => resolve(window.d3); s.onerror = reject;
+    document.head.appendChild(s);
+  });
+}
+
+// ==== Quota Panel ====
+function renderQuotaPanel(output) {
+  if (!output) return;
+  quotaData = output;
+  document.getElementById("kpi-total-quota").textContent = fmt(output.totalQuota);
+  document.getElementById("kpi-current").textContent = fmt(output.totalCurrent);
+  document.getElementById("kpi-remaining").textContent = fmt(output.totalQuota - output.totalCurrent);
+  document.getElementById("kpi-util-rate").textContent = `利用率 ${pct(output.totalUtilizationRate)}`;
+  document.getElementById("last-updated").textContent = `更新: ${output.asOf}`;
+  if (output.quotaPeriod?.labelJa) document.getElementById("period-badge").textContent = output.quotaPeriod.labelJa;
+
+  const container = document.getElementById("quota-cards");
+  container.innerHTML = "";
+  const order = { critical: 0, high: 1, medium: 2, low: 3, new: 4 };
+  const rows = [...output.rows].sort((a, b) => (order[a.urgencyLevel] ?? 5) - (order[b.urgencyLevel] ?? 5));
+
+  for (const row of rows) {
+    const utilPct = Math.min(100, row.utilizationRate * 100);
+    const card = document.createElement("div");
+    card.className = `quota-card${row.isNew2024 ? " new-2024" : ""}`;
+    card.innerHTML = `
+      <div class="quota-card-header">
+        <span class="quota-industry">${row.industry}</span>
+        <span class="urgency-dot urgency-${row.urgencyLevel}"></span>
+      </div>
+      <div class="quota-bar-wrap"><div class="quota-bar ${row.urgencyLevel}" style="width:${utilPct.toFixed(1)}%"></div></div>
+      <div class="quota-numbers">
+        <span><span class="current">${fmt(row.currentCount)}</span></span>
+        <span>残 ${fmt(row.remaining)} (${pct(row.remainingRate)})</span>
+      </div>
+    `;
+    card.addEventListener("click", () => {
+      document.querySelectorAll(".quota-card").forEach(c => { c.classList.remove("selected"); });
+      card.classList.add("selected");
+      currentIndustry = row.industry;
+      document.getElementById("industry-selector").value = row.industry;
+      loadBranchCandidates(row.industry);
+    });
+    container.appendChild(card);
+  }
+}
+
+// ==== Branch Panel v2 ====
+function renderBranchPanel(output) {
+  if (!output) return;
+  branchV2Data = output;
+
+  const candidates = output.candidates || [];
+  const immCount = candidates.filter(c => c.priority === "immediate").length;
+  const highCount = candidates.filter(c => c.priority === "high").length;
+  document.getElementById("kpi-branches").textContent = immCount + highCount;
+
+  const container = document.getElementById("branch-cards");
+  container.innerHTML = "";
+
+  if (candidates.length === 0) {
+    container.innerHTML = '<div style="color:var(--fg3);font-size:11px;text-align:center;padding:16px">候補なし</div>';
+    return;
+  }
+
+  const axisLabels = { demandIntensity: "需要", industryScale: "規模", supplyShortage: "供給不足", supportShortage: "支援不足", profitability: "収益性", entryRoom: "参入余地", strategicFit: "Workforce適合" };
+  const axisColors = { demandIntensity: "#38bdf8", industryScale: "#818cf8", supplyShortage: "#f87171", supportShortage: "#fb923c", profitability: "#34d399", entryRoom: "#fbbf24", strategicFit: "#a78bfa" };
+
+  for (const c of candidates) {
+    const card = document.createElement("div");
+    card.className = "branch-card";
+
+    let axisHtml = "";
+    if (c.axisScores) {
+      axisHtml = '<div class="axis-grid">';
+      for (const [key, label] of Object.entries(axisLabels)) {
+        const val = c.axisScores[key] ?? 0;
+        const color = axisColors[key] || "var(--accent)";
+        axisHtml += `<div class="axis-row"><span class="axis-label">${label}</span><div class="axis-bar-wrap"><div class="axis-bar" style="width:${val}%;background:${color}"></div></div><span class="axis-val">${val}</span></div>`;
+      }
+      axisHtml += "</div>";
+    }
+
+    const priorityLabel = { immediate: "⚡ 即時", high: "🔥 高", watch: "👁 注目", potential: "🌱 候補", low: "—" };
+    card.innerHTML = `
+      <div class="branch-header">
+        <div>
+          <div class="branch-pref">${c.prefecture}</div>
+          <span class="priority-tag priority-${c.priority}">${priorityLabel[c.priority] || c.priority}</span>
+        </div>
+        <div class="branch-score">${c.totalScore}</div>
+      </div>
+      ${axisHtml}
+      <div class="branch-insights">
+        ${(c.insights || c.reasons || []).slice(0, 3).map(r => `<div class="branch-insight">${r}</div>`).join("")}
+      </div>
+    `;
+    container.appendChild(card);
+  }
+  renderMap();
+}
+
+// ==== Map ====
+function getMapColor(feature) {
+  const name = feature.properties?.nam_ja || feature.properties?.name || "";
+  if (!d3) return "#1e2a3a";
+
+  if (currentView === "branch" && branchV2Data) {
+    const c = branchV2Data.candidates.find(x => x.prefecture === name);
+    if (!c) return "#1e2a3a";
+    const t = c.totalScore / 100;
+    if (c.priority === "immediate") return d3.interpolateRgb("#1e2a3a", "#f87171")(t);
+    if (c.priority === "high") return d3.interpolateRgb("#1e2a3a", "#fb923c")(t);
+    if (c.priority === "watch") return d3.interpolateRgb("#1e2a3a", "#fbbf24")(t);
+    return d3.interpolateRgb("#1e2a3a", "#34d399")(t);
+  }
+  if (currentView === "gap" && gapData) {
+    const r = gapData.regions.find(x => x.prefecture === name);
+    if (!r) return "#1e2a3a";
+    return d3.interpolateRgb("#1e293b", "#38bdf8")(r.gapScore / 100);
+  }
+  if (currentView === "quota" && quotaData) {
+    const row = quotaData.rows.find(r => r.industry === currentIndustry);
+    if (!row) return "#1e2a3a";
+    const color = row.urgencyLevel === "critical" ? "#f87171" : row.urgencyLevel === "high" ? "#fbbf24" : row.urgencyLevel === "medium" ? "#38bdf8" : "#34d399";
+    return d3.interpolateRgb("#1e293b", color)(0.5);
+  }
+  return "#1e2a3a";
+}
+
+function updateLegend() {
+  const el = document.getElementById("legend-items");
+  if (currentView === "branch") {
+    el.innerHTML = [
+      ['var(--immediate)', '⚡ 即時展開'], ['var(--high)', '🔥 高優先'],
+      ['var(--watch)', '👁 要注目'], ['var(--potential)', '🌱 候補'],
+    ].map(([c, l]) => `<div class="legend-item"><div class="legend-dot" style="background:${c}"></div>${l}</div>`).join("");
+  } else if (currentView === "gap") {
+    el.innerHTML = `<div class="legend-item"><div class="legend-dot" style="background:var(--accent)"></div>高 Gap</div><div class="legend-item"><div class="legend-dot" style="background:#1e2a3a;border:1px solid #334155"></div>低</div>`;
+  } else {
+    el.innerHTML = [
+      ['var(--danger)', 'Critical 95%+'], ['var(--warn)', 'High 85%+'],
+      ['var(--accent)', 'Medium 50%+'], ['var(--success)', 'Low'],
+    ].map(([c, l]) => `<div class="legend-item"><div class="legend-dot" style="background:${c}"></div>${l}</div>`).join("");
+  }
+}
+
+function renderMap() {
+  if (!d3 || !geoData) return;
+  updateLegend();
+  const svg = d3.select("#map-svg");
+  svg.selectAll("*").remove();
+  const { width, height } = svg.node().getBoundingClientRect();
+  const projection = d3.geoMercator().fitSize([width, height], geoData);
+  const pathGen = d3.geoPath().projection(projection);
+  const tooltip = document.getElementById("map-tooltip");
+
+  svg.selectAll(".pref").data(geoData.features).join("path")
+    .attr("class", "pref").attr("d", pathGen)
+    .attr("fill", d => getMapColor(d))
+    .attr("stroke", "#0a0f1e").attr("stroke-width", 0.5)
+    .style("cursor", "pointer").style("transition", "filter 0.15s")
+    .on("mousemove", (event, d) => {
+      const name = d.properties?.nam_ja || d.properties?.name || "";
+      const c = branchV2Data?.candidates.find(x => x.prefecture === name);
+      document.getElementById("tt-pref").textContent = name;
+      document.getElementById("tt-branch").textContent = c ? c.totalScore : "—";
+      document.getElementById("tt-demand").textContent = c?.axisScores?.demandIntensity ?? "—";
+      document.getElementById("tt-support").textContent = c?.axisScores?.supportShortage ?? "—";
+      document.getElementById("tt-entry").textContent = c?.axisScores?.entryRoom ?? "—";
+      document.getElementById("tt-priority").textContent = c ? ({ immediate: "⚡即時", high: "🔥高", watch: "👁注目", potential: "🌱候補" }[c.priority] || c.priority) : "—";
+      tooltip.style.display = "block";
+      tooltip.style.left = `${event.offsetX + 12}px`;
+      tooltip.style.top = `${event.offsetY - 8}px`;
+    })
+    .on("mouseenter", function() { d3.select(this).style("filter", "brightness(1.4)"); })
+    .on("mouseleave", function() { d3.select(this).style("filter", "brightness(1)"); tooltip.style.display = "none"; });
+}
+
+// ==== Data loading ====
+async function loadAllData(industry) {
+  document.getElementById("loading-text").textContent = `${industry} のデータを取得中...`;
+  document.getElementById("loading-overlay").style.display = "flex";
+  try {
+    await Promise.all([
+      app.callServerTool({ name: "intel_get_quota_status", arguments: { includeNew2024: true } }),
+      app.callServerTool({ name: "intel_find_branch_candidates_v2", arguments: { industry, topN: 15, minScore: 25 } }),
+      app.callServerTool({ name: "intel_find_underserved_regions", arguments: { industry } }),
+    ]);
+  } catch (e) {
+    document.getElementById("loading-text").textContent = `エラー: ${e.message}`;
+  }
+}
+
+async function loadBranchCandidates(industry) {
+  currentIndustry = industry;
+  try {
+    await Promise.all([
+      app.callServerTool({ name: "intel_find_branch_candidates_v2", arguments: { industry, topN: 15, minScore: 25 } }),
+      app.callServerTool({ name: "intel_find_underserved_regions", arguments: { industry } }),
+    ]);
+  } catch (e) { }
+}
+
+// ==== App bridge ====
+async function init() {
+  [d3, geoData] = await Promise.all([loadD3(), fetch(JAPAN_GEOJSON).then(r => r.json())]);
+  renderMap();
+
+  app = new App({ name: "ssw-workforce-intel-command", version: "2.0.0" });
+  app.onhostcontextchanged = (ctx) => {
+    if (ctx.theme) applyDocumentTheme(ctx.theme);
+    if (ctx.styles?.variables) applyHostStyleVariables(ctx.styles.variables);
+  };
+
+  app.ontoolresult = (result) => {
+    if (result.isError) { hideLoading(); return; }
+    const data = result.structuredContent ?? (result.content?.[0]?.type === "text" ? tryParse(result.content[0].text) : null);
+    if (!data) return;
+
+    if (data.rows && data.quotaPeriod) { renderQuotaPanel(data); }
+    else if (data.candidates && data.methodology) { renderBranchPanel(data); hideLoading(); }
+    else if (data.regions) { gapData = data; renderMap(); }
+  };
+
+  app.ontoolinput = (params) => { if (params.arguments?.industry) currentIndustry = String(params.arguments.industry); };
+
+  await app.connect().catch(e => { hideLoading(); });
+  const ctx = app.getHostContext();
+  if (ctx?.theme) applyDocumentTheme(ctx.theme);
+  if (ctx?.styles?.variables) applyHostStyleVariables(ctx.styles.variables);
+  await loadAllData(currentIndustry);
+}
+
+function tryParse(t) { try { return JSON.parse(t); } catch { return null; } }
+
+document.addEventListener("DOMContentLoaded", () => {
+  document.querySelectorAll(".view-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".view-btn").forEach(b => { b.classList.remove("active"); });
+      btn.classList.add("active");
+      currentView = btn.dataset.view;
+      renderMap();
+    });
+  });
+  document.getElementById("industry-selector").addEventListener("change", e => {
+    currentIndustry = e.target.value;
+    loadBranchCandidates(currentIndustry);
+  });
+});
+
+init();
+</script>
+</body>
+</html>

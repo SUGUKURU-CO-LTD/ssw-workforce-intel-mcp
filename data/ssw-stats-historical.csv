@@ -1,0 +1,48 @@
+# 特定技能1号在留外国人数 — 年次（12月末速報値）／分野別 全国合計
+# Specified Skilled Worker (Type 1) annual residents — published every Dec 31, nationwide totals by industry
+# Pekerja Berkeahlian Khusus (Tipe 1) jumlah penduduk tahunan — total nasional per industri tiap akhir Desember
+#
+# 出典 / Source / Sumber:
+#   出入国在留管理庁「特定技能在留外国人数の公表」
+#   Immigration Services Agency of Japan (ISA), "SSW Resident Statistics Press Release"
+#   https://www.moj.go.jp/isa/applications/ssw/nyuukokukanri07_00215.html
+#   令和4年以前: https://www.moj.go.jp/isa/applications/ssw/zairyuarchive.html
+#
+# ライセンス / License / Lisensi: 政府標準利用規約 第2.0版 (CC BY 4.0 互換)
+# 単位 / Unit: 人 (people)
+# asOf は各年の 12月末時点速報値。
+#
+# 分野名は MOJ 公表時点の名称。2024年時点で「素形材」「産業機械製造業」「電気・電子情報関連産業」は
+# 「工業製品製造業」に統合されたため、過年度の比較は注意が必要です。
+# Industry names follow MOJ's published taxonomy at the time. The three manufacturing
+# sub-fields were merged into "工業製品製造業" effective 2024.
+#
+# カラム / Columns:
+#   year     : 年（西暦） / Calendar year / Tahun masehi
+#   industry : 分野名（日本語） / Industry name (JP)
+#   count    : 在留者数（速報値） / Resident count (preliminary)
+#   asOf     : 集計時点（YYYY-MM-DD） / Snapshot date
+year,industry,count,asOf
+2020,介護,939,2020-12-31
+2020,農業,2387,2020-12-31
+2020,漁業,220,2020-12-31
+2020,飲食料品製造業,5764,2020-12-31
+2020,建設,1319,2020-12-31
+2021,介護,5155,2021-12-31
+2021,農業,6232,2021-12-31
+2021,飲食料品製造業,18099,2021-12-31
+2021,建設,4871,2021-12-31
+2022,介護,16081,2022-12-31
+2022,農業,16459,2022-12-31
+2022,飲食料品製造業,42505,2022-12-31
+2022,建設,12768,2022-12-31
+2023,介護,28440,2023-12-31
+2023,農業,23861,2023-12-31
+2023,漁業,2148,2023-12-31
+2023,飲食料品製造業,61095,2023-12-31
+2023,建設,24463,2023-12-31
+2023,ビルクリーニング,3520,2023-12-31
+2024,介護,44367,2024-12-31
+2024,農業,29331,2024-12-31
+2024,飲食料品製造業,74538,2024-12-31
+2024,建設,38578,2024-12-31

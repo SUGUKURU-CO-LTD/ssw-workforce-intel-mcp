@@ -1,0 +1,44 @@
+# 賃金構造基本統計調査（一般労働者・男女計・学歴計）— 勤続年数階級別 所定内給与額
+# Basic Survey on Wage Structure (general workers, both sexes, all education levels)
+#   — scheduled monthly wage by tenure-year bracket
+# Survei Dasar Struktur Upah — upah bulanan per kelas masa kerja
+#
+# 出典 / Source / Sumber:
+#   厚生労働省「令和5年賃金構造基本統計調査」結果の概況 / 結果の要旨
+#   MHLW "Basic Survey on Wage Structure 2023" — Summary of Results
+#   https://www.mhlw.go.jp/toukei/itiran/roudou/chingin/kouzou/z2023/index.html
+#   人と仕事研究所 解説: https://apj.aidem.co.jp/current/detail/4887.html
+#
+# ライセンス / License / Lisensi: 政府標準利用規約 第2.0版 (CC BY 4.0 互換)
+# 単位 / Unit: 円（所定内給与額、月額）/ JPY (scheduled monthly wage)
+#
+# 注記 / Notes:
+#   - 産業計（all industries）の値は MHLW の summary に基づく確定値です。
+#     "産業計" rows are confirmed values from MHLW summary publications.
+#   - 産業別 × 勤続年数別の詳細クロス集計は e-Stat の第2表（Excel）にのみ掲載されており、
+#     プログラム的取得が困難なため本 CSV には含めていません。
+#     Detailed industry × tenure cross tabulation is only published in Excel Table 2 on e-Stat
+#     and is not bundled here for programmatic-access reasons.
+#   - 外国人労働者の産業別月給は wage-by-industry-foreign.csv を参照してください。
+#     For foreign workers' wage by industry, see wage-by-industry-foreign.csv.
+#   - 推計年収 = (monthlyWageYen × 12) + annualBonusYen の概算値。
+#     estimatedAnnualIncomeYen ≈ monthly × 12 + annual bonus.
+#
+# tenureBand / 勤続年数階級 (years):
+#   "0"        : 勤続0年（入社直後）
+#   "1-4"      : 1〜4年
+#   "5-9"      : 5〜9年
+#   "10-14"    : 10〜14年
+#   "15-19"    : 15〜19年
+#   "20-24"    : 20〜24年
+#   "25-29"    : 25〜29年
+#   "30+"      : 30年以上
+#
+# カラム / Columns:
+#   industry, tenureBand, monthlyWageYen, annualBonusYen, estimatedAnnualIncomeYen, year, asOf
+industry,tenureBand,monthlyWageYen,annualBonusYen,estimatedAnnualIncomeYen,year,asOf
+産業計,0,274500,,,2023,2023-06-30
+産業計,1-4,291500,,,2023,2023-06-30
+産業計,5-9,312500,,,2023,2023-06-30
+産業計,10-14,333600,,,2023,2023-06-30
+産業計,15-19,370800,,,2023,2023-06-30

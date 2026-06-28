@@ -1,0 +1,27 @@
+# 外国人労働者の賃金（産業別） — 一般労働者 / 令和5年（2023）
+# Foreign workers' wage by industry — general workers / 2023
+# Upah pekerja asing per industri — pekerja umum / 2023
+#
+# 出典 / Source / Sumber:
+#   厚生労働省「令和5年賃金構造基本統計調査」一般労働者・外国人労働者第1表
+#   MHLW "Basic Survey on Wage Structure 2023" — Foreign Workers Table 1
+#   https://www.mhlw.go.jp/toukei/itiran/roudou/chingin/kouzou/z2023/index.html
+#   JILPT 解説: https://www.jil.go.jp/kokunai/blt/backnumber/2024/06/c_01.html
+#
+# ライセンス / License / Lisensi: 政府標準利用規約 第2.0版 (CC BY 4.0 互換)
+# 単位 / Unit: 円（所定内給与額、月額）
+#
+# 注 / Notes:
+#   - 表章記号「X」（標本誤差率が 5% 超または計数僅少のため非公表）の産業は除外。
+#   - 産業区分は日本標準産業分類大分類（JSIC rev.13）。
+#   - 産業全体の値（外国人労働者計）は wage-by-visa-historical.csv にも掲載。
+#
+# カラム / Columns:
+#   industry, monthlyWageYen, ageAvgYears, tenureAvgYears, year, asOf
+industry,monthlyWageYen,ageAvgYears,tenureAvgYears,year,asOf
+建設業,226900,29.3,2.3,2023,2023-06-30
+製造業,192600,32.0,3.2,2023,2023-06-30
+"宿泊業，飲食サービス業",216700,31.9,3.1,2023,2023-06-30
+"生活関連サービス業，娯楽業",197200,39.9,4.6,2023,2023-06-30
+"医療，福祉",216300,29.7,2.1,2023,2023-06-30
+"サービス業（他に分類されないもの）",251500,37.8,2.9,2023,2023-06-30

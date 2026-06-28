@@ -1,0 +1,26 @@
+{
+  "rows": [
+    {
+      "sendingOrgId": "BP2MI-001",
+      "contractDate": "2025-06-01",
+      "maxAnnualWorkers": 50,
+      "industries": ["農業"],
+      "isActive": true
+    },
+    {
+      "sendingOrgId": "BP2MI-002",
+      "contractDate": "2025-08-15",
+      "maxAnnualWorkers": 30,
+      "industries": ["農業"],
+      "isActive": true
+    },
+    {
+      "sendingOrgId": "BP2MI-005",
+      "contractDate": "2025-11-01",
+      "maxAnnualWorkers": 40,
+      "industries": ["農業", "漁業"],
+      "isActive": true
+    }
+  ],
+  "updatedAt": "2026-05-01"
+}

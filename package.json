@@ -1,0 +1,42 @@
+{
+  "name": "@sugukuru/ssw-workforce-intel-mcp",
+  "version": "1.0.0",
+  "description": "SSW workforce intelligence MCP server providing regional and industry analysis",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "data",
+    "package.json"
+  ],
+  "scripts": {
+    "build": "tsc -b && cp -r src/ui dist/ui && cp -r src/data dist/data || true",
+    "dev": "tsx watch src/index.ts",
+    "start": "node dist/index.js",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "typecheck": "tsc --noEmit",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.0.1",
+    "@modelcontextprotocol/ext-apps": "1.7.1",
+    "@modelcontextprotocol/sdk": "^1.0.0",
+    "@opentelemetry/api": "^1.9.0",
+    "hono": "^4.6.0",
+    "pino": "^9.5.0",
+    "zod": "^3.23.8"
+  },
+  "optionalDependencies": {
+    "@google-cloud/storage": "^7.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.0",
+    "@vitest/coverage-v8": "^2.1.9",
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.0",
+    "vitest": "^2.1.0"
+  }
+}
