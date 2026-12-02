@@ -1,0 +1,12 @@
+node_modules
+dist
+.git
+.gitignore
+.env
+.env.*
+test
+coverage
+*.log
+*.tsbuildinfo
+.DS_Store
+Thumbs.db

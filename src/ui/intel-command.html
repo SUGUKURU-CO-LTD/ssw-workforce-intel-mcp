@@ -1,184 +1,455 @@
 <!DOCTYPE html>
 <!--
-  Workforce Intel — Intel Command 戦略司令塔 v2
-  Workforce Intel — Intel Command Strategic HQ v2
-  Workforce Intel — Markas Strategi Intel Command v2
+  Workforce Intel — Intel Command 戦略司令塔 v2 (FY2026 19分野対応)
+  Workforce Intel — Intel Command Strategic HQ v2 (FY2026 19 Industries)
+  Workforce Intel — Markas Strategi Intel Command v2 (FY2026 19 Industri)
 -->
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="light dark">
-  <title>Workforce Intel Command</title>
-  <script type="importmap">
-  {
-    "imports": {
-      "@modelcontextprotocol/ext-apps": "https://cdn.jsdelivr.net/npm/@modelcontextprotocol/ext-apps@1.7.1/dist/src/app-with-deps.js"
-    }
-  }
-  </script>
+  <title>日本の外国人雇用・賃金と単価データ — 戦略司令塔</title>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     :root {
-      --bg: #0a0f1e; --bg2: #111827; --bg3: #1e2a3a; --bg4: #243447;
-      --border: #1e3a5f; --fg: #e2e8f0; --fg2: #94a3b8; --fg3: #64748b;
-      --accent: #38bdf8; --accent2: #818cf8; --accent3: #a78bfa;
-      --success: #34d399; --warn: #fbbf24; --danger: #f87171;
-      --immediate: #f87171; --high: #fb923c; --watch: #fbbf24; --potential: #34d399; --low: #64748b;
-      --glow: 0 0 20px rgba(56,189,248,0.15);
-      font-family: "SF Pro Display", "Hiragino Sans", system-ui, sans-serif;
-      font-size: 13px; color: var(--fg); background: var(--bg);
+      --bg-primary: var(--color-background-primary, #f8fafc);
+      --bg-secondary: var(--color-background-secondary, #ffffff);
+      --bg-tertiary: var(--color-background-tertiary, #f1f5f9);
+      --border-primary: var(--color-border-primary, #cbd5e1);
+      --border-secondary: var(--color-border-secondary, #e2e8f0);
+      --fg-primary: var(--color-text-primary, #0f172a);
+      --fg-secondary: var(--color-text-secondary, #475569);
+      --fg-muted: var(--color-text-tertiary, #64748b);
+      --accent: #0284c7;
+      --accent2: #4f46e5;
+      --accent3: #7c3aed;
+      --success: #059669;
+      --warn: #d97706;
+      --danger: #dc2626;
+      --immediate: #dc2626;
+      --high: #ea580c;
+      --watch: #d97706;
+      --potential: #059669;
+      --low: #64748b;
+      --map-empty: #e2e8f0;
+      --map-stroke: #ffffff;
+      --track-bg: rgba(15, 23, 42, 0.08);
+      --shadow-card: 0 1px 3px rgba(15, 23, 42, 0.08);
+      --shadow-tooltip: 0 8px 24px rgba(15, 23, 42, 0.16);
+      font-family: var(--font-sans, "SF Pro Display", "Hiragino Sans", system-ui, -apple-system, sans-serif);
+      font-size: 13px;
+      color: var(--fg-primary);
+      background: var(--bg-primary);
     }
 
-    #app { display: grid; grid-template-rows: 48px auto 1fr auto; height: 100vh; overflow: hidden; }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg-primary: var(--color-background-primary, #0a0f1e);
+        --bg-secondary: var(--color-background-secondary, #111827);
+        --bg-tertiary: var(--color-background-tertiary, #1e2a3a);
+        --border-primary: var(--color-border-primary, #1e3a5f);
+        --border-secondary: var(--color-border-secondary, #243447);
+        --fg-primary: var(--color-text-primary, #e2e8f0);
+        --fg-secondary: var(--color-text-secondary, #94a3b8);
+        --fg-muted: var(--color-text-tertiary, #64748b);
+        --accent: #38bdf8;
+        --accent2: #818cf8;
+        --accent3: #a78bfa;
+        --success: #34d399;
+        --warn: #fbbf24;
+        --danger: #f87171;
+        --immediate: #f87171;
+        --high: #fb923c;
+        --watch: #fbbf24;
+        --potential: #34d399;
+        --low: #94a3b8;
+        --map-empty: #1e2a3a;
+        --map-stroke: #0a0f1e;
+        --track-bg: rgba(255, 255, 255, 0.08);
+        --shadow-card: 0 0 20px rgba(56, 189, 248, 0.12);
+        --shadow-tooltip: 0 8px 24px rgba(0, 0, 0, 0.5);
+      }
+    }
+
+    :root[data-theme="dark"], html.dark :root {
+      --bg-primary: var(--color-background-primary, #0a0f1e);
+      --bg-secondary: var(--color-background-secondary, #111827);
+      --bg-tertiary: var(--color-background-tertiary, #1e2a3a);
+      --border-primary: var(--color-border-primary, #1e3a5f);
+      --border-secondary: var(--color-border-secondary, #243447);
+      --fg-primary: var(--color-text-primary, #e2e8f0);
+      --fg-secondary: var(--color-text-secondary, #94a3b8);
+      --fg-muted: var(--color-text-tertiary, #64748b);
+      --accent: #38bdf8;
+      --accent2: #818cf8;
+      --accent3: #a78bfa;
+      --success: #34d399;
+      --warn: #fbbf24;
+      --danger: #f87171;
+      --immediate: #f87171;
+      --high: #fb923c;
+      --watch: #fbbf24;
+      --potential: #34d399;
+      --low: #94a3b8;
+      --map-empty: #1e2a3a;
+      --map-stroke: #0a0f1e;
+      --track-bg: rgba(255, 255, 255, 0.08);
+      --shadow-card: 0 0 20px rgba(56, 189, 248, 0.12);
+      --shadow-tooltip: 0 8px 24px rgba(0, 0, 0, 0.5);
+    }
+
+    body {
+      background: var(--bg-primary);
+      color: var(--fg-primary);
+      font-family: var(--font-sans, "SF Pro Display", "Hiragino Sans", system-ui, -apple-system, sans-serif);
+      line-height: 1.4;
+      overflow-x: hidden;
+    }
+
+    #app {
+      display: flex;
+      flex-direction: column;
+      min-height: 100%;
+      width: 100%;
+    }
 
     /* Header */
     #header {
-      display: flex; align-items: center; justify-content: space-between;
-      padding: 0 20px; border-bottom: 1px solid var(--border); background: var(--bg2);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px 14px;
+      padding: 10px 16px;
+      border-bottom: 1px solid var(--border-primary);
+      background: var(--bg-secondary);
     }
-    #header-left { display: flex; align-items: center; gap: 12px; }
-    #logo { font-size: 16px; font-weight: 800; letter-spacing: -0.5px; }
+    #header-left { display: flex; flex-direction: column; gap: 1px; }
+    #logo { font-size: 15px; font-weight: 800; letter-spacing: -0.4px; }
     #logo span { color: var(--accent); }
-    #subtitle { font-size: 10px; color: var(--fg2); }
-    #header-right { display: flex; align-items: center; gap: 10px; }
-    .badge { padding: 2px 8px; border-radius: 8px; font-size: 10px; font-weight: 600; }
-    .badge-period { background: rgba(56,189,248,0.12); color: var(--accent); border: 1px solid rgba(56,189,248,0.3); }
-    .badge-total { background: rgba(129,140,248,0.12); color: var(--accent2); border: 1px solid rgba(129,140,248,0.3); }
-    #last-updated { font-size: 9px; color: var(--fg3); }
+    #subtitle { font-size: 10px; color: var(--fg-secondary); }
+    #header-right { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+    .badge { padding: 2px 8px; border-radius: 8px; font-size: 10px; font-weight: 600; white-space: nowrap; }
+    .badge-period { background: rgba(2, 132, 199, 0.12); color: var(--accent); border: 1px solid rgba(2, 132, 199, 0.28); }
+    .badge-total { background: rgba(79, 70, 229, 0.12); color: var(--accent2); border: 1px solid rgba(79, 70, 229, 0.28); }
+    .badge-degraded { background: rgba(217, 119, 6, 0.14); color: var(--warn); border: 1px solid rgba(217, 119, 6, 0.35); display: none; }
+    #last-updated { font-size: 10px; color: var(--fg-muted); }
 
     /* KPI Bar */
-    #kpi-bar { display: flex; gap: 1px; background: var(--border); border-bottom: 1px solid var(--border); flex-shrink: 0; }
-    .kpi-item { flex: 1; background: var(--bg2); padding: 8px 12px; display: flex; flex-direction: column; align-items: center; }
-    .kpi-label { font-size: 9px; color: var(--fg3); text-align: center; letter-spacing: 0.3px; }
-    .kpi-value { font-size: 16px; font-weight: 800; color: var(--accent); margin: 2px 0; }
-    .kpi-sub { font-size: 9px; color: var(--fg3); }
+    #kpi-bar {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+      gap: 1px;
+      background: var(--border-primary);
+      border-bottom: 1px solid var(--border-primary);
+    }
+    .kpi-item {
+      background: var(--bg-secondary);
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+    }
+    .kpi-label { font-size: 10px; color: var(--fg-muted); letter-spacing: 0.2px; }
+    .kpi-value { font-size: 16px; font-weight: 800; color: var(--accent); margin: 2px 0; font-variant-numeric: tabular-nums; }
+    .kpi-sub { font-size: 10px; color: var(--fg-secondary); }
 
-    /* Main */
-    #main { display: grid; grid-template-columns: 300px 1fr 320px; overflow: hidden; }
-    .panel { border-right: 1px solid var(--border); overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
-    .panel:last-child { border-right: none; border-left: 1px solid var(--border); }
-    .panel-title { font-size: 10px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: var(--fg3); margin-bottom: 2px; }
+    /* Main responsive grid */
+    #main {
+      display: grid;
+      grid-template-columns: minmax(230px, 270px) minmax(300px, 1fr) minmax(250px, 300px);
+      align-items: stretch;
+      min-height: 460px;
+    }
+    .panel {
+      border-right: 1px solid var(--border-primary);
+      overflow-y: auto;
+      max-height: 600px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      background: var(--bg-primary);
+    }
+    .panel:last-child { border-right: none; border-left: 1px solid var(--border-primary); }
+    .panel-title {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.8px;
+      text-transform: uppercase;
+      color: var(--fg-muted);
+      margin-bottom: 2px;
+    }
 
     /* Quota Cards */
     .quota-card {
-      background: var(--bg3); border: 1px solid var(--border); border-radius: 8px;
-      padding: 10px 12px; cursor: pointer; transition: all 0.15s; position: relative;
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-primary);
+      border-radius: 8px;
+      padding: 9px 11px;
+      cursor: pointer;
+      transition: border-color 0.15s, box-shadow 0.15s;
+      position: relative;
+      box-shadow: var(--shadow-card);
     }
-    .quota-card:hover { border-color: var(--accent); box-shadow: var(--glow); }
-    .quota-card.selected { border-color: var(--accent); background: rgba(56,189,248,0.06); }
-    .quota-card.new-2024::after {
-      content: "R6新設"; position: absolute; top: 6px; right: 6px;
-      background: var(--accent3); color: #fff; font-size: 8px; font-weight: 700;
-      padding: 1px 5px; border-radius: 3px;
+    .quota-card:hover { border-color: var(--accent); }
+    .quota-card.selected { border-color: var(--accent); background: var(--bg-tertiary); }
+    .quota-tag {
+      display: inline-block;
+      margin-left: 6px;
+      background: var(--accent3);
+      color: #ffffff;
+      font-size: 9px;
+      font-weight: 700;
+      padding: 1px 5px;
+      border-radius: 3px;
+      vertical-align: middle;
     }
-    .quota-card-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
-    .quota-industry { font-size: 12px; font-weight: 600; }
-    .urgency-dot { width: 7px; height: 7px; border-radius: 50%; }
-    .urgency-critical { background: var(--danger); box-shadow: 0 0 4px var(--danger); }
+    .quota-card-header { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 6px; }
+    .quota-industry { font-size: 12px; font-weight: 600; color: var(--fg-primary); }
+    .urgency-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+    .urgency-critical { background: var(--danger); }
     .urgency-high { background: var(--warn); }
     .urgency-medium { background: var(--accent); }
     .urgency-low { background: var(--success); }
     .urgency-new { background: var(--accent3); }
-    .quota-bar-wrap { height: 5px; background: rgba(255,255,255,0.06); border-radius: 3px; margin-bottom: 5px; }
-    .quota-bar { height: 100%; border-radius: 3px; transition: width 0.5s ease-out; }
+    .quota-bar-wrap { height: 5px; background: var(--track-bg); border-radius: 3px; margin-bottom: 5px; overflow: hidden; }
+    .quota-bar { height: 100%; border-radius: 3px; transition: width 0.4s ease-out; }
     .quota-bar.critical { background: linear-gradient(90deg, var(--warn), var(--danger)); }
     .quota-bar.high { background: linear-gradient(90deg, var(--accent), var(--warn)); }
     .quota-bar.medium { background: linear-gradient(90deg, var(--success), var(--accent)); }
     .quota-bar.low { background: var(--success); }
     .quota-bar.new { background: var(--accent3); }
-    .quota-numbers { display: flex; justify-content: space-between; font-size: 10px; color: var(--fg2); }
-    .quota-numbers .current { color: var(--fg); font-weight: 600; }
+    .quota-numbers { display: flex; justify-content: space-between; font-size: 10px; color: var(--fg-secondary); gap: 6px; }
+    .quota-numbers .current { color: var(--fg-primary); font-weight: 600; }
 
     /* Center */
-    #center { overflow: hidden; display: flex; flex-direction: column; }
-    #center-header { padding: 8px 14px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
-    #center-title { font-size: 12px; font-weight: 700; }
-    #industry-selector { background: var(--bg3); border: 1px solid var(--border); color: var(--fg); padding: 3px 8px; border-radius: 5px; font-size: 11px; }
-    #view-toggle { display: flex; gap: 3px; margin-left: auto; }
-    .view-btn { background: var(--bg3); border: 1px solid var(--border); color: var(--fg2); padding: 3px 8px; border-radius: 5px; font-size: 10px; cursor: pointer; transition: all 0.15s; }
-    .view-btn.active { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 700; }
-    #map-container { flex: 1; position: relative; overflow: hidden; }
-    #map-svg { width: 100%; height: 100%; }
+    #center {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 420px;
+      background: var(--bg-primary);
+    }
+    #center-header {
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--border-primary);
+      background: var(--bg-secondary);
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    #center-title { font-size: 12px; font-weight: 700; color: var(--fg-primary); }
+    #industry-selector {
+      background: var(--bg-tertiary);
+      border: 1px solid var(--border-primary);
+      color: var(--fg-primary);
+      padding: 4px 8px;
+      border-radius: 6px;
+      font-size: 11px;
+      max-width: 220px;
+    }
+    #view-toggle { display: flex; gap: 4px; margin-left: auto; flex-wrap: wrap; }
+    .view-btn {
+      background: var(--bg-tertiary);
+      border: 1px solid var(--border-primary);
+      color: var(--fg-secondary);
+      padding: 4px 9px;
+      border-radius: 6px;
+      font-size: 10px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .view-btn:hover { border-color: var(--accent); color: var(--fg-primary); }
+    .view-btn.active { background: var(--accent); color: #ffffff; border-color: var(--accent); }
+    #map-container {
+      flex: 1;
+      min-height: 340px;
+      position: relative;
+      overflow: hidden;
+    }
+    #map-svg { width: 100%; height: 100%; display: block; min-height: 340px; }
+    .pref-tile { cursor: pointer; }
+    .pref-tile rect {
+      stroke: var(--map-stroke);
+      stroke-width: 1.2;
+      transition: opacity 0.12s, stroke-width 0.12s;
+    }
+    .pref-tile:hover rect,
+    .pref-tile:focus-visible rect {
+      opacity: 0.85;
+      stroke: var(--fg-primary);
+      stroke-width: 1.8;
+    }
+    .pref-tile.selected rect {
+      stroke: var(--fg-primary);
+      stroke-width: 2.2;
+    }
+    .pref-tile text {
+      pointer-events: none;
+      font-weight: 600;
+      user-select: none;
+    }
+    #map-fallback {
+      display: none;
+      padding: 16px;
+      font-size: 12px;
+      color: var(--fg-secondary);
+      height: 100%;
+      overflow-y: auto;
+    }
 
     /* Tooltip */
     #map-tooltip {
-      position: absolute; pointer-events: none; z-index: 20;
-      background: var(--bg2); border: 1px solid var(--accent); border-radius: 8px;
-      padding: 10px 12px; font-size: 11px; min-width: 180px; display: none;
-      box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+      position: absolute;
+      pointer-events: none;
+      z-index: 20;
+      background: var(--bg-secondary);
+      color: var(--fg-primary);
+      border: 1px solid var(--accent);
+      border-radius: 8px;
+      padding: 9px 11px;
+      font-size: 11px;
+      min-width: 185px;
+      max-width: 260px;
+      display: none;
+      box-shadow: var(--shadow-tooltip);
     }
-    #map-tooltip .tt-name { font-weight: 700; font-size: 13px; margin-bottom: 4px; }
-    #map-tooltip .tt-row { display: flex; justify-content: space-between; gap: 10px; color: var(--fg2); margin-top: 2px; }
-    #map-tooltip .tt-val { color: var(--fg); font-weight: 600; }
+    #map-tooltip .tt-name { font-weight: 700; font-size: 13px; margin-bottom: 4px; color: var(--fg-primary); }
+    #map-tooltip .tt-row { display: flex; justify-content: space-between; gap: 10px; color: var(--fg-secondary); margin-top: 2px; }
+    #map-tooltip .tt-val { color: var(--fg-primary); font-weight: 600; text-align: right; }
+    #map-tooltip .tt-note { margin-top: 6px; padding-top: 5px; border-top: 1px solid var(--border-secondary); font-size: 10px; color: var(--fg-muted); }
 
     /* Legend */
     #map-legend {
-      position: absolute; bottom: 12px; left: 12px;
-      background: var(--bg2); border: 1px solid var(--border); border-radius: 6px;
-      padding: 8px 12px; font-size: 10px;
+      position: absolute;
+      bottom: 10px;
+      left: 10px;
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-primary);
+      border-radius: 6px;
+      padding: 7px 10px;
+      font-size: 10px;
+      box-shadow: var(--shadow-card);
     }
-    #map-legend h4 { font-size: 9px; color: var(--fg3); margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.5px; }
-    .legend-item { display: flex; align-items: center; gap: 5px; margin-top: 3px; }
-    .legend-dot { width: 8px; height: 8px; border-radius: 50%; }
+    #map-legend h4 { font-size: 9px; color: var(--fg-muted); margin-bottom: 3px; text-transform: uppercase; letter-spacing: 0.5px; }
+    .legend-item { display: flex; align-items: center; gap: 5px; margin-top: 2px; color: var(--fg-secondary); }
+    .legend-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
 
     /* Branch Cards v2 */
     .branch-card {
-      background: var(--bg3); border: 1px solid var(--border); border-radius: 8px;
-      padding: 10px 12px; transition: all 0.15s; cursor: pointer;
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-primary);
+      border-radius: 8px;
+      padding: 10px 11px;
+      transition: border-color 0.15s, box-shadow 0.15s;
+      cursor: pointer;
+      box-shadow: var(--shadow-card);
     }
-    .branch-card:hover { border-color: var(--accent2); box-shadow: 0 0 12px rgba(129,140,248,0.1); }
-    .branch-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
-    .branch-pref { font-size: 13px; font-weight: 700; }
-    .branch-score { font-size: 18px; font-weight: 900; background: linear-gradient(135deg, var(--accent), var(--accent2)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
-    .priority-tag { padding: 2px 6px; border-radius: 4px; font-size: 9px; font-weight: 700; }
-    .priority-immediate { background: rgba(248,113,113,0.15); color: var(--immediate); }
-    .priority-high { background: rgba(251,146,60,0.15); color: var(--high); }
-    .priority-watch { background: rgba(251,191,36,0.15); color: var(--watch); }
-    .priority-potential { background: rgba(52,211,153,0.15); color: var(--potential); }
-    .priority-low { background: rgba(100,116,139,0.15); color: var(--low); }
+    .branch-card:hover { border-color: var(--accent2); }
+    .branch-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; gap: 8px; }
+    .branch-pref { font-size: 13px; font-weight: 700; color: var(--fg-primary); }
+    .branch-score { font-size: 18px; font-weight: 900; color: var(--accent); font-variant-numeric: tabular-nums; }
+    .priority-tag { display: inline-block; margin-top: 2px; padding: 2px 6px; border-radius: 4px; font-size: 9px; font-weight: 700; }
+    .priority-immediate { background: rgba(220, 38, 38, 0.14); color: var(--immediate); }
+    .priority-high { background: rgba(234, 88, 12, 0.14); color: var(--high); }
+    .priority-watch { background: rgba(217, 119, 6, 0.14); color: var(--watch); }
+    .priority-potential { background: rgba(5, 150, 105, 0.14); color: var(--potential); }
+    .priority-low { background: rgba(100, 116, 139, 0.14); color: var(--low); }
 
     /* 7-axis breakdown bars */
-    .axis-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 8px 0; }
+    .axis-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px; margin: 7px 0; }
     .axis-row { display: flex; align-items: center; gap: 4px; font-size: 10px; }
-    .axis-label { width: 50px; color: var(--fg3); flex-shrink: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .axis-bar-wrap { flex: 1; height: 4px; background: rgba(255,255,255,0.06); border-radius: 2px; }
-    .axis-bar { height: 100%; border-radius: 2px; transition: width 0.4s; }
-    .axis-val { width: 20px; text-align: right; font-weight: 600; font-size: 9px; }
+    .axis-label { width: 52px; color: var(--fg-muted); flex-shrink: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .axis-bar-wrap { flex: 1; height: 4px; background: var(--track-bg); border-radius: 2px; overflow: hidden; }
+    .axis-bar { height: 100%; border-radius: 2px; transition: width 0.35s; }
+    .axis-val { width: 22px; text-align: right; font-weight: 600; font-size: 9px; color: var(--fg-secondary); font-variant-numeric: tabular-nums; }
 
-    .branch-insights { margin-top: 6px; }
-    .branch-insight { font-size: 10px; color: var(--fg2); padding: 1px 0; display: flex; gap: 3px; }
+    .branch-insights { margin-top: 5px; }
+    .branch-insight { font-size: 10px; color: var(--fg-secondary); padding: 1px 0; display: flex; gap: 4px; }
     .branch-insight::before { content: "→"; color: var(--accent); flex-shrink: 0; }
 
     /* Loading */
     #loading-overlay {
-      position: absolute; inset: 0; display: flex; flex-direction: column;
-      align-items: center; justify-content: center; gap: 12px;
-      background: var(--bg); z-index: 100;
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 16px;
+      text-align: center;
+      background: var(--bg-primary);
+      z-index: 15;
     }
-    .spinner { width: 32px; height: 32px; border: 3px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.7s linear infinite; }
+    .spinner {
+      width: 28px;
+      height: 28px;
+      border: 3px solid var(--border-primary);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+    }
     @keyframes spin { to { transform: rotate(360deg); } }
-    #loading-text { font-size: 12px; color: var(--fg2); }
+    #loading-text { font-size: 12px; color: var(--fg-secondary); }
 
     /* Attribution */
-    #attribution { padding: 4px 16px; font-size: 9px; color: var(--fg3); border-top: 1px solid var(--border); background: var(--bg2); text-align: center; }
+    #attribution {
+      padding: 6px 14px;
+      font-size: 10px;
+      color: var(--fg-muted);
+      border-top: 1px solid var(--border-primary);
+      background: var(--bg-secondary);
+      text-align: center;
+    }
 
-    ::-webkit-scrollbar { width: 3px; }
-    ::-webkit-scrollbar-track { background: transparent; }
-    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+    /* Responsive breakpoints for inline iframes & side panes */
+    @media (max-width: 1020px) {
+      #main {
+        grid-template-columns: 1fr 1fr;
+        min-height: auto;
+      }
+      #center {
+        grid-column: 1 / -1;
+        order: -1;
+        border-bottom: 1px solid var(--border-primary);
+        min-height: 360px;
+      }
+      .panel {
+        max-height: 340px;
+        border-right: 1px solid var(--border-primary);
+        border-left: none;
+      }
+      .panel:last-child { border-left: none; border-right: none; }
+    }
+
+    @media (max-width: 640px) {
+      #main { grid-template-columns: 1fr; }
+      #center { min-height: 300px; }
+      #map-container, #map-svg { min-height: 280px; }
+      .panel { max-height: 300px; border-right: none; border-bottom: 1px solid var(--border-primary); }
+      .panel:last-child { border-bottom: none; }
+      #view-toggle { margin-left: 0; }
+    }
   </style>
 </head>
 <body>
 <div id="app">
   <header id="header">
     <div id="header-left">
-      <div id="logo">Workforce <span>Intel</span> Command</div>
-      <div id="subtitle">特定技能 戦略司令塔 v2 / Strategic Intelligence HQ</div>
+      <div id="logo">日本の外国人雇用・賃金と単価データ <span>戦略司令塔</span></div>
+      <div id="subtitle">Japan Foreign Workforce Wage &amp; Pricing Data — 特定技能19分野・受入枠・拠点候補分析</div>
     </div>
     <div id="header-right">
       <span class="badge badge-period" id="period-badge">令和6〜10年度</span>
-      <span class="badge badge-total" id="total-badge">全16分野 82万人</span>
-      <span id="last-updated">読み込み中...</span>
+      <span class="badge badge-total" id="total-badge">全19分野 (FY2026)</span>
+      <span class="badge badge-degraded" id="degraded-badge">フォールバック/一部推計</span>
+      <span id="last-updated">待機中</span>
     </div>
   </header>
 
@@ -204,32 +475,41 @@
       <div class="kpi-sub">immediate + high</div>
     </div>
     <div class="kpi-item">
-      <div class="kpi-label">R6新設</div>
-      <div class="kpi-value" id="kpi-new">4</div>
-      <div class="kpi-sub">自動車運送・鉄道・林業・木材</div>
+      <div class="kpi-label">追加分野</div>
+      <div class="kpi-value" id="kpi-new">R6:4 / R8:3</div>
+      <div class="kpi-sub">R8: 物流倉庫・リネン・資源循環</div>
     </div>
   </div>
 
   <div id="main">
     <div class="panel" id="quota-panel">
       <div class="panel-title">📊 受入枠進捗 / Quota Progress</div>
-      <div id="quota-cards"><div style="color:var(--fg3);font-size:11px;text-align:center;padding:16px">読み込み中...</div></div>
+      <div id="quota-cards"><div style="color:var(--fg-muted);font-size:11px;text-align:center;padding:16px">データ待機中...</div></div>
     </div>
 
     <div id="center">
       <div id="center-header">
         <span id="center-title">戦略マップ</span>
-        <select id="industry-selector">
+        <select id="industry-selector" aria-label="対象分野 / Industry">
           <option value="農業">農業</option>
           <option value="漁業">漁業</option>
           <option value="飲食料品製造業">飲食料品製造業</option>
           <option value="外食業">外食業</option>
           <option value="介護">介護</option>
-          <option value="建設">建設</option>
+          <option value="ビルクリーニング">ビルクリーニング</option>
           <option value="工業製品製造業">工業製品製造業</option>
+          <option value="建設">建設</option>
+          <option value="造船・舶用工業">造船・舶用工業</option>
+          <option value="自動車整備">自動車整備</option>
+          <option value="航空">航空</option>
           <option value="宿泊">宿泊</option>
-          <option value="自動車運送業">自動車運送業 🆕</option>
-          <option value="林業">林業 🆕</option>
+          <option value="自動車運送業">自動車運送業 (R6新設)</option>
+          <option value="鉄道">鉄道 (R6新設)</option>
+          <option value="林業">林業 (R6新設)</option>
+          <option value="木材産業">木材産業 (R6新設)</option>
+          <option value="物流倉庫">物流倉庫 (R8新設)</option>
+          <option value="リネンサプライ">リネンサプライ (R8新設)</option>
+          <option value="資源循環">資源循環 (R8新設)</option>
         </select>
         <div id="view-toggle">
           <button type="button" class="view-btn active" data-view="branch">支部候補</button>
@@ -239,13 +519,11 @@
       </div>
       <div id="map-container">
         <svg id="map-svg"><title>日本地図 / Japan Map</title></svg>
+        <div id="map-fallback"></div>
         <div id="map-tooltip">
           <div class="tt-name" id="tt-pref">—</div>
-          <div class="tt-row"><span>支部スコア v2</span><span class="tt-val" id="tt-branch">—</span></div>
-          <div class="tt-row"><span>需要強度</span><span class="tt-val" id="tt-demand">—</span></div>
-          <div class="tt-row"><span>支援不足</span><span class="tt-val" id="tt-support">—</span></div>
-          <div class="tt-row"><span>参入余地</span><span class="tt-val" id="tt-entry">—</span></div>
-          <div class="tt-row"><span>優先度</span><span class="tt-val" id="tt-priority">—</span></div>
+          <div id="tt-rows"></div>
+          <div class="tt-note" id="tt-note" style="display:none"></div>
         </div>
         <div id="map-legend"><h4>凡例</h4><div id="legend-items"></div></div>
         <div id="loading-overlay">
@@ -257,50 +535,351 @@
 
     <div class="panel" id="branch-panel">
       <div class="panel-title">🎯 支部候補 v2 / Branch Candidates</div>
-      <div id="branch-cards"><div style="color:var(--fg3);font-size:11px;text-align:center;padding:16px">分野を選択してください</div></div>
+      <div id="branch-cards"><div style="color:var(--fg-muted);font-size:11px;text-align:center;padding:16px">分野を選択してください</div></div>
     </div>
   </div>
 </div>
 <div id="attribution">
-  出典: 出入国在留管理庁 / 閣議決定（令和6年3月29日）/ 厚労省 職業安定業務統計・賃金構造基本統計 / Workforce 支援機関DB — 政府標準利用規約（CC BY 互換）
+  出典: 出入国在留管理庁 / 閣議決定（令和6年3月29日・令和8年1月23日）/ 厚労省 職業安定業務統計・賃金構造基本統計 / 支援機関DB — 政府標準利用規約（CC BY 互換）
 </div>
 
 <script type="module">
-import { App, applyDocumentTheme, applyHostStyleVariables } from "@modelcontextprotocol/ext-apps";
+const SVG_NS = "http://www.w3.org/2000/svg";
 
-const D3_CDN = "https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js";
-const JAPAN_GEOJSON = "https://raw.githubusercontent.com/dataofjapan/land/master/japan.geojson";
+// 47-prefecture Japan Tile-Map / Cartogram (14 cols x 12 rows, zero external fetch)
+const JAPAN_TILE_GRID = [
+  { name: "北海道", short: "北海道", x: 12, y: 0, w: 2, h: 2 },
+  { name: "青森県", short: "青森", x: 12, y: 2, w: 2, h: 1 },
+  { name: "秋田県", short: "秋田", x: 12, y: 3, w: 1, h: 1 },
+  { name: "岩手県", short: "岩手", x: 13, y: 3, w: 1, h: 1 },
+  { name: "山形県", short: "山形", x: 12, y: 4, w: 1, h: 1 },
+  { name: "宮城県", short: "宮城", x: 13, y: 4, w: 1, h: 1 },
+  { name: "福島県", short: "福島", x: 12, y: 5, w: 2, h: 1 },
 
-let app, d3, geoData;
+  { name: "新潟県", short: "新潟", x: 11, y: 4, w: 1, h: 2 },
+  { name: "富山県", short: "富山", x: 10, y: 5, w: 1, h: 1 },
+  { name: "石川県", short: "石川", x: 9, y: 4, w: 1, h: 2 },
+  { name: "福井県", short: "福井", x: 8, y: 5, w: 1, h: 1 },
+
+  { name: "群馬県", short: "群馬", x: 11, y: 6, w: 1, h: 1 },
+  { name: "栃木県", short: "栃木", x: 12, y: 6, w: 1, h: 1 },
+  { name: "茨城県", short: "茨城", x: 13, y: 6, w: 1, h: 1 },
+  { name: "埼玉県", short: "埼玉", x: 12, y: 7, w: 1, h: 1 },
+  { name: "千葉県", short: "千葉", x: 13, y: 7, w: 1, h: 2 },
+  { name: "東京都", short: "東京", x: 12, y: 8, w: 1, h: 1 },
+  { name: "神奈川県", short: "神奈", x: 11, y: 8, w: 1, h: 1 },
+
+  { name: "山梨県", short: "山梨", x: 11, y: 7, w: 1, h: 1 },
+  { name: "長野県", short: "長野", x: 10, y: 6, w: 1, h: 2 },
+  { name: "岐阜県", short: "岐阜", x: 9, y: 6, w: 1, h: 1 },
+  { name: "静岡県", short: "静岡", x: 10, y: 8, w: 1, h: 1 },
+  { name: "愛知県", short: "愛知", x: 9, y: 7, w: 1, h: 1 },
+
+  { name: "滋賀県", short: "滋賀", x: 8, y: 6, w: 1, h: 1 },
+  { name: "京都府", short: "京都", x: 7, y: 6, w: 1, h: 1 },
+  { name: "大阪府", short: "大阪", x: 7, y: 7, w: 1, h: 1 },
+  { name: "兵庫県", short: "兵庫", x: 6, y: 6, w: 1, h: 2 },
+  { name: "奈良県", short: "奈良", x: 8, y: 7, w: 1, h: 1 },
+  { name: "三重県", short: "三重", x: 8, y: 8, w: 1, h: 1 },
+  { name: "和歌山県", short: "和歌", x: 7, y: 8, w: 1, h: 1 },
+
+  { name: "鳥取県", short: "鳥取", x: 5, y: 6, w: 1, h: 1 },
+  { name: "島根県", short: "島根", x: 4, y: 6, w: 1, h: 1 },
+  { name: "岡山県", short: "岡山", x: 5, y: 7, w: 1, h: 1 },
+  { name: "広島県", short: "広島", x: 4, y: 7, w: 1, h: 1 },
+  { name: "山口県", short: "山口", x: 3, y: 7, w: 1, h: 1 },
+
+  { name: "香川県", short: "香川", x: 5, y: 9, w: 1, h: 1 },
+  { name: "徳島県", short: "徳島", x: 5, y: 10, w: 1, h: 1 },
+  { name: "愛媛県", short: "愛媛", x: 4, y: 9, w: 1, h: 1 },
+  { name: "高知県", short: "高知", x: 4, y: 10, w: 1, h: 1 },
+
+  { name: "福岡県", short: "福岡", x: 2, y: 7, w: 1, h: 1 },
+  { name: "佐賀県", short: "佐賀", x: 1, y: 7, w: 1, h: 1 },
+  { name: "長崎県", short: "長崎", x: 0, y: 7, w: 1, h: 1 },
+  { name: "大分県", short: "大分", x: 2, y: 8, w: 1, h: 1 },
+  { name: "熊本県", short: "熊本", x: 1, y: 8, w: 1, h: 1 },
+  { name: "宮崎県", short: "宮崎", x: 2, y: 9, w: 1, h: 1 },
+  { name: "鹿児島県", short: "鹿児", x: 1, y: 9, w: 1, h: 1 },
+  { name: "沖縄県", short: "沖縄", x: 0, y: 11, w: 1, h: 1 },
+];
+
+const VALID_URGENCY = new Set(["critical", "high", "medium", "low", "new"]);
+const VALID_PRIORITY = new Set(["immediate", "high", "watch", "potential", "low"]);
+const PRIORITY_LABELS = { immediate: "⚡ 即時", high: "🔥 高", watch: "👁 注目", potential: "🌱 候補", low: "—" };
+const URGENCY_LABELS = { critical: "Critical (95%+)", high: "High (85%+)", medium: "Medium (50%+)", low: "Low", new: "新規分野" };
+
+let app;
 let currentView = "branch";
 let currentIndustry = "農業";
+let selectedPrefecture = "";
 let quotaData = null;
 let branchV2Data = null;
 let gapData = null;
+let activeLoadToken = 0;
 
-function fmt(n) { if (n == null) return "—"; return n >= 10000 ? `${(n / 10000).toFixed(1)}万` : n.toLocaleString("ja-JP"); }
-function pct(n) { return n != null ? `${(n * 100).toFixed(1)}%` : "—"; }
-function hideLoading() { document.getElementById("loading-overlay").style.display = "none"; }
+function escapeHtml(s) {
+  return String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
 
-async function loadD3() {
-  return new Promise((resolve, reject) => {
-    if (window.d3) { resolve(window.d3); return; }
-    const s = document.createElement("script");
-    s.src = D3_CDN; s.onload = () => resolve(window.d3); s.onerror = reject;
-    document.head.appendChild(s);
-  });
+function tryParseJson(text) {
+  if (typeof text !== "string") return null;
+  try { return JSON.parse(text); } catch { return null; }
+}
+
+function extractToolData(result) {
+  if (!result || result.isError) return null;
+  if (result.structuredContent && typeof result.structuredContent === "object") {
+    return result.structuredContent;
+  }
+  const textBlock = Array.isArray(result.content)
+    ? result.content.find(c => c && c.type === "text" && typeof c.text === "string")
+    : null;
+  return textBlock ? tryParseJson(textBlock.text) : null;
+}
+
+function fmt(n) {
+  if (n == null || !Number.isFinite(Number(n))) return "—";
+  const num = Number(n);
+  return num >= 10000 ? `${(num / 10000).toFixed(1)}万` : num.toLocaleString("ja-JP");
+}
+
+function pct(n) {
+  return n != null && Number.isFinite(Number(n)) ? `${(Number(n) * 100).toFixed(1)}%` : "—";
+}
+
+function getCssVar(name, fallback) {
+  const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  return v || fallback;
+}
+
+function hideLoading() {
+  document.getElementById("loading-overlay").style.display = "none";
+}
+
+function showLoading(msg) {
+  if (msg) document.getElementById("loading-text").textContent = msg;
+  document.getElementById("loading-overlay").style.display = "flex";
+}
+
+function updateDegradedBadge(payload) {
+  if (payload && payload.degraded) {
+    const badge = document.getElementById("degraded-badge");
+    badge.style.display = "inline-block";
+    if (Array.isArray(payload.degradedReasons) && payload.degradedReasons.length > 0) {
+      badge.title = payload.degradedReasons.join(" / ");
+    }
+  }
+}
+
+function setIndustrySelectorValue(industry) {
+  const sel = document.getElementById("industry-selector");
+  if (!industry) return;
+  const exists = Array.from(sel.options).some(o => o.value === industry);
+  if (!exists) {
+    const opt = document.createElement("option");
+    opt.value = industry;
+    opt.textContent = industry;
+    sel.appendChild(opt);
+  }
+  sel.value = industry;
+}
+
+function updateCenterTitle() {
+  const viewNames = { branch: "支部候補", gap: "空白ギャップ", quota: "枠利用率" };
+  document.getElementById("center-title").textContent =
+    `戦略マップ — ${viewNames[currentView] || currentView} (${currentIndustry})`;
+}
+
+// ==== Inline MCP Apps Fallback Bridge ====
+function fallbackApplyDocumentTheme(theme) {
+  if (theme !== "light" && theme !== "dark") return;
+  document.documentElement.dataset.theme = theme;
+  document.documentElement.style.colorScheme = theme;
+}
+
+function fallbackApplyHostStyleVariables(vars) {
+  if (!vars || typeof vars !== "object") return;
+  for (const [k, v] of Object.entries(vars)) {
+    if (typeof v === "string") {
+      document.documentElement.style.setProperty(k.startsWith("--") ? k : `--${k}`, v);
+    }
+  }
+}
+
+class FallbackMcpApp {
+  constructor(appInfo) {
+    this._appInfo = appInfo;
+    this._nextId = 1;
+    this._pending = new Map();
+    this._hostContext = null;
+    this._hostCapabilities = null;
+    this.ontoolinput = null;
+    this.ontoolresult = null;
+    this.ontoolcancelled = null;
+    this.onhostcontextchanged = null;
+    this._onMessage = this._handleMessage.bind(this);
+  }
+  getHostContext() { return this._hostContext; }
+  getHostCapabilities() { return this._hostCapabilities; }
+  _post(msg) {
+    if (window.parent && window.parent !== window) {
+      window.parent.postMessage(msg, "*");
+    }
+  }
+  _request(method, params, timeoutMs = 15000) {
+    const id = this._nextId++;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this._pending.delete(id);
+        reject(new Error(`RPC timeout: ${method}`));
+      }, timeoutMs);
+      this._pending.set(id, { resolve, reject, timer });
+      this._post({ jsonrpc: "2.0", id, method, params });
+    });
+  }
+  _handleMessage(event) {
+    const msg = event.data;
+    if (!msg || typeof msg !== "object" || msg.jsonrpc !== "2.0") return;
+    if (msg.id !== undefined && (Object.prototype.hasOwnProperty.call(msg, "result") || Object.prototype.hasOwnProperty.call(msg, "error"))) {
+      const pending = this._pending.get(msg.id);
+      if (pending) {
+        this._pending.delete(msg.id);
+        clearTimeout(pending.timer);
+        if (msg.error) pending.reject(new Error(msg.error.message || "RPC error"));
+        else pending.resolve(msg.result);
+      }
+      return;
+    }
+    if (msg.method === "ping" && msg.id !== undefined) {
+      this._post({ jsonrpc: "2.0", id: msg.id, result: {} });
+      return;
+    }
+    if (msg.method === "ui/notifications/tool-input") this.ontoolinput?.(msg.params || {});
+    else if (msg.method === "ui/notifications/tool-result") this.ontoolresult?.(msg.params || {});
+    else if (msg.method === "ui/notifications/tool-cancelled") this.ontoolcancelled?.(msg.params || {});
+    else if (msg.method === "ui/notifications/host-context-changed") {
+      this._hostContext = { ...(this._hostContext || {}), ...(msg.params || {}) };
+      this.onhostcontextchanged?.(msg.params || {});
+    }
+  }
+  async connect() {
+    if (!window.parent || window.parent === window) {
+      throw new Error("Standalone browser context");
+    }
+    window.addEventListener("message", this._onMessage);
+    const res = await this._request("ui/initialize", {
+      appInfo: this._appInfo,
+      appCapabilities: {},
+      protocolVersion: "2026-01-26",
+    }, 5000);
+    this._hostCapabilities = res?.hostCapabilities || {};
+    this._hostContext = res?.hostContext || {};
+    this._post({ jsonrpc: "2.0", method: "ui/notifications/initialized" });
+    this._setupResize();
+  }
+  _setupResize() {
+    if (typeof ResizeObserver === "undefined") return;
+    let lastW = 0, lastH = 0, scheduled = false;
+    const send = () => {
+      scheduled = false;
+      const w = Math.ceil(window.innerWidth);
+      const h = Math.ceil(document.documentElement.getBoundingClientRect().height);
+      if (w !== lastW || h !== lastH) {
+        lastW = w; lastH = h;
+        this._post({ jsonrpc: "2.0", method: "ui/notifications/size-changed", params: { width: w, height: h } });
+      }
+    };
+    const ro = new ResizeObserver(() => {
+      if (!scheduled) { scheduled = true; requestAnimationFrame(send); }
+    });
+    ro.observe(document.documentElement);
+    ro.observe(document.body);
+  }
+  callServerTool(params) {
+    return this._request("tools/call", params, 30000);
+  }
+}
+
+async function createBridge() {
+  try {
+    const ext = await import("@modelcontextprotocol/ext-apps");
+    return {
+      app: new ext.App({ name: "ssw-workforce-intel-command", version: "2.0.0" }),
+      applyTheme: ext.applyDocumentTheme,
+      applyVars: ext.applyHostStyleVariables,
+    };
+  } catch {
+    return {
+      app: new FallbackMcpApp({ name: "ssw-workforce-intel-command", version: "2.0.0" }),
+      applyTheme: fallbackApplyDocumentTheme,
+      applyVars: fallbackApplyHostStyleVariables,
+    };
+  }
+}
+
+// ==== Pure JS Color Interpolation (Zero D3) ====
+function parseColorRgb(colorStr) {
+  if (!colorStr) return [226, 232, 240];
+  const hex = colorStr.trim();
+  if (hex.startsWith("#")) {
+    const clean = hex.slice(1);
+    if (clean.length === 3) {
+      return [
+        parseInt(clean[0] + clean[0], 16),
+        parseInt(clean[1] + clean[1], 16),
+        parseInt(clean[2] + clean[2], 16),
+      ];
+    }
+    if (clean.length === 6) {
+      return [
+        parseInt(clean.slice(0, 2), 16),
+        parseInt(clean.slice(2, 4), 16),
+        parseInt(clean.slice(4, 6), 16),
+      ];
+    }
+  }
+  const m = colorStr.match(/rgba?\((\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+  if (m) return [Number(m[1]), Number(m[2]), Number(m[3])];
+  return [226, 232, 240];
+}
+
+function interpolateRgb(colorA, colorB, t) {
+  const clamped = Math.max(0, Math.min(1, Number.isFinite(t) ? t : 0));
+  const [r1, g1, b1] = parseColorRgb(colorA);
+  const [r2, g2, b2] = parseColorRgb(colorB);
+  const r = Math.round(r1 + (r2 - r1) * clamped);
+  const g = Math.round(g1 + (g2 - g1) * clamped);
+  const b = Math.round(b1 + (b2 - b1) * clamped);
+  return `rgb(${r},${g},${b})`;
+}
+
+function contrastTextColor(bgStr) {
+  const [r, g, b] = parseColorRgb(bgStr);
+  const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return lum > 0.58 ? "#0f172a" : "#ffffff";
 }
 
 // ==== Quota Panel ====
 function renderQuotaPanel(output) {
-  if (!output) return;
+  if (!output || !Array.isArray(output.rows)) return;
   quotaData = output;
+  updateDegradedBadge(output);
+
   document.getElementById("kpi-total-quota").textContent = fmt(output.totalQuota);
   document.getElementById("kpi-current").textContent = fmt(output.totalCurrent);
-  document.getElementById("kpi-remaining").textContent = fmt(output.totalQuota - output.totalCurrent);
+  const remainingTotal = (Number(output.totalQuota) || 0) - (Number(output.totalCurrent) || 0);
+  document.getElementById("kpi-remaining").textContent = fmt(remainingTotal);
   document.getElementById("kpi-util-rate").textContent = `利用率 ${pct(output.totalUtilizationRate)}`;
-  document.getElementById("last-updated").textContent = `更新: ${output.asOf}`;
-  if (output.quotaPeriod?.labelJa) document.getElementById("period-badge").textContent = output.quotaPeriod.labelJa;
+  document.getElementById("last-updated").textContent = output.asOf ? `更新: ${output.asOf}` : "";
+  if (output.quotaPeriod?.labelJa) {
+    document.getElementById("period-badge").textContent = output.quotaPeriod.labelJa;
+  }
 
   const container = document.getElementById("quota-cards");
   container.innerHTML = "";
@@ -308,233 +887,554 @@ function renderQuotaPanel(output) {
   const rows = [...output.rows].sort((a, b) => (order[a.urgencyLevel] ?? 5) - (order[b.urgencyLevel] ?? 5));
 
   for (const row of rows) {
-    const utilPct = Math.min(100, row.utilizationRate * 100);
+    const utilRate = Number(row.utilizationRate) || 0;
+    const utilPct = Math.max(0, Math.min(100, utilRate * 100));
+    const urgency = VALID_URGENCY.has(row.urgencyLevel) ? row.urgencyLevel : "low";
     const card = document.createElement("div");
-    card.className = `quota-card${row.isNew2024 ? " new-2024" : ""}`;
+    card.className = `quota-card${row.industry === currentIndustry ? " selected" : ""}`;
+    card.dataset.industry = String(row.industry || "");
+
+    const tagHtml = row.isNew2024 ? '<span class="quota-tag">R6新設</span>' : "";
     card.innerHTML = `
       <div class="quota-card-header">
-        <span class="quota-industry">${row.industry}</span>
-        <span class="urgency-dot urgency-${row.urgencyLevel}"></span>
+        <span class="quota-industry">${escapeHtml(row.industry)}${tagHtml}</span>
+        <span class="urgency-dot urgency-${urgency}" title="${escapeHtml(URGENCY_LABELS[urgency] || urgency)}"></span>
       </div>
-      <div class="quota-bar-wrap"><div class="quota-bar ${row.urgencyLevel}" style="width:${utilPct.toFixed(1)}%"></div></div>
+      <div class="quota-bar-wrap"><div class="quota-bar ${urgency}" style="width:${utilPct.toFixed(1)}%"></div></div>
       <div class="quota-numbers">
-        <span><span class="current">${fmt(row.currentCount)}</span></span>
-        <span>残 ${fmt(row.remaining)} (${pct(row.remainingRate)})</span>
+        <span><span class="current">${escapeHtml(fmt(row.currentCount))}</span> / ${escapeHtml(fmt(row.fiveYearQuota))}</span>
+        <span>残 ${escapeHtml(fmt(row.remaining))} (${escapeHtml(pct(row.remainingRate))})</span>
       </div>
     `;
     card.addEventListener("click", () => {
-      document.querySelectorAll(".quota-card").forEach(c => { c.classList.remove("selected"); });
+      document.querySelectorAll(".quota-card").forEach(c => c.classList.remove("selected"));
       card.classList.add("selected");
-      currentIndustry = row.industry;
-      document.getElementById("industry-selector").value = row.industry;
-      loadBranchCandidates(row.industry);
+      currentIndustry = String(row.industry || currentIndustry);
+      setIndustrySelectorValue(currentIndustry);
+      updateCenterTitle();
+      loadBranchCandidates(currentIndustry);
     });
     container.appendChild(card);
   }
+  if (currentView === "quota") renderMap();
 }
 
 // ==== Branch Panel v2 ====
 function renderBranchPanel(output) {
   if (!output) return;
   branchV2Data = output;
+  updateDegradedBadge(output);
 
-  const candidates = output.candidates || [];
+  const candidates = Array.isArray(output.candidates) ? output.candidates : [];
   const immCount = candidates.filter(c => c.priority === "immediate").length;
   const highCount = candidates.filter(c => c.priority === "high").length;
-  document.getElementById("kpi-branches").textContent = immCount + highCount;
+  document.getElementById("kpi-branches").textContent = String(immCount + highCount);
 
   const container = document.getElementById("branch-cards");
   container.innerHTML = "";
 
   if (candidates.length === 0) {
-    container.innerHTML = '<div style="color:var(--fg3);font-size:11px;text-align:center;padding:16px">候補なし</div>';
+    container.innerHTML = '<div style="color:var(--fg-muted);font-size:11px;text-align:center;padding:16px">該当する支部候補データがありません</div>';
+    renderMap();
     return;
   }
 
-  const axisLabels = { demandIntensity: "需要", industryScale: "規模", supplyShortage: "供給不足", supportShortage: "支援不足", profitability: "収益性", entryRoom: "参入余地", strategicFit: "Workforce適合" };
-  const axisColors = { demandIntensity: "#38bdf8", industryScale: "#818cf8", supplyShortage: "#f87171", supportShortage: "#fb923c", profitability: "#34d399", entryRoom: "#fbbf24", strategicFit: "#a78bfa" };
+  const axisLabels = {
+    demandIntensity: "需要",
+    industryScale: "規模",
+    supplyShortage: "供給不足",
+    supportShortage: "支援不足",
+    profitability: "収益性",
+    entryRoom: "参入余地",
+    strategicFit: "適合度",
+  };
+  const axisColors = {
+    demandIntensity: "var(--accent)",
+    industryScale: "var(--accent2)",
+    supplyShortage: "var(--danger)",
+    supportShortage: "var(--high)",
+    profitability: "var(--success)",
+    entryRoom: "var(--warn)",
+    strategicFit: "var(--accent3)",
+  };
 
   for (const c of candidates) {
+    const priority = VALID_PRIORITY.has(c.priority) ? c.priority : "low";
     const card = document.createElement("div");
     card.className = "branch-card";
 
     let axisHtml = "";
-    if (c.axisScores) {
+    if (c.axisScores && typeof c.axisScores === "object") {
       axisHtml = '<div class="axis-grid">';
       for (const [key, label] of Object.entries(axisLabels)) {
-        const val = c.axisScores[key] ?? 0;
+        const val = Math.max(0, Math.min(100, Number(c.axisScores[key]) || 0));
         const color = axisColors[key] || "var(--accent)";
-        axisHtml += `<div class="axis-row"><span class="axis-label">${label}</span><div class="axis-bar-wrap"><div class="axis-bar" style="width:${val}%;background:${color}"></div></div><span class="axis-val">${val}</span></div>`;
+        axisHtml += `<div class="axis-row"><span class="axis-label">${escapeHtml(label)}</span><div class="axis-bar-wrap"><div class="axis-bar" style="width:${val.toFixed(0)}%;background:${color}"></div></div><span class="axis-val">${escapeHtml(Math.round(val))}</span></div>`;
       }
       axisHtml += "</div>";
     }
 
-    const priorityLabel = { immediate: "⚡ 即時", high: "🔥 高", watch: "👁 注目", potential: "🌱 候補", low: "—" };
+    const insightList = Array.isArray(c.insights) ? c.insights : (Array.isArray(c.reasons) ? c.reasons : []);
+    const insightsHtml = insightList.slice(0, 3)
+      .map(r => `<div class="branch-insight">${escapeHtml(r)}</div>`)
+      .join("");
+
+    const scoreNum = Number(c.totalScore);
+    const scoreDisplay = Number.isFinite(scoreNum) ? scoreNum.toFixed(1) : "—";
+
     card.innerHTML = `
       <div class="branch-header">
         <div>
-          <div class="branch-pref">${c.prefecture}</div>
-          <span class="priority-tag priority-${c.priority}">${priorityLabel[c.priority] || c.priority}</span>
+          <div class="branch-pref">${escapeHtml(c.prefecture)}</div>
+          <span class="priority-tag priority-${priority}">${escapeHtml(PRIORITY_LABELS[priority] || priority)}</span>
         </div>
-        <div class="branch-score">${c.totalScore}</div>
+        <div class="branch-score">${escapeHtml(scoreDisplay)}</div>
       </div>
       ${axisHtml}
-      <div class="branch-insights">
-        ${(c.insights || c.reasons || []).slice(0, 3).map(r => `<div class="branch-insight">${r}</div>`).join("")}
-      </div>
+      <div class="branch-insights">${insightsHtml}</div>
     `;
     container.appendChild(card);
   }
   renderMap();
 }
 
-// ==== Map ====
-function getMapColor(feature) {
-  const name = feature.properties?.nam_ja || feature.properties?.name || "";
-  if (!d3) return "#1e2a3a";
+// ==== Map & View-Specific Tooltips (Pure Inline 47-Prefecture SVG Tile-Map) ====
+function getTileColor(prefName) {
+  const emptyColor = getCssVar("--map-empty", "#e2e8f0");
 
-  if (currentView === "branch" && branchV2Data) {
-    const c = branchV2Data.candidates.find(x => x.prefecture === name);
-    if (!c) return "#1e2a3a";
-    const t = c.totalScore / 100;
-    if (c.priority === "immediate") return d3.interpolateRgb("#1e2a3a", "#f87171")(t);
-    if (c.priority === "high") return d3.interpolateRgb("#1e2a3a", "#fb923c")(t);
-    if (c.priority === "watch") return d3.interpolateRgb("#1e2a3a", "#fbbf24")(t);
-    return d3.interpolateRgb("#1e2a3a", "#34d399")(t);
+  if (currentView === "branch" && branchV2Data?.candidates) {
+    const c = branchV2Data.candidates.find(x => x.prefecture === prefName);
+    if (!c) return emptyColor;
+    const t = Math.max(0.18, Math.min(1, (Number(c.totalScore) || 0) / 100));
+    const target = c.priority === "immediate"
+      ? getCssVar("--immediate", "#dc2626")
+      : c.priority === "high"
+        ? getCssVar("--high", "#ea580c")
+        : c.priority === "watch"
+          ? getCssVar("--watch", "#d97706")
+          : getCssVar("--potential", "#059669");
+    return interpolateRgb(emptyColor, target, t);
   }
-  if (currentView === "gap" && gapData) {
-    const r = gapData.regions.find(x => x.prefecture === name);
-    if (!r) return "#1e2a3a";
-    return d3.interpolateRgb("#1e293b", "#38bdf8")(r.gapScore / 100);
+  if (currentView === "gap" && gapData?.regions) {
+    const r = gapData.regions.find(x => x.prefecture === prefName);
+    if (!r) return emptyColor;
+    const t = Math.max(0.14, Math.min(1, (Number(r.gapScore) || 0) / 100));
+    return interpolateRgb(emptyColor, getCssVar("--accent", "#0284c7"), t);
   }
-  if (currentView === "quota" && quotaData) {
+  if (currentView === "quota" && quotaData?.rows) {
     const row = quotaData.rows.find(r => r.industry === currentIndustry);
-    if (!row) return "#1e2a3a";
-    const color = row.urgencyLevel === "critical" ? "#f87171" : row.urgencyLevel === "high" ? "#fbbf24" : row.urgencyLevel === "medium" ? "#38bdf8" : "#34d399";
-    return d3.interpolateRgb("#1e293b", color)(0.5);
+    if (!row) return emptyColor;
+    const color = row.urgencyLevel === "critical"
+      ? getCssVar("--danger", "#dc2626")
+      : row.urgencyLevel === "high"
+        ? getCssVar("--warn", "#d97706")
+        : row.urgencyLevel === "medium"
+          ? getCssVar("--accent", "#0284c7")
+          : row.urgencyLevel === "new"
+            ? getCssVar("--accent3", "#7c3aed")
+            : getCssVar("--success", "#059669");
+    const t = Math.max(0.28, Math.min(0.9, Number(row.utilizationRate) || 0.35));
+    return interpolateRgb(emptyColor, color, t);
   }
-  return "#1e2a3a";
+  return emptyColor;
+}
+
+function getTileMetricBadge(prefName) {
+  if (currentView === "branch" && branchV2Data?.candidates) {
+    const c = branchV2Data.candidates.find(x => x.prefecture === prefName);
+    return c && Number.isFinite(Number(c.totalScore)) ? Number(c.totalScore).toFixed(0) : "";
+  }
+  if (currentView === "gap" && gapData?.regions) {
+    const r = gapData.regions.find(x => x.prefecture === prefName);
+    return r && Number.isFinite(Number(r.gapScore)) ? Number(r.gapScore).toFixed(0) : "";
+  }
+  return "";
 }
 
 function updateLegend() {
   const el = document.getElementById("legend-items");
   if (currentView === "branch") {
     el.innerHTML = [
-      ['var(--immediate)', '⚡ 即時展開'], ['var(--high)', '🔥 高優先'],
-      ['var(--watch)', '👁 要注目'], ['var(--potential)', '🌱 候補'],
-    ].map(([c, l]) => `<div class="legend-item"><div class="legend-dot" style="background:${c}"></div>${l}</div>`).join("");
+      ["var(--immediate)", "⚡ 即時展開"],
+      ["var(--high)", "🔥 高優先"],
+      ["var(--watch)", "👁 要注目"],
+      ["var(--potential)", "🌱 候補"],
+    ].map(([c, l]) => `<div class="legend-item"><div class="legend-dot" style="background:${c}"></div><span>${escapeHtml(l)}</span></div>`).join("");
   } else if (currentView === "gap") {
-    el.innerHTML = `<div class="legend-item"><div class="legend-dot" style="background:var(--accent)"></div>高 Gap</div><div class="legend-item"><div class="legend-dot" style="background:#1e2a3a;border:1px solid #334155"></div>低</div>`;
+    el.innerHTML = `
+      <div class="legend-item"><div class="legend-dot" style="background:var(--accent)"></div><span>高 Gap Score</span></div>
+      <div class="legend-item"><div class="legend-dot" style="background:var(--map-empty);border:1px solid var(--border-primary)"></div><span>低 / データなし</span></div>
+    `;
   } else {
     el.innerHTML = [
-      ['var(--danger)', 'Critical 95%+'], ['var(--warn)', 'High 85%+'],
-      ['var(--accent)', 'Medium 50%+'], ['var(--success)', 'Low'],
-    ].map(([c, l]) => `<div class="legend-item"><div class="legend-dot" style="background:${c}"></div>${l}</div>`).join("");
+      ["var(--danger)", "Critical 95%+"],
+      ["var(--warn)", "High 85%+"],
+      ["var(--accent)", "Medium 50%+"],
+      ["var(--success)", "Low / 余裕あり"],
+      ["var(--accent3)", "新規追加分野"],
+    ].map(([c, l]) => `<div class="legend-item"><div class="legend-dot" style="background:${c}"></div><span>${escapeHtml(l)}</span></div>`).join("");
   }
 }
 
-function renderMap() {
-  if (!d3 || !geoData) return;
-  updateLegend();
-  const svg = d3.select("#map-svg");
-  svg.selectAll("*").remove();
-  const { width, height } = svg.node().getBoundingClientRect();
-  const projection = d3.geoMercator().fitSize([width, height], geoData);
-  const pathGen = d3.geoPath().projection(projection);
-  const tooltip = document.getElementById("map-tooltip");
+function renderTooltipContent(prefName) {
+  document.getElementById("tt-pref").textContent = prefName || "—";
+  const rowsEl = document.getElementById("tt-rows");
+  const noteEl = document.getElementById("tt-note");
+  noteEl.style.display = "none";
+  noteEl.textContent = "";
 
-  svg.selectAll(".pref").data(geoData.features).join("path")
-    .attr("class", "pref").attr("d", pathGen)
-    .attr("fill", d => getMapColor(d))
-    .attr("stroke", "#0a0f1e").attr("stroke-width", 0.5)
-    .style("cursor", "pointer").style("transition", "filter 0.15s")
-    .on("mousemove", (event, d) => {
-      const name = d.properties?.nam_ja || d.properties?.name || "";
-      const c = branchV2Data?.candidates.find(x => x.prefecture === name);
-      document.getElementById("tt-pref").textContent = name;
-      document.getElementById("tt-branch").textContent = c ? c.totalScore : "—";
-      document.getElementById("tt-demand").textContent = c?.axisScores?.demandIntensity ?? "—";
-      document.getElementById("tt-support").textContent = c?.axisScores?.supportShortage ?? "—";
-      document.getElementById("tt-entry").textContent = c?.axisScores?.entryRoom ?? "—";
-      document.getElementById("tt-priority").textContent = c ? ({ immediate: "⚡即時", high: "🔥高", watch: "👁注目", potential: "🌱候補" }[c.priority] || c.priority) : "—";
-      tooltip.style.display = "block";
-      tooltip.style.left = `${event.offsetX + 12}px`;
-      tooltip.style.top = `${event.offsetY - 8}px`;
-    })
-    .on("mouseenter", function() { d3.select(this).style("filter", "brightness(1.4)"); })
-    .on("mouseleave", function() { d3.select(this).style("filter", "brightness(1)"); tooltip.style.display = "none"; });
+  let rows = [];
+  if (currentView === "branch") {
+    const c = branchV2Data?.candidates?.find(x => x.prefecture === prefName);
+    rows = [
+      ["支部スコア v2", c ? c.totalScore.toFixed(1) : "対象外/—"],
+      ["需要強度", c?.axisScores?.demandIntensity ?? "—"],
+      ["支援不足", c?.axisScores?.supportShortage ?? "—"],
+      ["参入余地", c?.axisScores?.entryRoom ?? "—"],
+      ["優先度", c ? (PRIORITY_LABELS[c.priority] || c.priority) : "—"],
+    ];
+  } else if (currentView === "gap") {
+    const r = gapData?.regions?.find(x => x.prefecture === prefName);
+    rows = [
+      ["Gap Score", r ? r.gapScore.toFixed(1) : "—"],
+      ["労働ギャップ", r ? r.laborGap.toLocaleString("ja-JP", { maximumFractionDigits: 0 }) : "—"],
+      ["外国人依存度", r ? pct(r.foreignDependencyRate) : "—"],
+      ["支援機関密度", r ? r.supportOrgDensity.toFixed(2) : "—"],
+    ];
+    if (r?.rationale) {
+      noteEl.textContent = r.rationale;
+      noteEl.style.display = "block";
+    }
+  } else {
+    const qRow = quotaData?.rows?.find(r => r.industry === currentIndustry);
+    const gapRow = gapData?.regions?.find(x => x.prefecture === prefName);
+    rows = [
+      ["対象分野", currentIndustry],
+      ["全国5年上限", qRow ? fmt(qRow.fiveYearQuota) : "未設定/—"],
+      ["全国現在数", qRow ? fmt(qRow.currentCount) : "—"],
+      ["枠利用率", qRow ? pct(qRow.utilizationRate) : "—"],
+      ["残余枠", qRow ? fmt(qRow.remaining) : "—"],
+      ["緊急度", qRow ? (URGENCY_LABELS[qRow.urgencyLevel] || qRow.urgencyLevel) : "—"],
+    ];
+    if (gapRow) {
+      noteEl.textContent = `地域参考 — Gap Score: ${gapRow.gapScore.toFixed(1)}`;
+      noteEl.style.display = "block";
+    } else {
+      noteEl.textContent = "※受入上限は分野別の全国値です";
+      noteEl.style.display = "block";
+    }
+  }
+
+  rowsEl.innerHTML = rows.map(([k, v]) =>
+    `<div class="tt-row"><span>${escapeHtml(k)}</span><span class="tt-val">${escapeHtml(v)}</span></div>`
+  ).join("");
 }
 
-// ==== Data loading ====
+function renderMap() {
+  updateCenterTitle();
+  updateLegend();
+
+  const svgEl = document.getElementById("map-svg");
+  const fbEl = document.getElementById("map-fallback");
+  svgEl.style.display = "block";
+  fbEl.style.display = "none";
+
+  const container = document.getElementById("map-container");
+  const rect = container.getBoundingClientRect();
+  const width = Math.max(280, Math.floor(rect.width) || 460);
+  const height = Math.max(280, Math.floor(rect.height) || 360);
+
+  while (svgEl.firstChild) svgEl.removeChild(svgEl.firstChild);
+  const titleEl = document.createElementNS(SVG_NS, "title");
+  titleEl.textContent = "日本地図 / 47都道府県 タイルマップ";
+  svgEl.appendChild(titleEl);
+
+  svgEl.setAttribute("width", String(width));
+  svgEl.setAttribute("height", String(height));
+  svgEl.setAttribute("viewBox", `0 0 ${width} ${height}`);
+
+  const cols = 14;
+  const rows = 12;
+  const padX = 14;
+  const padY = 12;
+  const gap = 2.5;
+  const cellSize = Math.max(16, Math.min(
+    Math.floor((width - padX * 2 - gap * (cols - 1)) / cols),
+    Math.floor((height - padY * 2 - gap * (rows - 1)) / rows),
+    36,
+  ));
+  const gridW = cols * cellSize + (cols - 1) * gap;
+  const gridH = rows * cellSize + (rows - 1) * gap;
+  const offsetX = Math.max(padX, Math.floor((width - gridW) / 2));
+  const offsetY = Math.max(padY, Math.floor((height - gridH) / 2));
+
+  const okiLine = document.createElementNS(SVG_NS, "path");
+  const okiX = offsetX + cellSize + gap * 2;
+  const okiY = offsetY + 10.6 * (cellSize + gap);
+  okiLine.setAttribute("d", `M ${offsetX} ${okiY} H ${okiX} V ${offsetY + gridH}`);
+  okiLine.setAttribute("fill", "none");
+  okiLine.setAttribute("stroke", getCssVar("--border-primary", "#cbd5e1"));
+  okiLine.setAttribute("stroke-width", "1");
+  okiLine.setAttribute("stroke-dasharray", "3 3");
+  svgEl.appendChild(okiLine);
+
+  const tooltip = document.getElementById("map-tooltip");
+
+  for (const tile of JAPAN_TILE_GRID) {
+    const fillColor = getTileColor(tile.name);
+    const metricVal = getTileMetricBadge(tile.name);
+    const tx = offsetX + tile.x * (cellSize + gap);
+    const ty = offsetY + tile.y * (cellSize + gap);
+    const tw = tile.w * cellSize + (tile.w - 1) * gap;
+    const th = tile.h * cellSize + (tile.h - 1) * gap;
+
+    const g = document.createElementNS(SVG_NS, "g");
+    g.setAttribute("class", `pref-tile${tile.name === selectedPrefecture ? " selected" : ""}`);
+    g.setAttribute("data-pref", tile.name);
+    g.setAttribute("tabindex", "0");
+    g.setAttribute("role", "button");
+    g.setAttribute("aria-label", tile.name);
+
+    const r = document.createElementNS(SVG_NS, "rect");
+    r.setAttribute("x", String(tx));
+    r.setAttribute("y", String(ty));
+    r.setAttribute("width", String(tw));
+    r.setAttribute("height", String(th));
+    r.setAttribute("rx", "4");
+    r.setAttribute("fill", fillColor);
+    g.appendChild(r);
+
+    const fontSize = Math.max(8, Math.min(11, Math.floor(cellSize * 0.34)));
+    const textColor = contrastTextColor(fillColor);
+    const lbl = document.createElementNS(SVG_NS, "text");
+    lbl.setAttribute("x", String(tx + tw / 2));
+    lbl.setAttribute("y", String(ty + th / 2));
+    lbl.setAttribute("dy", metricVal ? "-0.15em" : "0.35em");
+    lbl.setAttribute("text-anchor", "middle");
+    lbl.setAttribute("font-size", String(fontSize));
+    lbl.setAttribute("fill", textColor);
+    lbl.textContent = tile.short;
+    g.appendChild(lbl);
+
+    if (metricVal) {
+      const sub = document.createElementNS(SVG_NS, "text");
+      sub.setAttribute("x", String(tx + tw / 2));
+      sub.setAttribute("y", String(ty + th / 2 + fontSize * 0.9));
+      sub.setAttribute("text-anchor", "middle");
+      sub.setAttribute("font-size", String(Math.max(7, fontSize - 2)));
+      sub.setAttribute("opacity", "0.9");
+      sub.setAttribute("fill", textColor);
+      sub.textContent = metricVal;
+      g.appendChild(sub);
+    }
+
+    const showTip = (clientX, clientY) => {
+      renderTooltipContent(tile.name);
+      tooltip.style.display = "block";
+      const areaRect = container.getBoundingClientRect();
+      const ttRect = tooltip.getBoundingClientRect();
+      const relX = clientX - areaRect.left;
+      const relY = clientY - areaRect.top;
+      const left = Math.min(Math.max(8, relX + 12), Math.max(8, areaRect.width - ttRect.width - 8));
+      const top = Math.min(Math.max(8, relY - 8), Math.max(8, areaRect.height - ttRect.height - 8));
+      tooltip.style.left = `${left}px`;
+      tooltip.style.top = `${top}px`;
+    };
+
+    const selectPref = () => {
+      selectedPrefecture = tile.name;
+      svgEl.querySelectorAll(".pref-tile").forEach(el => {
+        el.classList.toggle("selected", el.getAttribute("data-pref") === tile.name);
+      });
+      const matchingCard = Array.from(document.querySelectorAll(".branch-card")).find(card => {
+        const prefEl = card.querySelector(".branch-pref");
+        return prefEl && prefEl.textContent === tile.name;
+      });
+      if (matchingCard) {
+        matchingCard.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+    };
+
+    g.addEventListener("mousemove", (e) => showTip(e.clientX, e.clientY));
+    g.addEventListener("mouseleave", () => { tooltip.style.display = "none"; });
+    g.addEventListener("click", selectPref);
+    g.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        selectPref();
+      }
+    });
+
+    svgEl.appendChild(g);
+  }
+}
+
+// ==== Data loading (directly consumes CallToolResult!) ====
 async function loadAllData(industry) {
-  document.getElementById("loading-text").textContent = `${industry} のデータを取得中...`;
-  document.getElementById("loading-overlay").style.display = "flex";
+  const token = ++activeLoadToken;
+  showLoading(`${industry} のデータを取得中...`);
   try {
-    await Promise.all([
+    const [quotaRes, branchRes, gapRes] = await Promise.allSettled([
       app.callServerTool({ name: "intel_get_quota_status", arguments: { includeNew2024: true } }),
       app.callServerTool({ name: "intel_find_branch_candidates_v2", arguments: { industry, topN: 15, minScore: 25 } }),
       app.callServerTool({ name: "intel_find_underserved_regions", arguments: { industry } }),
     ]);
+    if (token !== activeLoadToken) return;
+
+    if (quotaRes.status === "fulfilled") {
+      const qData = extractToolData(quotaRes.value);
+      if (qData?.rows) renderQuotaPanel(qData);
+    }
+    if (gapRes.status === "fulfilled") {
+      const gData = extractToolData(gapRes.value);
+      if (gData?.regions) gapData = gData;
+    }
+    if (branchRes.status === "fulfilled") {
+      const bData = extractToolData(branchRes.value);
+      if (bData?.candidates) renderBranchPanel(bData);
+      else renderMap();
+    } else {
+      renderMap();
+    }
+    hideLoading();
   } catch (e) {
-    document.getElementById("loading-text").textContent = `エラー: ${e.message}`;
+    if (token !== activeLoadToken) return;
+    document.getElementById("loading-text").textContent = `エラー: ${e?.message || String(e)}`;
+    hideLoading();
   }
 }
 
 async function loadBranchCandidates(industry) {
+  const token = ++activeLoadToken;
   currentIndustry = industry;
+  updateCenterTitle();
+  showLoading(`${industry} の分析データを更新中...`);
   try {
-    await Promise.all([
+    const [branchRes, gapRes] = await Promise.allSettled([
       app.callServerTool({ name: "intel_find_branch_candidates_v2", arguments: { industry, topN: 15, minScore: 25 } }),
       app.callServerTool({ name: "intel_find_underserved_regions", arguments: { industry } }),
     ]);
-  } catch (e) { }
+    if (token !== activeLoadToken) return;
+
+    if (gapRes.status === "fulfilled") {
+      const gData = extractToolData(gapRes.value);
+      if (gData?.regions) {
+        gapData = gData;
+        updateDegradedBadge(gData);
+      }
+    }
+    if (branchRes.status === "fulfilled") {
+      const bData = extractToolData(branchRes.value);
+      if (bData?.candidates) renderBranchPanel(bData);
+      else renderMap();
+    } else {
+      renderMap();
+    }
+    hideLoading();
+  } catch {
+    if (token === activeLoadToken) hideLoading();
+  }
 }
 
-// ==== App bridge ====
-async function init() {
-  [d3, geoData] = await Promise.all([loadD3(), fetch(JAPAN_GEOJSON).then(r => r.json())]);
-  renderMap();
+function handleToolPayload(data) {
+  if (!data || typeof data !== "object") return;
+  if (Array.isArray(data.rows) && data.quotaPeriod) {
+    renderQuotaPanel(data);
+    hideLoading();
+  } else if (Array.isArray(data.candidates) && data.methodology) {
+    if (data.industry) {
+      currentIndustry = String(data.industry);
+      setIndustrySelectorValue(currentIndustry);
+    }
+    renderBranchPanel(data);
+    hideLoading();
+  } else if (Array.isArray(data.regions)) {
+    gapData = data;
+    updateDegradedBadge(data);
+    renderMap();
+    hideLoading();
+  }
+}
 
-  app = new App({ name: "ssw-workforce-intel-command", version: "2.0.0" });
-  app.onhostcontextchanged = (ctx) => {
-    if (ctx.theme) applyDocumentTheme(ctx.theme);
-    if (ctx.styles?.variables) applyHostStyleVariables(ctx.styles.variables);
+// ==== App bridge & ResizeObserver ====
+async function init() {
+  const bridge = await createBridge();
+  app = bridge.app;
+
+  const applyThemeAndVars = (ctx) => {
+    if (!ctx) return;
+    if (ctx.theme) bridge.applyTheme(ctx.theme);
+    if (ctx.styles?.variables) bridge.applyVars(ctx.styles.variables);
+    renderMap();
   };
+
+  app.onhostcontextchanged = (ctx) => applyThemeAndVars(ctx);
 
   app.ontoolresult = (result) => {
-    if (result.isError) { hideLoading(); return; }
-    const data = result.structuredContent ?? (result.content?.[0]?.type === "text" ? tryParse(result.content[0].text) : null);
-    if (!data) return;
-
-    if (data.rows && data.quotaPeriod) { renderQuotaPanel(data); }
-    else if (data.candidates && data.methodology) { renderBranchPanel(data); hideLoading(); }
-    else if (data.regions) { gapData = data; renderMap(); }
+    if (result?.isError) {
+      hideLoading();
+      return;
+    }
+    const data = extractToolData(result);
+    if (data) handleToolPayload(data);
   };
 
-  app.ontoolinput = (params) => { if (params.arguments?.industry) currentIndustry = String(params.arguments.industry); };
+  app.ontoolinput = (params) => {
+    if (params?.arguments?.industry) {
+      currentIndustry = String(params.arguments.industry);
+      setIndustrySelectorValue(currentIndustry);
+      updateCenterTitle();
+    }
+  };
 
-  await app.connect().catch(e => { hideLoading(); });
-  const ctx = app.getHostContext();
-  if (ctx?.theme) applyDocumentTheme(ctx.theme);
-  if (ctx?.styles?.variables) applyHostStyleVariables(ctx.styles.variables);
-  await loadAllData(currentIndustry);
+  let connected = false;
+  try {
+    await app.connect();
+    connected = true;
+    applyThemeAndVars(app.getHostContext());
+  } catch {
+    hideLoading();
+  }
+
+  renderMap();
+
+  if (connected) {
+    const caps = app.getHostCapabilities?.();
+    if (!caps || caps.serverTools !== false) {
+      await loadAllData(currentIndustry);
+    } else {
+      hideLoading();
+    }
+  }
 }
-
-function tryParse(t) { try { return JSON.parse(t); } catch { return null; } }
 
 document.addEventListener("DOMContentLoaded", () => {
   document.querySelectorAll(".view-btn").forEach(btn => {
     btn.addEventListener("click", () => {
-      document.querySelectorAll(".view-btn").forEach(b => { b.classList.remove("active"); });
+      document.querySelectorAll(".view-btn").forEach(b => b.classList.remove("active"));
       btn.classList.add("active");
-      currentView = btn.dataset.view;
+      currentView = btn.dataset.view || "branch";
       renderMap();
     });
   });
-  document.getElementById("industry-selector").addEventListener("change", e => {
+
+  document.getElementById("industry-selector").addEventListener("change", (e) => {
     currentIndustry = e.target.value;
+    document.querySelectorAll(".quota-card").forEach(c => {
+      c.classList.toggle("selected", c.dataset.industry === currentIndustry);
+    });
     loadBranchCandidates(currentIndustry);
   });
+
+  const mapContainer = document.getElementById("map-container");
+  if (typeof ResizeObserver !== "undefined" && mapContainer) {
+    let rafId = 0;
+    const ro = new ResizeObserver(() => {
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => renderMap());
+    });
+    ro.observe(mapContainer);
+  }
 });
 
 init();

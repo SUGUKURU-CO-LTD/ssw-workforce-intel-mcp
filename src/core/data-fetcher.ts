@@ -10,6 +10,8 @@ export interface LaborStats {
   totalWorkers: number;
   agriculturalWorkers: number;
   ageOver60Rate: number;
+  /** 対象産業の就業者数（任意） / Industry-specific worker count (optional) */
+  industryWorkers?: number;
 }
 
 /**
@@ -21,6 +23,8 @@ export interface SupportOrgStats {
   prefecture: string;
   registeredOrgCount: number;
   populationPerOrg: number;
+  /** 都道府県総人口（任意） / Total prefecture population (optional) */
+  population?: number;
 }
 
 /**

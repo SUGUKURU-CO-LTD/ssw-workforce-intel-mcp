@@ -1,0 +1,122 @@
+{
+  "agency": {
+    "code": "KP2MI",
+    "legacyCode": "BP2MI",
+    "officialNameId": "Kementerian Pelindungan Pekerja Migran Indonesia (KP2MI) / Badan Pelindungan Pekerja Migran Indonesia",
+    "officialNameJa": "インドネシア移住労働者保護省（KP2MI / 旧BP2MI）",
+    "legalBasis": "Peraturan Presiden Nomor 165 & 166 Tahun 2024 (2024年11月5日施行)",
+    "portalUrl": "https://siskop2mi.bp2mi.go.id/"
+  },
+  "publishedAt": "2026-11-15",
+  "note": "代表例・スグクル提携フレーム用のサンプル台帳（P3MI/LPK認定枠とロムボックLPKコホート統合）。実稼働時は SISKOP2MI / Supabase と連携。",
+  "rows": [
+    {
+      "orgId": "KP2MI-P3MI-001",
+      "legacyOrgId": "BP2MI-001",
+      "orgName": "PT Nusantara Skill Training Center",
+      "country": "インドネシア",
+      "province": "ジャワ東部",
+      "licenseType": "P3MI",
+      "industries": ["農業", "飲食料品製造業"],
+      "approvalStatus": "approved",
+      "approvalDate": "2024-03-15",
+      "annualCapacity": 200
+    },
+    {
+      "orgId": "KP2MI-P3MI-002",
+      "legacyOrgId": "BP2MI-002",
+      "orgName": "PT Bali Agri Workforce",
+      "country": "インドネシア",
+      "province": "バリ",
+      "licenseType": "P3MI",
+      "industries": ["農業"],
+      "approvalStatus": "approved",
+      "approvalDate": "2024-05-20",
+      "annualCapacity": 120
+    },
+    {
+      "orgId": "KP2MI-LPK-NTB-001",
+      "orgName": "LPK Lombok Agri Mandiri",
+      "country": "インドネシア",
+      "province": "西ヌサ・トゥンガラ（ロンボク島）",
+      "licenseType": "LPK_SO",
+      "industries": ["農業"],
+      "approvalStatus": "approved",
+      "approvalDate": "2025-02-01",
+      "annualCapacity": 240,
+      "monthlyCohortSlots": 20
+    },
+    {
+      "orgId": "KP2MI-P3MI-003",
+      "legacyOrgId": "BP2MI-003",
+      "orgName": "PT Surabaya Global Human Resources",
+      "country": "インドネシア",
+      "province": "ジャワ東部",
+      "licenseType": "P3MI",
+      "industries": ["飲食料品製造業", "外食業", "介護"],
+      "approvalStatus": "approved",
+      "approvalDate": "2023-11-01",
+      "annualCapacity": 350
+    },
+    {
+      "orgId": "KP2MI-P3MI-004",
+      "legacyOrgId": "BP2MI-004",
+      "orgName": "PT Bandung Technical Academy",
+      "country": "インドネシア",
+      "province": "ジャワ西部",
+      "licenseType": "P3MI",
+      "industries": ["建設", "工業製品製造業"],
+      "approvalStatus": "approved",
+      "approvalDate": "2024-08-10",
+      "annualCapacity": 180
+    },
+    {
+      "orgId": "KP2MI-P3MI-005",
+      "legacyOrgId": "BP2MI-005",
+      "orgName": "PT Lampung Agri Partners",
+      "country": "インドネシア",
+      "province": "ランプン",
+      "licenseType": "P3MI",
+      "industries": ["農業", "漁業"],
+      "approvalStatus": "approved",
+      "approvalDate": "2025-01-22",
+      "annualCapacity": 150
+    },
+    {
+      "orgId": "KP2MI-P3MI-006",
+      "legacyOrgId": "BP2MI-006",
+      "orgName": "PT Semarang Care Institute",
+      "country": "インドネシア",
+      "province": "ジャワ中部",
+      "licenseType": "P3MI",
+      "industries": ["介護", "ビルクリーニング"],
+      "approvalStatus": "approved",
+      "approvalDate": "2024-06-30",
+      "annualCapacity": 100
+    },
+    {
+      "orgId": "KP2MI-P3MI-007",
+      "legacyOrgId": "BP2MI-007",
+      "orgName": "PT Makassar Marine Training",
+      "country": "インドネシア",
+      "province": "南スラウェシ",
+      "licenseType": "P3MI",
+      "industries": ["漁業", "造船・舶用工業"],
+      "approvalStatus": "approved",
+      "approvalDate": "2025-03-05",
+      "annualCapacity": 80
+    },
+    {
+      "orgId": "KP2MI-P3MI-008",
+      "legacyOrgId": "BP2MI-008",
+      "orgName": "PT Medan Hospitality School",
+      "country": "インドネシア",
+      "province": "北スマトラ",
+      "licenseType": "P3MI",
+      "industries": ["宿泊", "外食業"],
+      "approvalStatus": "approved",
+      "approvalDate": "2024-12-18",
+      "annualCapacity": 90
+    }
+  ]
+}

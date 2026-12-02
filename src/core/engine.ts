@@ -26,11 +26,13 @@ import type {
   VisaStatusCategory,
   WageByVisaStatusRow,
 } from "../types/intel.js";
+import { freshnessTracker } from "../freshness-tracker.js";
 import type { CacheStore } from "./cache.js";
 import { calculateGap } from "./cross-analyzer.js";
 import type { DataFetcher, SupportOrgStats } from "./data-fetcher.js";
 import type { IntelDataFetchers, SupportOrgRegistryFetcher } from "./dataset-fetcher.js";
 import { SSW_INDUSTRIES, SSW_QUOTA_PERIOD } from "./industries.js";
+import { getPrefecturePopulation } from "./prefectures.js";
 import type { WageInsightsFetcher } from "./wage-insights-fetcher.js";
 
 /**
@@ -128,19 +130,21 @@ export class IntelEngine {
         }
 
         if (counts.size > 0) {
+          freshnessTracker.recordFetch("supportOrgRegistry");
           return {
-            rows: Array.from(counts.entries()).map(([prefecture, registeredOrgCount]) => ({
-              prefecture,
-              registeredOrgCount,
-              // 人口データは registry に無いため、10万人あたり相当の密度 proxy として保持する。
-              // Registry has no population, so keep a per-100k density proxy.
-              // Registry tidak memiliki populasi, jadi gunakan proxy kepadatan per 100 ribu.
-              populationPerOrg:
-                registeredOrgCount > 0 ? Math.round(100_000 / registeredOrgCount) : 999_999,
-            })),
+            rows: Array.from(counts.entries()).map(([prefecture, registeredOrgCount]) => {
+              const population = getPrefecturePopulation(prefecture);
+              return {
+                prefecture,
+                registeredOrgCount,
+                population,
+                populationPerOrg:
+                  registeredOrgCount > 0 ? Math.round(population / registeredOrgCount) : population,
+              };
+            }),
             confidence: "actual",
             methodology:
-              "登録支援機関登録簿 JSON の有効機関を都道府県別に集計。人口比は registry に無いため密度 proxy。",
+              "登録支援機関登録簿 JSON の有効機関を都道府県別に集計し、総務省人口推計を用いて人口10万人あたり密度を算出。",
           };
         }
       } catch {
@@ -170,11 +174,25 @@ export class IntelEngine {
       industry: input.industry,
       prefecture: input.prefecture,
     });
+    if (rows.length > 0) {
+      freshnessTracker.recordFetch("estatSsw");
+    }
+
+    const degradedReasons =
+      rows.length === 0 ? ["SSW 在留者統計が 0 件のため縮退状態 / SSW stats returned 0 rows"] : [];
 
     const result: GetSswStatsOutput = {
       rows,
       source: "workforce-intel-data",
       fetchedAt: new Date().toISOString(),
+      confidence: {
+        overall: rows.length > 0 ? "actual" : "degraded",
+        perField: {
+          rows: rows.length > 0 ? "actual" : "missing",
+        },
+      },
+      degraded: degradedReasons.length > 0,
+      degradedReasons,
     };
 
     await this.cache.set(cacheKey, result, this.cacheTtlMs);
@@ -195,8 +213,20 @@ export class IntelEngine {
       this.dataFetcher.fetchLaborStats(regionParams),
       this.fetchSupportOrgStats(regionParams),
     ]);
+    if (sswStats.length > 0) {
+      freshnessTracker.recordFetch("estatSsw");
+    }
 
-    const regions = calculateGap(laborStats, sswStats, supportOrgResult.rows);
+    const regions = calculateGap(laborStats, sswStats, supportOrgResult.rows, {
+      industry: input.industry,
+    });
+    const degradedReasons: string[] = [];
+    if (supportOrgResult.confidence !== "actual") {
+      degradedReasons.push("登録支援機関 registry 未接続のため推計値を使用");
+    }
+    if (sswStats.length === 0) {
+      degradedReasons.push("SSW 在留者統計が 0 件");
+    }
 
     const result: FindUnderservedRegionsOutput = {
       regions,
@@ -218,9 +248,9 @@ export class IntelEngine {
         note: "労働力統計は現行 DataFetcher の推計値。支援機関数は registry 優先。",
       },
       confidence: {
-        overall: "mixed",
+        overall: degradedReasons.length === 0 ? "mixed" : "degraded",
         perField: {
-          sswCount: "actual",
+          sswCount: sswStats.length > 0 ? "actual" : "missing",
           laborStats: "estimated",
           supportOrgs: supportOrgResult.confidence,
           gapScore: "estimated",
@@ -229,6 +259,8 @@ export class IntelEngine {
           supportOrgResult.methodology +
           " 労働力統計は現行 DataFetcher の推計値、gapScore は独自の複合指標。",
       },
+      degraded: degradedReasons.length > 0,
+      degradedReasons,
     };
 
     await this.cache.set(cacheKey, result, this.cacheTtlMs);
@@ -245,14 +277,16 @@ export class IntelEngine {
     const cached = await this.cache.get<ComparePrefecturesOutput>(cacheKey);
     if (cached) return cached;
 
-    const [sswStats, laborStats, supportOrgStats] = await Promise.all([
+    const [sswStats, laborStats, supportOrgResult] = await Promise.all([
       this.dataFetcher.fetchSswStats({ industry: input.industry }),
       this.dataFetcher.fetchLaborStats({ industry: input.industry }),
-      this.dataFetcher.fetchSupportOrgStats({}),
+      this.fetchSupportOrgStats({ industry: input.industry }),
     ]);
 
     const regionMap = new Map(
-      calculateGap(laborStats, sswStats, supportOrgStats).map((r) => [r.prefecture, r]),
+      calculateGap(laborStats, sswStats, supportOrgResult.rows, {
+        industry: input.industry,
+      }).map((r) => [r.prefecture, r]),
     );
     const sswMap = new Map(sswStats.map((r) => [r.prefecture, r.count]));
 
@@ -278,11 +312,26 @@ export class IntelEngine {
         label: `${row.value.toFixed(1)}`,
       }));
 
+    const degradedReasons =
+      supportOrgResult.confidence !== "actual"
+        ? ["登録支援機関 registry 未接続のため推計値を使用"]
+        : [];
+
     const result: ComparePrefecturesOutput = {
       industry: input.industry,
       metric: input.metric,
       rows,
       asOf: new Date().toISOString().slice(0, 10),
+      confidence: {
+        overall: degradedReasons.length === 0 ? "mixed" : "degraded",
+        perField: {
+          sswCount: sswStats.length > 0 ? "actual" : "missing",
+          supportOrgs: supportOrgResult.confidence,
+        },
+        methodology: supportOrgResult.methodology,
+      },
+      degraded: degradedReasons.length > 0,
+      degradedReasons,
     };
 
     await this.cache.set(cacheKey, result, this.cacheTtlMs);
@@ -335,11 +384,15 @@ export class IntelEngine {
 
     let rows: GetIndustryGrowthOutput["rows"];
     let cagr: number | null = null;
+    let availableYears: number[] = [];
+    let insufficientHistory = false;
 
     if (timeSeriesRows.length >= 1) {
       // 実データから YoY 成長率と CAGR を算出（1 行のみの場合は CAGR null のまま）
       // Calculate real YoY growth rates and CAGR; CAGR remains null when only one year
       // Hitung tingkat pertumbuhan YoY nyata dan CAGR; CAGR tetap null jika hanya satu tahun
+      availableYears = timeSeriesRows.map((entry) => entry.year);
+      insufficientHistory = timeSeriesRows.length < 2;
       rows = timeSeriesRows.map((entry, idx) => {
         const prev = idx > 0 ? timeSeriesRows[idx - 1] : null;
         const yoyGrowthRate =
@@ -356,28 +409,54 @@ export class IntelEngine {
         }
       }
     } else {
-      // 単一スナップショットのフォールバック
-      // Single snapshot fallback
-      // Fallback snapshot tunggal
+      // 単一スナップショットのフォールバック（偽のゼロ埋め行を生成しない）
+      // Single snapshot fallback (do NOT zero-pad missing prior years)
+      insufficientHistory = true;
       const sswStats = await this.dataFetcher.fetchSswStats({
         industry: input.industry,
         prefecture: input.prefecture,
       });
       const totalCount = sswStats.reduce((sum, r) => sum + r.count, 0);
+      const snapshotYears = [
+        ...new Set(
+          sswStats
+            .map((r) => Number.parseInt(r.asOf.slice(0, 4), 10))
+            .filter((y) => !Number.isNaN(y)),
+        ),
+      ].sort((a, b) => a - b);
+      availableYears = snapshotYears.length > 0 ? snapshotYears : [];
 
-      const years = Array.from({ length: toYear - fromYear + 1 }, (_, i) => fromYear + i);
-      rows = years.map((year, idx) => ({
-        year,
-        sswCount: idx === years.length - 1 ? totalCount : 0,
-        yoyGrowthRate: null as number | null,
-      }));
+      rows = [
+        {
+          year: toYear,
+          sswCount: totalCount,
+          yoyGrowthRate: null,
+        },
+      ];
     }
+
+    const degradedReasons = insufficientHistory
+      ? [
+          "時系列データが2年未満のため成長率・CAGRを算出不可（ゼロ埋めは行いません） / Insufficient multi-year history for YoY/CAGR",
+        ]
+      : [];
 
     const result: GetIndustryGrowthOutput = {
       industry: input.industry,
       prefecture: input.prefecture ?? null,
       rows,
       cagr: cagr !== null ? Number(cagr.toFixed(4)) : null,
+      availableYears,
+      insufficientHistory,
+      confidence: {
+        overall: insufficientHistory ? "degraded" : "actual",
+        perField: {
+          sswCount: rows.some((r) => r.sswCount > 0) ? "actual" : "missing",
+          cagr: insufficientHistory ? "missing" : "actual",
+        },
+      },
+      degraded: insufficientHistory,
+      degradedReasons,
     };
 
     await this.cache.set(cacheKey, result, this.cacheTtlMs);
@@ -524,8 +603,6 @@ export class IntelEngine {
     if (cached) return cached;
 
     const underserved = await this.findUnderservedRegions({ industry: input.industry });
-    const sswStats = await this.dataFetcher.fetchSswStats({ industry: input.industry });
-    const sswMap = new Map(sswStats.map((r) => [r.prefecture, r.count]));
 
     const recommendations = underserved.regions
       .filter((r) => r.gapScore >= input.minGapScore)
@@ -541,12 +618,11 @@ export class IntelEngine {
         const reasons: string[] = [];
         if (r.laborGap > 1000) reasons.push("労働力不足が深刻（1,000 人超）");
         if (r.foreignDependencyRate > 0.3) reasons.push("外国人労働依存度が高い（30%超）");
-        if (r.supportOrgDensity < 0.5)
-          reasons.push("支援機関が希少（人口 10 万人あたり 0.5 未満）");
+        if (r.supportOrgDensity < 5)
+          reasons.push("支援機関が希少（人口 10 万人あたり 5 機関未満）");
         if (reasons.length === 0) reasons.push("総合ギャップスコアが高い");
-        // SSW現在人数と労働ギャップから需要推計（現状の 10% 増分を想定）
-        const currentSsw = sswMap.get(r.prefecture) ?? 0;
-        const estimatedDemand = Math.max(0, Math.round((r.laborGap - currentSsw) * 0.1));
+        // r.laborGap は既に現 SSW 人数を控除済みのため二重控除しない（現状ギャップの 10% を短期需要推計）
+        const estimatedDemand = Math.max(0, Math.round(r.laborGap * 0.1));
         return {
           prefecture: r.prefecture,
           gapScore: r.gapScore,
@@ -560,6 +636,9 @@ export class IntelEngine {
       industry: input.industry,
       recommendations,
       generatedAt: new Date().toISOString(),
+      confidence: underserved.confidence,
+      degraded: underserved.degraded ?? false,
+      degradedReasons: underserved.degradedReasons ?? [],
     };
 
     await this.cache.set(cacheKey, result, this.cacheTtlMs);
@@ -598,24 +677,39 @@ export class IntelEngine {
       const sswCount = sswMap.get(pref) ?? 0;
       const orgStats = orgMap.get(pref);
       const supportOrgsCount = orgStats?.registeredOrgCount ?? 0;
-      const sswCountPerOrg = supportOrgsCount > 0 ? sswCount / supportOrgsCount : 0;
+      const sswCountPerOrg =
+        supportOrgsCount > 0 ? Number((sswCount / supportOrgsCount).toFixed(2)) : null;
+
+      // sswCountPerOrg が高い（または機関数が 0）ほど支援機関の供給不足（undersupplied）
+      // Higher sswCountPerOrg (or 0 orgs) indicates undersupply of support organizations
       const densityLevel =
-        sswCountPerOrg < 5
-          ? ("low" as const)
-          : sswCountPerOrg < 20
-            ? ("medium" as const)
-            : sswCountPerOrg < 50
-              ? ("high" as const)
-              : ("saturated" as const);
+        sswCountPerOrg === null || sswCountPerOrg >= 50
+          ? ("undersupplied" as const)
+          : sswCountPerOrg >= 20
+            ? ("low" as const)
+            : sswCountPerOrg >= 5
+              ? ("medium" as const)
+              : sswCountPerOrg < 2 && supportOrgsCount >= 20
+                ? ("saturated" as const)
+                : ("high" as const);
 
       return {
         prefecture: pref,
         dispatchCompaniesActual: null as number | null,
         supportOrgsCount,
-        sswCountPerOrg: Number(sswCountPerOrg.toFixed(2)),
+        sswCountPerOrg,
         densityLevel,
       };
     });
+
+    const hasZeroOrgPrefs = rows.some((r) => r.supportOrgsCount === 0);
+    const degradedReasons: string[] = [];
+    if (supportOrgResult.confidence !== "actual") {
+      degradedReasons.push("登録支援機関 registry 未接続のため推計値を使用");
+    }
+    if (hasZeroOrgPrefs) {
+      degradedReasons.push("登録支援機関が 0 社の都道府県を含みます（データ未収録または供給不足）");
+    }
 
     const result: GetCompetitionDensityOutput = {
       industry: input.industry,
@@ -638,17 +732,19 @@ export class IntelEngine {
         note: "派遣会社実数は法人番号 API 接続後に取得予定。現時点では null を返す。",
       },
       confidence: {
-        overall: supportOrgResult.confidence === "actual" ? "mixed" : "estimated",
+        overall: supportOrgResult.confidence === "actual" && !hasZeroOrgPrefs ? "mixed" : "degraded",
         perField: {
-          sswCount: "actual",
+          sswCount: sswStats.length > 0 ? "actual" : "missing",
           supportOrgsCount: supportOrgResult.confidence,
           dispatchCompaniesActual: "missing",
-          sswCountPerOrg: "estimated",
+          sswCountPerOrg: supportOrgResult.confidence === "actual" ? "actual" : "estimated",
         },
         methodology:
           supportOrgResult.methodology +
-          " SSW 数は在留外国人統計、SSW/機関は単純除算、派遣会社数は未接続。",
+          " SSW 数は在留外国人統計、SSW/機関は支援機関0社時 null（undersupplied）、高いほど支援供給不足。派遣会社数は未接続。",
       },
+      degraded: degradedReasons.length > 0,
+      degradedReasons,
     };
 
     await this.cache.set(cacheKey, result, this.cacheTtlMs);
@@ -720,6 +816,7 @@ export class IntelEngine {
 
     const totalQuota = rows.reduce((s, r) => s + (r.fiveYearQuota ?? 0), 0);
     const totalCurrent = rows.reduce((s, r) => s + r.currentCount, 0);
+    const missingData = rows.length > 0 && totalCurrent === 0;
 
     const result: GetQuotaStatusOutput = {
       rows,
@@ -732,6 +829,15 @@ export class IntelEngine {
         labelJa: SSW_QUOTA_PERIOD.labelJa,
       },
       asOf: today,
+      confidence: {
+        overall: missingData ? "degraded" : "actual",
+        perField: {
+          fiveYearQuota: "actual",
+          currentCount: missingData ? "missing" : "actual",
+        },
+      },
+      degraded: missingData,
+      degradedReasons: missingData ? ["対象分野の SSW 在留者数が 0 件のため縮退状態"] : [],
     };
 
     await this.cache.set(cacheKey, result, this.cacheTtlMs);
@@ -771,60 +877,69 @@ export class IntelEngine {
       ...new Set([...sswByPref.keys(), ...laborByPref.keys(), ...orgByPref.keys()]),
     ];
 
+    // 全国 SSW 合計（受入枠余裕スコア算出用 — 単一県の 47 倍は使わない）
+    const totalNationalSsw = sswStats.reduce((sum, r) => sum + r.count, 0);
+    const industryMeta = SSW_INDUSTRIES.find((i) => i.nameJa === input.industry);
+    const quotaHeadroomScore = industryMeta?.fiveYearQuota
+      ? Math.max(
+          0,
+          Math.min(
+            100,
+            Math.round(
+              ((industryMeta.fiveYearQuota - totalNationalSsw) / industryMeta.fiveYearQuota) * 100,
+            ),
+          ),
+        )
+      : 50;
+
     // 各スコアの最大値を正規化に使用 / Use max values for normalization
     const maxSswPerOrg = Math.max(
       ...allPrefs.map((p) => {
         const orgs = orgByPref.get(p)?.registeredOrgCount ?? 1;
         return (sswByPref.get(p) ?? 0) / Math.max(orgs, 1);
       }),
+      1,
     );
-    const maxLaborGap = Math.max(
-      ...allPrefs.map((p) => laborByPref.get(p)?.agriculturalWorkers ?? 0),
-    );
+    const resolveIndustryLabor = (p: string): number => {
+      const l = laborByPref.get(p);
+      if (!l) return 0;
+      if (l.industryWorkers !== undefined) return l.industryWorkers;
+      return input.industry === "農業" ? l.agriculturalWorkers : Math.round(l.totalWorkers * 0.05);
+    };
+    const maxLaborGap = Math.max(...allPrefs.map((p) => resolveIndustryLabor(p)), 1);
 
     const candidates: BranchCandidateRow[] = [];
 
     for (const pref of allPrefs) {
       const sswCount = sswByPref.get(pref) ?? 0;
-      const labor = laborByPref.get(pref);
       const orgStats = orgByPref.get(pref);
       const orgCount = orgStats?.registeredOrgCount ?? 0;
-      const populationPerOrg = orgStats?.populationPerOrg ?? 999999;
+      const populationPerOrg =
+        orgStats?.populationPerOrg ?? getPrefecturePopulation(pref);
 
-      // 支援機関不足スコア: SSW 数 / 機関数 が高いほど、機関が足りていない
-      // Support org gap score: higher SSW/org ratio → more orgs needed
+      // 支援機関不足スコア: 支援機関ゼロは最高不足 (100)、それ以外は SSW/機関数で正規化
       const rawSswPerOrg = orgCount > 0 ? sswCount / orgCount : sswCount;
       const supportOrgGapScore =
-        maxSswPerOrg > 0 ? Math.round((rawSswPerOrg / maxSswPerOrg) * 100) : 0;
+        orgCount === 0
+          ? 100
+          : maxSswPerOrg > 0
+            ? Math.round((rawSswPerOrg / maxSswPerOrg) * 100)
+            : 0;
 
-      // 労働力ギャップスコア: 農業従事者数が多いほど需要大
-      // Labor gap score: more agricultural workers → higher demand
-      const laborGap = labor?.agriculturalWorkers ?? 0;
+      // 労働力ギャップスコア: 対象分野従事者数が多いほど需要大
+      const laborGap = resolveIndustryLabor(pref);
       const laborGapScore = maxLaborGap > 0 ? Math.round((laborGap / maxLaborGap) * 100) : 0;
 
-      // 有効求人スコア: 人口あたりの求人が多く外国人が少ない地域を高評価
-      // Job opening score: high openings per population + low foreigners → high score
-      const populationRatioScore = Math.min(100, Math.round((populationPerOrg / 100000) * 100));
+      // 有効求人スコア: 人口あたりの支援機関が希少かつ外国人が少ない地域を高評価
+      const populationRatioScore = Math.min(100, Math.round((populationPerOrg / 100_000) * 100));
       const foreignerDilution = sswCount > 0 ? Math.max(0, 100 - sswCount / 10) : 100;
       const jobOpeningScore = Math.round(populationRatioScore * 0.5 + foreignerDilution * 0.5);
-
-      // 受入枠余裕スコア: 全国枠の余裕が多いほど展開しやすい（一律値）
-      // Quota headroom score: national-level remaining quota (uniform for all prefectures)
-      const industryMeta = SSW_INDUSTRIES.find((i) => i.nameJa === input.industry);
-      const quotaHeadroomScore = industryMeta?.fiveYearQuota
-        ? Math.min(
-            100,
-            Math.round(
-              ((industryMeta.fiveYearQuota - sswCount * 47) / industryMeta.fiveYearQuota) * 100,
-            ),
-          )
-        : 50;
 
       const branchScore = Math.round(
         supportOrgGapScore * 0.35 +
           laborGapScore * 0.25 +
           jobOpeningScore * 0.25 +
-          Math.max(0, quotaHeadroomScore) * 0.15,
+          quotaHeadroomScore * 0.15,
       );
 
       if (branchScore < input.minBranchScore) continue;
@@ -836,7 +951,7 @@ export class IntelEngine {
       if (supportOrgGapScore >= 70)
         reasons.push(`支援機関が不足（SSW ${sswCount} 名 / 機関 ${orgCount} 社）`);
       if (laborGapScore >= 70)
-        reasons.push(`農業従事者が多く労働力需要が高い（${laborGap.toLocaleString()} 人）`);
+        reasons.push(`労働力需要が高い（対象従事者推計 ${laborGap.toLocaleString()} 人）`);
       if (jobOpeningScore >= 70) reasons.push("有効求人に対する外国人カバー率が低い");
       if (orgCount === 0) reasons.push("登録支援機関がゼロ — 最優先参入候補");
       if (reasons.length === 0) reasons.push("総合スコアが閾値を超えた");
@@ -849,7 +964,7 @@ export class IntelEngine {
           supportOrgGapScore,
           laborGapScore,
           jobOpeningScore,
-          quotaHeadroomScore: Math.max(0, quotaHeadroomScore),
+          quotaHeadroomScore,
         },
         supportOrgCount: orgCount,
         foreignWorkerCount: sswCount,
@@ -860,6 +975,10 @@ export class IntelEngine {
     }
 
     const sorted = candidates.sort((a, b) => b.branchScore - a.branchScore).slice(0, input.topN);
+    const degradedReasons =
+      supportOrgResult.confidence !== "actual"
+        ? ["登録支援機関 registry 未接続のため推計値を使用"]
+        : [];
 
     const result: FindBranchCandidatesOutput = {
       industry: input.industry,
@@ -885,9 +1004,9 @@ export class IntelEngine {
         note: "支部候補スコアは独自指標。投資判断の参考にとどめてください。",
       },
       confidence: {
-        overall: "mixed",
+        overall: supportOrgResult.confidence === "actual" ? "mixed" : "degraded",
         perField: {
-          sswCount: "actual",
+          sswCount: sswStats.length > 0 ? "actual" : "missing",
           laborGap: "estimated",
           supportOrgCount: supportOrgResult.confidence,
           branchScore: "estimated",
@@ -897,6 +1016,8 @@ export class IntelEngine {
           supportOrgResult.methodology +
           " 労働統計と求人推定は現行 DataFetcher の推計値、スコアは独自の重み付き複合指標。",
       },
+      degraded: degradedReasons.length > 0,
+      degradedReasons,
     };
 
     await this.cache.set(cacheKey, result, this.cacheTtlMs);

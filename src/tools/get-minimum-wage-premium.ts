@@ -1,177 +1,204 @@
 /**
  * intel_get_minimum_wage_premium ツール。
- * SSW月給と都道府県別最低賃金の倍率（プレミアム率）を算出する。
- *
- * intel_get_minimum_wage_premium tool.
- * Calculates the premium ratio of SSW monthly wage over the prefectural minimum wage.
- *
- * Tool intel_get_minimum_wage_premium.
- * Menghitung rasio premi upah bulanan SSW terhadap upah minimum prefektur.
+ * 令和7年（2025年）SSW月給と令和8年度（FY2026）都道府県別最低賃金のプレミアム率・最賃違反リスクを算出する。
  */
 
 import type { IntelEngine } from "../core/index.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { MinimumWageBundledCsvFetcher } from "../adapters/minimum-wage-bundled-csv-fetcher.js";
-import { withToolSpan } from "../observability.js";
+import { ConfidenceSchema, IntelAttributionSchema } from "../types/intel.js";
+import { registerStandardTool } from "./register-standard-tool.js";
 
 const STANDARD_MONTHLY_HOURS = 168;
+const OFFICIAL_SSW_2025_MONTHLY_WAGE_YEN = 221_400;
 
-const INPUT_SCHEMA = {
-  prefecture: z
-    .string()
-    .optional()
-    .describe(
-      "都道府県名（省略時は全国） / Prefecture name (all if omitted) / Nama prefektur (semua jika dihilangkan)",
-    ),
-  monthlyHours: z
-    .number()
-    .int()
-    .min(100)
-    .max(250)
-    .default(STANDARD_MONTHLY_HOURS)
-    .describe(
-      "月間標準労働時間（デフォルト168h） / Monthly standard hours (default 168h) / Jam standar bulanan (default 168 jam)",
-    ),
-};
+const INPUT_SCHEMA = z
+  .object({
+    prefecture: z
+      .string()
+      .optional()
+      .describe("都道府県名（省略時は全国） / Prefecture name (all if omitted)"),
+    monthlyHours: z
+      .number()
+      .int()
+      .min(100)
+      .max(250)
+      .default(STANDARD_MONTHLY_HOURS)
+      .describe("月間標準労働時間（デフォルト168h） / Monthly standard hours (default 168h)"),
+  })
+  .strict();
 
-interface PremiumRow {
-  prefecture: string;
-  minimumWageYen: number;
-  minimumMonthlyYen: number;
-  sswMonthlyWageYen: number | null;
-  premiumRate: number | null;
-  rank: number;
-}
+const OUTPUT_SCHEMA = z.object({
+  rows: z.array(
+    z.object({
+      prefecture: z.string(),
+      minimumWageYen: z.number(),
+      minimumMonthlyYen: z.number(),
+      sswMonthlyWageYen: z.number().nullable(),
+      impliedHourlyWageYen: z.number().nullable(),
+      premiumRate: z.number().nullable(),
+      minWageViolation: z.boolean(),
+      fiscalYear: z.number().int(),
+      effectiveFrom: z.string(),
+      rank: z.number().int(),
+    }),
+  ),
+  sswMonthlyWageYen: z.number().nullable(),
+  sswWageYear: z.number().int().nullable(),
+  monthlyHours: z.number().int(),
+  metadata: z.object({
+    prefectureCount: z.number().int(),
+    effectiveFrom: z.string(),
+    fiscalYear: z.number().int(),
+    violationCount: z.number().int(),
+  }),
+  degraded: z.boolean().optional(),
+  degradedReasons: z.array(z.string()).optional(),
+  attribution: IntelAttributionSchema,
+  confidence: ConfidenceSchema,
+});
 
-/**
- * intel_get_minimum_wage_premium ツールを登録する。
- * Register the intel_get_minimum_wage_premium tool.
- * Mendaftarkan tool intel_get_minimum_wage_premium.
- */
 export function registerGetMinimumWagePremium(
-  server: Pick<McpServer, "tool">,
+  server: Pick<McpServer, "registerTool">,
   engine: IntelEngine,
   minimumWageFetcher?: MinimumWageBundledCsvFetcher | null,
 ): void {
-  server.tool(
-    "intel_get_minimum_wage_premium",
-    "SSW月給 ÷ (最低賃金×月間時間) で「最低賃金プレミアム率」を算出し、県別の派遣単価妥当性を評価する。" +
-      " Calculates 'minimum wage premium rate' (SSW wage ÷ min wage × hours) to evaluate dispatch pricing by prefecture." +
-      " Menghitung 'tingkat premi upah minimum' (upah SSW ÷ upah min × jam) untuk mengevaluasi harga penempatan per prefektur.",
-    INPUT_SCHEMA,
-    async (args: Record<string, unknown>) => {
-      const prefecture = args.prefecture as string | undefined;
-      const monthlyHours = (args.monthlyHours as number) ?? STANDARD_MONTHLY_HOURS;
+  registerStandardTool(server, {
+    name: "intel_get_minimum_wage_premium",
+    title: "最低賃金プレミアム・最賃遵守チェック",
+    description:
+      "令和7年（2025年）SSW月給 ÷ (令和8年度/FY2026 地域別最低賃金×月間時間) で最低賃金プレミアム率と最賃違反フラグ（minWageViolation）を算出する。" +
+      " Calculates minimum wage premium rate and FY2026 compliance flag by prefecture.",
+    inputSchema: INPUT_SCHEMA,
+    outputSchema: OUTPUT_SCHEMA,
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
+    spanName: "get_minimum_wage_premium",
+    spanAttributes: (args) => ({
+      prefecture: args.prefecture ?? "all",
+      monthlyHours: args.monthlyHours,
+    }),
+    handler: async (args) => {
+      if (!minimumWageFetcher) {
+        return {
+          isError: true as const,
+          error:
+            "最低賃金データが未設定です。data/minimum-wage-by-prefecture.csv が必要です。" +
+            " / Minimum wage data not configured.",
+        };
+      }
 
-      return withToolSpan(
-        "get_minimum_wage_premium",
-        { prefecture: prefecture ?? "all", monthlyHours },
-        async () => {
-          if (!minimumWageFetcher) {
-            return {
-              content: [
-                {
-                  type: "text" as const,
-                  text: JSON.stringify(
-                    {
-                      error:
-                        "最低賃金データが未設定です。data/minimum-wage-by-prefecture.csv が必要です。" +
-                        " / Minimum wage data not configured." +
-                        " / Data upah minimum belum dikonfigurasi.",
-                    },
-                    null,
-                    2,
-                  ),
-                },
-              ],
-              isError: true,
-            };
+      const { prefecture, monthlyHours } = args;
+      const minWageRows = minimumWageFetcher.getByPrefecture(prefecture);
+
+      let sswWageYen: number | null = null;
+      let sswWageYear: number | null = null;
+      let usedFallbackSswWage = false;
+      try {
+        const wf = engine.wageInsightsFetcher;
+        if (wf) {
+          const sswWages = await wf.fetchWageByVisaStatus({ visaStatus: "ssw" });
+          if (sswWages.length > 0) {
+            const latest = sswWages.reduce((a, b) => (b.year > a.year ? b : a));
+            sswWageYen = latest.monthlyWageYen;
+            sswWageYear = latest.year;
           }
+        }
+      } catch {
+        // Wage data unavailable
+      }
 
-          const minWageRows = minimumWageFetcher.getByPrefecture(prefecture);
+      if (sswWageYen === null) {
+        sswWageYen = OFFICIAL_SSW_2025_MONTHLY_WAGE_YEN;
+        sswWageYear = 2025;
+        usedFallbackSswWage = true;
+      }
 
-          let sswWageYen: number | null = null;
-          try {
-            const wf = engine.wageInsightsFetcher;
-            if (wf) {
-              const sswWages = await wf.fetchWageByVisaStatus({ visaStatus: "ssw" });
-              if (sswWages.length > 0) {
-                const latest = sswWages.reduce((a, b) => (b.year > a.year ? b : a));
-                sswWageYen = latest.monthlyWageYen;
-              }
-            }
-          } catch {
-            // Wage data unavailable
-          }
+      const impliedHourlyWageYen =
+        sswWageYen !== null && monthlyHours > 0
+          ? Number((sswWageYen / monthlyHours).toFixed(1))
+          : null;
 
-          const rows: PremiumRow[] = minWageRows.map((mw) => {
-            const minimumMonthlyYen = mw.minimumWageYen * monthlyHours;
-            const premiumRate =
-              sswWageYen !== null && minimumMonthlyYen > 0
-                ? Number((sswWageYen / minimumMonthlyYen).toFixed(3))
-                : null;
-            return {
-              prefecture: mw.prefecture,
-              minimumWageYen: mw.minimumWageYen,
-              minimumMonthlyYen,
-              sswMonthlyWageYen: sswWageYen,
-              premiumRate,
-              rank: 0,
-            };
-          });
+      const rows = minWageRows.map((mw) => {
+        const minimumMonthlyYen = mw.minimumWageYen * monthlyHours;
+        const premiumRate =
+          sswWageYen !== null && minimumMonthlyYen > 0
+            ? Number((sswWageYen / minimumMonthlyYen).toFixed(3))
+            : null;
+        const minWageViolation =
+          impliedHourlyWageYen !== null ? impliedHourlyWageYen < mw.minimumWageYen : false;
 
-          const sortable = rows.filter((r) => r.premiumRate !== null);
-          sortable.sort((a, b) => (b.premiumRate ?? 0) - (a.premiumRate ?? 0));
-          sortable.forEach((r, idx) => {
-            r.rank = idx + 1;
-          });
-          const noRank = rows.filter((r) => r.premiumRate === null);
-          noRank.forEach((r) => {
-            r.rank = sortable.length + 1;
-          });
+        return {
+          prefecture: mw.prefecture,
+          minimumWageYen: mw.minimumWageYen,
+          minimumMonthlyYen,
+          sswMonthlyWageYen: sswWageYen,
+          impliedHourlyWageYen,
+          premiumRate,
+          minWageViolation,
+          fiscalYear: mw.fiscalYear ?? 2026,
+          effectiveFrom: mw.effectiveFrom,
+          rank: 0,
+        };
+      });
 
-          const allRows = [...sortable, ...noRank];
+      const sortable = rows.filter((r) => r.premiumRate !== null);
+      sortable.sort((a, b) => (b.premiumRate ?? 0) - (a.premiumRate ?? 0));
+      sortable.forEach((r, idx) => {
+        r.rank = idx + 1;
+      });
+      const noRank = rows.filter((r) => r.premiumRate === null);
+      noRank.forEach((r) => {
+        r.rank = sortable.length + 1;
+      });
+      const allRows = [...sortable, ...noRank];
+      const violationCount = allRows.filter((r) => r.minWageViolation).length;
 
-          const output = {
-            rows: allRows,
-            sswMonthlyWageYen: sswWageYen,
-            monthlyHours,
-            metadata: {
-              prefectureCount: allRows.length,
-              effectiveFrom: minWageRows[0]?.effectiveFrom ?? "unknown",
-            },
-            attribution: {
-              sourceId: "mhlw-minimum-wage",
-              source:
-                "厚生労働省「地域別最低賃金の全国一覧」/ MHLW Regional Minimum Wages National List",
-              sourceUrl:
-                "https://www.mhlw.go.jp/stf/seisakunitsuite/bunya/koyou_roudou/roudoukijun/minimumichiran/",
-              license: "政府標準利用規約 第2.0版（CC BY 4.0 互換）",
-              note:
-                "プレミアム率 = SSW月給（賃金構造基本統計調査） ÷ (最低賃金×月間時間)。" +
-                "1.0超で最低賃金を上回る。地方ほどプレミアムが高い傾向。" +
-                " Premium rate = SSW monthly wage ÷ (min wage × monthly hours). >1.0 means above minimum.",
-            },
-            confidence: {
-              overall: sswWageYen !== null ? "mixed" : "missing",
-              perField: {
-                minimumWageYen: "actual",
-                sswMonthlyWageYen: sswWageYen !== null ? "actual" : "missing",
-                premiumRate: sswWageYen !== null ? "estimated" : "missing",
-              },
-              methodology:
-                "最低賃金は厚労省公表の令和6年度値。SSW月給は賃金構造基本統計調査の「特定技能」区分全国値。" +
-                "都道府県別SSW賃金データは未公表のため全国一律値を使用。",
-            },
-          };
+      const degradedReasons: string[] = [];
+      if (minWageRows.length === 0) {
+        degradedReasons.push("指定都道府県の最低賃金行が見つかりません");
+      }
+      if (usedFallbackSswWage) {
+        degradedReasons.push(
+          "WageInsightsFetcher 未注入のため令和7年(2025)公式SSW月給 (221,400円) を使用",
+        );
+      }
 
-          return {
-            content: [{ type: "text" as const, text: JSON.stringify(output, null, 2) }],
-            structuredContent: output,
-          };
+      return {
+        rows: allRows,
+        sswMonthlyWageYen: sswWageYen,
+        sswWageYear,
+        monthlyHours,
+        metadata: {
+          prefectureCount: allRows.length,
+          effectiveFrom: minWageRows[0]?.effectiveFrom ?? "unknown",
+          fiscalYear: minWageRows[0]?.fiscalYear ?? 2026,
+          violationCount,
         },
-      );
+        degraded: degradedReasons.length > 0,
+        degradedReasons,
+        attribution: {
+          sourceId: "mhlw-minimum-wage",
+          source:
+            "厚生労働省「地域別最低賃金（令和8年度）」+「賃金構造基本統計調査（令和7年）」",
+          sourceUrl:
+            "https://www.mhlw.go.jp/stf/seisakunitsuite/bunya/koyou_roudou/roudoukijun/minimumichiran/",
+          license: "政府標準利用規約 第2.0版（CC BY 4.0 互換）",
+          note:
+            "プレミアム率 = SSW月給（2025年 221,400円）÷ (2026年度最低賃金×月間時間)。1.0未満は minWageViolation=true（最賃抵触リスク）。",
+        },
+        confidence: {
+          overall: minWageRows.length === 0 ? ("missing" as const) : ("mixed" as const),
+          perField: {
+            minimumWageYen: minWageRows.length > 0 ? ("actual" as const) : ("missing" as const),
+            sswMonthlyWageYen: usedFallbackSswWage ? ("estimated" as const) : ("actual" as const),
+            premiumRate: "estimated" as const,
+            minWageViolation: "estimated" as const,
+          },
+          methodology:
+            "最低賃金は厚労省公表の令和8年度（FY2026）確定値。SSW月給は賃金構造基本統計調査（令和7年）特定技能区分全国値（221,400円）。",
+        },
+      };
     },
-  );
+  });
 }

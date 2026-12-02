@@ -1,0 +1,243 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "manifestVersion": "1.0.0",
+  "app": {
+    "name": "日本の外国人雇用・賃金と単価データ",
+    "nameEn": "Japan Foreign Workforce Wage & Pricing Data",
+    "slug": "japan-foreign-workforce-data",
+    "version": "1.0.0",
+    "edition": "public",
+    "license": "Apache-2.0",
+    "category": [
+      "Data & Analytics",
+      "Government & Public Data"
+    ],
+    "namingPolicyCompliance": {
+      "avoidsMcpSuffix": true,
+      "avoidsPluginConnectorSuffix": true,
+      "avoidsOfficialClaim": true,
+      "rationale": "Uses Japanese-first title '日本の外国人雇用・賃金と単価データ' (EN: 'Japan Foreign Workforce Wage & Pricing Data') and ASCII slug 'japan-foreign-workforce-data' without trailing 'MCP'/'プラグイン'/'コネクタ' or '公式' per OpenAI and Anthropic Directory naming guidelines."
+    },
+    "shortDescription": "全国47都道府県・特定技能19分野の外国人雇用統計、令和8年度最低賃金・賃金相場、派遣単価・法定マージン試算データ。[EN] Japan foreign workforce stats, FY2026 wages & pricing data."
+  },
+  "connection": {
+    "transport": "streamable_http",
+    "mcpEndpointPath": "https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/mcp",
+    "discoveryPath": "/.well-known/mcp.json",
+    "openaiAppsChallengePath": "/.well-known/openai-apps-challenge",
+    "healthPath": "/health",
+    "auth": {
+      "type": "none",
+      "readOnlyPublicEdition": true
+    },
+    "corsAllowedOrigins": [
+      "https://claude.ai",
+      "https://claude.com",
+      "https://chatgpt.com",
+      "https://chat.openai.com",
+      "https://platform.openai.com",
+      "https://gemini.google.com"
+    ]
+  },
+  "legalAndPrivacy": {
+    "privacyPolicyPath": "https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/privacy",
+    "termsOfServicePath": "https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/terms",
+    "repositoryUrl": "https://github.com/sugukurukabe/ssw-workforce-intel-mcp",
+    "contactEmail": "security@sugukuru.co.jp",
+    "collectsPii": false,
+    "storesUserData": false,
+    "sessionTtlHours": 4,
+    "localPiiGuard": {
+      "enabled": true,
+      "normalization": "NFKC",
+      "patterns": [
+        "residenceCardNumber",
+        "passportNumber",
+        "indonesianNik",
+        "myNumber",
+        "phoneNumber",
+        "emailAddress"
+      ]
+    }
+  },
+  "toolSafety": {
+    "totalTools": 29,
+    "allReadOnly": true,
+    "allNonDestructive": true,
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false
+    }
+  },
+  "uiApps": {
+    "zeroExternalFetch": true,
+    "csp": {
+      "connectDomains": [],
+      "resourceDomains": []
+    },
+    "resources": [
+      {
+        "uri": "ui://ssw-workforce-intel-mcp/pricing-simulator.html",
+        "boundTool": "intel_simulate_dispatch_unit_economics",
+        "csp": {}
+      },
+      {
+        "uri": "ui://ssw-workforce-intel-mcp/market-map.html",
+        "boundTool": "intel_find_underserved_regions",
+        "csp": {}
+      },
+      {
+        "uri": "ui://ssw-workforce-intel-mcp/gap-dashboard.html",
+        "boundTool": "intel_compare_prefectures",
+        "csp": {}
+      },
+      {
+        "uri": "ui://ssw-workforce-intel-mcp/stats-table.html",
+        "boundTool": "intel_get_ssw_stats",
+        "csp": {}
+      },
+      {
+        "uri": "ui://ssw-workforce-intel-mcp/intel-command.html",
+        "boundTool": "intel_find_branch_candidates_v2",
+        "csp": {}
+      }
+    ]
+  },
+  "reviewTestCases": {
+    "positive": [
+      {
+        "id": "pos-1-pricing-margin-simulator",
+        "title": "Pricing & Statutory Margin Simulator",
+        "tool": "intel_simulate_dispatch_unit_economics",
+        "arguments": {
+          "prefecture": "茨城県",
+          "cropTypes": ["レタス", "キャベツ"],
+          "hourlyRateYen": 1250,
+          "targetNetMarginRate": 0.18,
+          "monthlyScheduledHours": 168,
+          "overtimeHoursMonthly": 20,
+          "expectedAnnualStandbyDays": 10
+        },
+        "expected": {
+          "isError": false,
+          "assertions": [
+            "recommendedBillingRateYen > 0",
+            "disclosedMarginRate present (Worker Dispatch Act Art. 23(5))",
+            "kyugyoTeateMonthlyYen >= 0 (Labor Standards Act Art. 12/26)",
+            "minWageViolation === false"
+          ]
+        }
+      },
+      {
+        "id": "pos-2-min-wage-benchmark",
+        "title": "FY2026 Minimum Wage vs Foreign Wage Benchmark",
+        "tool": "intel_get_minimum_wage_premium",
+        "arguments": {
+          "monthlyHours": 168
+        },
+        "expected": {
+          "isError": false,
+          "assertions": [
+            "rows.length === 47",
+            "metadata.fiscalYear === 2026",
+            "sswMonthlyWageYen === 221400"
+          ]
+        }
+      },
+      {
+        "id": "pos-3-quota-headroom-19-fields",
+        "title": "19-Field SSW Quota Headroom",
+        "tool": "intel_get_quota_status",
+        "arguments": {
+          "includeNew2024": true
+        },
+        "expected": {
+          "isError": false,
+          "assertions": [
+            "rows.length === 19",
+            "totalQuota === 805700"
+          ]
+        }
+      },
+      {
+        "id": "pos-4-underserved-regions-map",
+        "title": "Underserved Region & Competition Map",
+        "tool": "intel_find_underserved_regions",
+        "arguments": {
+          "industry": "農業"
+        },
+        "expected": {
+          "isError": false,
+          "assertions": [
+            "regions.length > 0",
+            "regions[0].gapScore >= 0",
+            "ui resource ui://ssw-workforce-intel-mcp/market-map.html attached"
+          ]
+        }
+      },
+      {
+        "id": "pos-5-recruitment-leadtime-planner",
+        "title": "Recruitment Lead-Time Planner",
+        "tool": "intel_plan_recruitment_leadtime",
+        "arguments": {
+          "targetStartDate": "2027-07-01",
+          "currentDate": "2026-12-01",
+          "prefecture": "北海道",
+          "requestedCount": 5,
+          "track": "all",
+          "entryJapaneseLevel": "N5",
+          "asatPassed": false
+        },
+        "expected": {
+          "isError": false,
+          "assertions": [
+            "tracks.length === 3",
+            "bureau.bureauName includes 札幌",
+            "no internal company names in public edition"
+          ]
+        }
+      }
+    ],
+    "negative": [
+      {
+        "id": "neg-1-pii-guard-rejection",
+        "title": "Local NFKC PII Guard Rejection",
+        "tool": "intel_get_ssw_stats",
+        "arguments": {
+          "industry": "農業",
+          "prefecture": "AB12345678CD"
+        },
+        "expected": {
+          "isError": true,
+          "errorContains": "PII detected in input"
+        }
+      },
+      {
+        "id": "neg-2-standby-days-zero-utilization",
+        "title": "Zero-Utilization Standby Days Guard (>= 252)",
+        "tool": "intel_simulate_dispatch_unit_economics",
+        "arguments": {
+          "prefecture": "茨城県",
+          "hourlyRateYen": 1250,
+          "expectedAnnualStandbyDays": 252
+        },
+        "expected": {
+          "isError": true,
+          "errorContains": "251"
+        }
+      },
+      {
+        "id": "neg-3-unknown-industry-validation",
+        "title": "Unknown Industry Validation Error",
+        "tool": "intel_forecast_ssw_demand",
+        "arguments": {
+          "industry": "存在しない産業"
+        },
+        "expected": {
+          "isError": true,
+          "errorContains": "見つかりません"
+        }
+      }
+    ]
+  }
+}

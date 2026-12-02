@@ -1,36 +1,76 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { DataFetcher, LaborStats, SupportOrgStats } from "../core/index.js";
+import { freshnessTracker } from "../freshness-tracker.js";
 import type { SswStatsRow } from "../types/intel.js";
 import { HistoricalSswCsvFetcher } from "./historical-ssw-csv-fetcher.js";
 
+interface AgriCensusPrefEntry {
+  prefecture: string;
+  prefCode: string;
+  coreAgriWorkers2025: number;
+  coreAgriWorkers2020: number;
+  averageAgeCoreAgri: number;
+  age65PlusRate: number;
+  age60PlusRate: number;
+  managementEntities2025: number;
+  hiredAgriWorkers2025: number;
+}
+
+interface AgriCensusDataset {
+  prefectures: AgriCensusPrefEntry[];
+}
+
+interface PrefecturePopulationEntry {
+  prefecture: string;
+  prefCode: string;
+  population: number;
+}
+
+interface PrefecturePopulationDataset {
+  prefectures: PrefecturePopulationEntry[];
+}
+
+interface SupportOrgLatestDataset {
+  prefectureCounts?: Record<string, number>;
+  rows?: Array<{ prefecture: string; isActive?: boolean }>;
+}
+
+const LABOR_PARTICIPATION_RATIO = 0.52;
+
 /**
- * バンドル CSV からデータを読み込む DataFetcher 実装（MVP 用）。
- * DataFetcher implementation that reads from bundled CSV files (for MVP).
- * Implementasi DataFetcher yang membaca dari file CSV yang dibundel (untuk MVP).
+ * バンドル CSV / 公式統計 JSON からデータを読み込む DataFetcher 実装。
+ * DataFetcher implementation backed by official 2026 bundled CSV & JSON datasets
+ * (ISA 2026-06-30 SSW stats, MAFF 2025 Census of Agriculture, 2025 Census populations, ISA support orgs).
  */
 export class CsvDataFetcher implements DataFetcher {
   private readonly sswRows: SswStatsRow[];
   private readonly historicalFetcher: HistoricalSswCsvFetcher | null;
+  private readonly agriCensusByPref: Map<string, AgriCensusPrefEntry>;
+  private readonly populationByPref: Map<string, number>;
+  private readonly supportOrgCountByPref: Map<string, number>;
 
   constructor(csvPath?: string | undefined) {
-    const path = csvPath ?? resolve(import.meta.dirname, "../../data/ssw-stats-2026-03.csv");
+    const path = csvPath ?? resolve(import.meta.dirname, "../../data/ssw-stats-2026-06.csv");
     const content = readFileSync(path, "utf-8");
     this.sswRows = parseSswCsv(content);
-    // 過年度時系列 CSV をベストエフォートで読み込む（無くても snapshot は動作）。
-    // Best-effort load of the multi-year historical CSV (snapshot-only mode still works).
-    // Muat CSV historis multi-tahun secara best-effort (mode snapshot tetap bekerja).
+
     try {
       this.historicalFetcher = new HistoricalSswCsvFetcher();
     } catch {
       this.historicalFetcher = null;
     }
+
+    this.agriCensusByPref = loadAgriCensusMap();
+    this.populationByPref = loadPopulationMap();
+    this.supportOrgCountByPref = loadSupportOrgCountsMap();
   }
 
   async fetchSswStats(params: {
     industry: string;
     prefecture?: string | undefined;
   }): Promise<SswStatsRow[]> {
+    freshnessTracker.recordFetch("estatSsw");
     return this.sswRows.filter((row) => {
       if (row.industry !== params.industry) return false;
       if (params.prefecture && row.prefecture !== params.prefecture) return false;
@@ -41,7 +81,6 @@ export class CsvDataFetcher implements DataFetcher {
   /**
    * 過年度 SSW 在留者統計の時系列データを返す（バンドル CSV 経由）。
    * Returns multi-year SSW resident time series from the bundled historical CSV.
-   * Mengembalikan deret waktu penduduk SSW multi-tahun dari CSV historis bundel.
    */
   async fetchSswStatsTimeSeries(params: {
     industry: string;
@@ -57,23 +96,24 @@ export class CsvDataFetcher implements DataFetcher {
     industry: string;
     prefecture?: string | undefined;
   }): Promise<LaborStats[]> {
-    const prefectures = params.prefecture
-      ? this.sswRows.filter((r) => r.prefecture === params.prefecture)
-      : this.sswRows;
+    freshnessTracker.recordFetch("agriCensus2025");
+    const targetPrefs = params.prefecture
+      ? [params.prefecture].filter(
+          (p) => this.agriCensusByPref.has(p) || this.sswRows.some((r) => r.prefecture === p),
+        )
+      : Array.from(new Set(this.sswRows.map((r) => r.prefecture)));
 
-    const seen = new Set<string>();
     const results: LaborStats[] = [];
-    for (const row of prefectures) {
-      if (seen.has(row.prefecture)) continue;
-      seen.add(row.prefecture);
-      // NOTE: これらは固定辞書ベースの推計値。Phase B 以降で実 fetcher に置換予定。
-      // NOTE: These are fixed-dictionary estimates. To be replaced by real fetchers in Phase B+.
-      // NOTE: Ini adalah estimasi berbasis kamus tetap. Akan diganti oleh fetcher nyata di Phase B+.
+    for (const prefecture of targetPrefs) {
+      const census = this.agriCensusByPref.get(prefecture);
+      const population = this.populationByPref.get(prefecture) ?? 1_500_000;
+      const estimatedTotalWorkers = Math.round(population * LABOR_PARTICIPATION_RATIO);
+
       results.push({
-        prefecture: row.prefecture,
-        totalWorkers: estimateTotalWorkers(row.prefecture),
-        agriculturalWorkers: estimateAgricultureWorkers(row.prefecture),
-        ageOver60Rate: estimateAgingRate(row.prefecture),
+        prefecture,
+        totalWorkers: estimatedTotalWorkers,
+        agriculturalWorkers: census?.coreAgriWorkers2025 ?? 15_000,
+        ageOver60Rate: census?.age60PlusRate ?? 0.69,
       });
     }
     return results;
@@ -82,19 +122,19 @@ export class CsvDataFetcher implements DataFetcher {
   async fetchSupportOrgStats(params: {
     prefecture?: string | undefined;
   }): Promise<SupportOrgStats[]> {
-    const prefectures = params.prefecture
-      ? this.sswRows.filter((r) => r.prefecture === params.prefecture)
-      : this.sswRows;
+    freshnessTracker.recordFetch("supportOrgRegistry");
+    const targetPrefs = params.prefecture
+      ? [params.prefecture].filter(
+          (p) => this.supportOrgCountByPref.has(p) || this.sswRows.some((r) => r.prefecture === p),
+        )
+      : Array.from(new Set(this.sswRows.map((r) => r.prefecture)));
 
-    const seen = new Set<string>();
     const results: SupportOrgStats[] = [];
-    for (const row of prefectures) {
-      if (seen.has(row.prefecture)) continue;
-      seen.add(row.prefecture);
-      const orgCount = estimateSupportOrgs(row.prefecture);
-      const population = estimatePopulation(row.prefecture);
+    for (const prefecture of targetPrefs) {
+      const orgCount = this.supportOrgCountByPref.get(prefecture) ?? 0;
+      const population = this.populationByPref.get(prefecture) ?? 1_500_000;
       results.push({
-        prefecture: row.prefecture,
+        prefecture,
         registeredOrgCount: orgCount,
         populationPerOrg: orgCount > 0 ? Math.round(population / orgCount) : population,
       });
@@ -104,78 +144,76 @@ export class CsvDataFetcher implements DataFetcher {
 }
 
 function parseSswCsv(content: string): SswStatsRow[] {
-  const lines = content.trim().split("\n");
+  const lines = content.split(/\r?\n/);
   const rows: SswStatsRow[] = [];
-  for (let i = 1; i < lines.length; i++) {
-    const line = lines[i];
-    if (!line) continue;
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line || line.startsWith("#")) continue;
+    if (line.toLowerCase().startsWith("prefecture,")) continue;
     const parts = line.split(",");
     if (parts.length >= 4) {
-      rows.push({
-        prefecture: parts[0]?.trim() ?? "",
-        industry: parts[1]?.trim() ?? "",
-        count: Number.parseInt(parts[2]?.trim() ?? "0", 10) || 0,
-        asOf: parts[3]?.trim() ?? "",
-      });
+      const prefecture = parts[0]?.trim() ?? "";
+      const industry = parts[1]?.trim() ?? "";
+      const count = Number.parseInt((parts[2]?.trim() ?? "0").replace(/,/g, ""), 10) || 0;
+      const asOf = parts[3]?.trim() ?? "";
+      if (!prefecture || !industry) continue;
+      rows.push({ prefecture, industry, count, asOf });
     }
   }
   return rows;
 }
 
-function estimateTotalWorkers(prefecture: string): number {
-  const estimates: Record<string, number> = {
-    北海道: 250000,
-    茨城県: 120000,
-    千葉県: 100000,
-    群馬県: 80000,
-    長野県: 90000,
-    熊本県: 95000,
-    宮崎県: 60000,
-    鹿児島県: 70000,
-  };
-  return estimates[prefecture] ?? 50000;
+function loadAgriCensusMap(): Map<string, AgriCensusPrefEntry> {
+  const map = new Map<string, AgriCensusPrefEntry>();
+  try {
+    const raw = readFileSync(resolve(import.meta.dirname, "../../data/agri-census-2025.json"), "utf-8");
+    const data = JSON.parse(raw) as AgriCensusDataset;
+    for (const entry of data.prefectures ?? []) {
+      map.set(entry.prefecture, entry);
+    }
+  } catch {
+    // Graceful fallback if census JSON absent
+  }
+  return map;
 }
 
-function estimateAgricultureWorkers(prefecture: string): number {
-  const estimates: Record<string, number> = {
-    北海道: 80000,
-    茨城県: 40000,
-    千葉県: 35000,
-    群馬県: 25000,
-    長野県: 30000,
-    熊本県: 35000,
-    宮崎県: 25000,
-    鹿児島県: 28000,
-  };
-  return estimates[prefecture] ?? 15000;
+function loadPopulationMap(): Map<string, number> {
+  const map = new Map<string, number>();
+  try {
+    const raw = readFileSync(
+      resolve(import.meta.dirname, "../../data/prefecture-populations.json"),
+      "utf-8",
+    );
+    const data = JSON.parse(raw) as PrefecturePopulationDataset;
+    for (const entry of data.prefectures ?? []) {
+      map.set(entry.prefecture, entry.population);
+    }
+  } catch {
+    // Graceful fallback if population JSON absent
+  }
+  return map;
 }
 
-function estimateAgingRate(prefecture: string): number {
-  const highAging = ["秋田県", "高知県", "鹿児島県", "宮崎県", "青森県", "岩手県", "山形県"];
-  if (highAging.includes(prefecture)) return 0.55;
-  const medAging = ["北海道", "長野県", "熊本県", "大分県", "佐賀県"];
-  if (medAging.includes(prefecture)) return 0.45;
-  return 0.35;
-}
-
-function estimateSupportOrgs(prefecture: string): number {
-  const high = ["東京都", "大阪府", "愛知県", "神奈川県"];
-  if (high.includes(prefecture)) return 80;
-  const med = ["北海道", "千葉県", "茨城県", "福岡県"];
-  if (med.includes(prefecture)) return 25;
-  return 8;
-}
-
-function estimatePopulation(prefecture: string): number {
-  const pops: Record<string, number> = {
-    東京都: 14000000,
-    大阪府: 8800000,
-    神奈川県: 9200000,
-    愛知県: 7500000,
-    北海道: 5200000,
-    福岡県: 5100000,
-    鹿児島県: 1560000,
-    宮崎県: 1050000,
-  };
-  return pops[prefecture] ?? 2000000;
+function loadSupportOrgCountsMap(): Map<string, number> {
+  const map = new Map<string, number>();
+  try {
+    const raw = readFileSync(
+      resolve(import.meta.dirname, "../data/support-orgs/latest.json"),
+      "utf-8",
+    );
+    const data = JSON.parse(raw) as SupportOrgLatestDataset;
+    if (data.prefectureCounts) {
+      for (const [pref, count] of Object.entries(data.prefectureCounts)) {
+        map.set(pref, count);
+      }
+      return map;
+    }
+    for (const row of data.rows ?? []) {
+      if (row.isActive === false) continue;
+      map.set(row.prefecture, (map.get(row.prefecture) ?? 0) + 1);
+    }
+  } catch {
+    // Graceful fallback if support orgs JSON absent
+  }
+  return map;
 }

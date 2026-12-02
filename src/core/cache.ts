@@ -8,13 +8,25 @@ export interface CacheStore {
   set<T>(key: string, value: T, ttlMs: number): Promise<void>;
 }
 
+export interface InMemoryCacheOptions {
+  /** 最大エントリ数（LRU 上限、デフォルト 500） / Max entries (LRU cap, default 500) */
+  maxEntries?: number;
+}
+
+const DEFAULT_MAX_ENTRIES = 500;
+
 /**
- * インメモリキャッシュ実装（テスト・開発用）。
- * In-memory cache implementation for testing and development.
- * Implementasi cache in-memory untuk pengujian dan pengembangan.
+ * インメモリキャッシュ実装（LRU 上限付き）。
+ * In-memory cache implementation with LRU eviction cap.
+ * Implementasi cache in-memory dengan batas eviksi LRU.
  */
 export class InMemoryCache implements CacheStore {
   private readonly store = new Map<string, { value: unknown; expiresAt: number }>();
+  private readonly maxEntries: number;
+
+  constructor(options?: InMemoryCacheOptions) {
+    this.maxEntries = options?.maxEntries ?? DEFAULT_MAX_ENTRIES;
+  }
 
   async get<T>(key: string): Promise<T | undefined> {
     const entry = this.store.get(key);
@@ -23,11 +35,27 @@ export class InMemoryCache implements CacheStore {
       this.store.delete(key);
       return undefined;
     }
+    // LRU 順序更新のため末尾へ移動 / Refresh recency order for LRU
+    this.store.delete(key);
+    this.store.set(key, entry);
     return entry.value as T;
   }
 
   async set<T>(key: string, value: T, ttlMs: number): Promise<void> {
+    if (this.maxEntries <= 0) return;
+    if (this.store.has(key)) {
+      this.store.delete(key);
+    } else if (this.store.size >= this.maxEntries) {
+      const oldestKey = this.store.keys().next().value;
+      if (oldestKey !== undefined) {
+        this.store.delete(oldestKey);
+      }
+    }
     this.store.set(key, { value, expiresAt: Date.now() + ttlMs });
+  }
+
+  get size(): number {
+    return this.store.size;
   }
 }
 

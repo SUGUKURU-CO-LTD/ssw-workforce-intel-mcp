@@ -121,15 +121,23 @@ describe("intel_get_competition_density", () => {
 });
 
 describe("intel_get_quota_status", () => {
-  it("正常系: 枠状況を返す", async () => {
+  it("正常系: 2026年1月23日閣議決定の19分野・総枠805,700・農業73,300を返す", async () => {
     const engine = createFakeEngine();
     const server = createFakeServer();
     registerGetQuotaStatus(server, engine);
 
-    const result = (await server.call("intel_get_quota_status", {
+    const agriRes = (await server.call("intel_get_quota_status", {
       industry: "農業",
-    })) as { structuredContent?: unknown };
-    expect(result.structuredContent).toBeDefined();
+    })) as { structuredContent?: { rows: Array<{ industry: string; fiveYearQuota: number }> } };
+    expect(agriRes.structuredContent).toBeDefined();
+    expect(agriRes.structuredContent!.rows).toHaveLength(1);
+    expect(agriRes.structuredContent!.rows[0]!.fiveYearQuota).toBe(73_300);
+
+    const allRes = (await server.call("intel_get_quota_status", {
+      includeNew2024: true,
+    })) as { structuredContent?: { rows: Array<{ industry: string }>; totalQuota: number } };
+    expect(allRes.structuredContent!.rows).toHaveLength(19);
+    expect(allRes.structuredContent!.totalQuota).toBe(805_700);
   });
 });
 

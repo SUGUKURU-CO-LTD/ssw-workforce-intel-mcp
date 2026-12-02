@@ -28,13 +28,11 @@ function createMockEstatResponse(
       STATISTICAL_DATA: {
         DATA_INF: {
           VALUE: values.map((v) => ({
-            $: {
-              "@area": v.area,
-              "@cat02": v.cat02,
-              "@cat03": v.cat03,
-              $: v.value,
-              "@time": v.time,
-            },
+            "@area": v.area,
+            "@cat02": v.cat02,
+            "@cat03": v.cat03,
+            $: v.value,
+            "@time": v.time,
           })),
         },
       },
@@ -43,9 +41,26 @@ function createMockEstatResponse(
 }
 
 function createMockFetch(responseData: unknown): typeof fetch {
-  return vi.fn().mockResolvedValue({
-    ok: true,
-    json: async () => responseData,
+  return vi.fn(async (input: string | URL | Request) => {
+    const url = String(input);
+    if (url.includes("getStatsList")) {
+      return {
+        ok: true,
+        json: async () => ({
+          GET_STATS_LIST: {
+            RESULT: { STATUS: 0 },
+            DATALIST_INF: {
+              NUMBER: 1,
+              TABLE_INF: [{ "@id": "0003448238", TITLE: "在留外国人統計 国籍 特定技能" }],
+            },
+          },
+        }),
+      };
+    }
+    return {
+      ok: true,
+      json: async () => responseData,
+    };
   }) as unknown as typeof fetch;
 }
 

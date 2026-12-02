@@ -1,217 +1,751 @@
 <!DOCTYPE html>
 <!--
-  Workforce Intel — Gap ダッシュボード (Top-N 地域 + 業界比較)
-  Workforce Intel — Gap Dashboard (Top-N Regions + Industry Comparison)
-  Workforce Intel — Dasbor Gap (Top-N Wilayah + Perbandingan Industri)
+  Workforce Intel — Gap ダッシュボード (多態対応: 空白地域 / 都道府県比較 / 競合密度 / 成長トレンド)
+  Workforce Intel — Gap Dashboard (Polymorphic: Underserved / Compare / Competition / Growth)
+  Workforce Intel — Dasbor Gap (Polimorfik: Wilayah Terabaikan / Perbandingan / Kompetisi / Pertumbuhan)
 -->
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="light dark">
-  <title>Workforce Intel — Gap ダッシュボード</title>
-  <script type="importmap">
-  {
-    "imports": {
-      "@modelcontextprotocol/ext-apps": "https://cdn.jsdelivr.net/npm/@modelcontextprotocol/ext-apps@1.7.1/dist/src/app-with-deps.js"
-    }
-  }
-  </script>
+  <title>日本の外国人雇用・賃金と単価データ — Gap ダッシュボード</title>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     :root {
-      --bg: #fff; --fg: #1a1a2e; --accent: #e76f51; --accent2: #264653;
-      --muted: #6b7280; --border: #e5e7eb;
-      font-family: system-ui, -apple-system, sans-serif;
+      --bg-primary: var(--color-background-primary, #ffffff);
+      --bg-secondary: var(--color-background-secondary, #f8fafc);
+      --fg-primary: var(--color-text-primary, #1a1a2e);
+      --fg-secondary: var(--color-text-secondary, #475569);
+      --fg-muted: var(--color-text-tertiary, #6b7280);
+      --border-primary: var(--color-border-primary, #e5e7eb);
+      --accent: #e76f51;
+      --accent2: #264653;
+      --bar-low: #2a9d8f;
+      --bar-mid: #f4a261;
+      --bar-high: #e63946;
+      --warn-bg: rgba(217, 119, 6, 0.12);
+      --warn-fg: #b45309;
+      font-family: var(--font-sans, system-ui, -apple-system, sans-serif);
+      font-size: 13px;
     }
+
     @media (prefers-color-scheme: dark) {
-      :root { --bg: #0f172a; --fg: #e2e8f0; --border: #334155; --accent2: #38bdf8; }
+      :root:not([data-theme="light"]) {
+        --bg-primary: var(--color-background-primary, #0f172a);
+        --bg-secondary: var(--color-background-secondary, #1e293b);
+        --fg-primary: var(--color-text-primary, #e2e8f0);
+        --fg-secondary: var(--color-text-secondary, #94a3b8);
+        --fg-muted: var(--color-text-tertiary, #94a3b8);
+        --border-primary: var(--color-border-primary, #334155);
+        --accent2: #38bdf8;
+        --warn-bg: rgba(251, 191, 36, 0.14);
+        --warn-fg: #fbbf24;
+      }
     }
-    body { background: var(--bg); color: var(--fg); }
-    #container { display: flex; flex-direction: column; min-height: 100vh; padding: 16px; gap: 16px; }
-    #header h1 { font-size: 15px; font-weight: 700; }
-    #header .meta { font-size: 11px; color: var(--muted); margin-top: 2px; }
-    #cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-    .stat-card { border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
-    .stat-card .label { font-size: 11px; color: var(--muted); }
-    .stat-card .value { font-size: 22px; font-weight: 700; color: var(--accent); margin-top: 2px; }
-    #chart-section { border: 1px solid var(--border); border-radius: 8px; padding: 16px; }
-    #chart-section h2 { font-size: 13px; font-weight: 600; margin-bottom: 12px; }
-    #bar-chart { width: 100%; overflow: visible; }
-    .bar { fill: var(--accent); rx: 3; cursor: pointer; transition: opacity 0.15s; }
-    .bar:hover { opacity: 0.8; }
-    .bar-label { font-size: 11px; fill: var(--fg); }
-    .bar-value { font-size: 10px; fill: var(--muted); }
-    .axis text { fill: var(--fg); font-size: 10px; }
-    .axis line, .axis path { stroke: var(--border); }
-    #attribution { font-size: 10px; color: var(--muted); text-align: right; margin-top: 4px; }
-    #loading { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 32px; }
-    .spinner { width: 24px; height: 24px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
+
+    :root[data-theme="dark"], html.dark :root {
+      --bg-primary: var(--color-background-primary, #0f172a);
+      --bg-secondary: var(--color-background-secondary, #1e293b);
+      --fg-primary: var(--color-text-primary, #e2e8f0);
+      --fg-secondary: var(--color-text-secondary, #94a3b8);
+      --fg-muted: var(--color-text-tertiary, #94a3b8);
+      --border-primary: var(--color-border-primary, #334155);
+      --accent2: #38bdf8;
+      --warn-bg: rgba(251, 191, 36, 0.14);
+      --warn-fg: #fbbf24;
+    }
+
+    body {
+      background: var(--bg-primary);
+      color: var(--fg-primary);
+      font-family: var(--font-sans, system-ui, -apple-system, sans-serif);
+      line-height: 1.4;
+    }
+    #container {
+      display: flex;
+      flex-direction: column;
+      min-height: 100%;
+      padding: 16px;
+      gap: 14px;
+    }
+    #header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    #header h1 { font-size: 15px; font-weight: 700; color: var(--fg-primary); }
+    #header .meta { font-size: 11px; color: var(--fg-secondary); margin-top: 2px; }
+    #degraded-pill {
+      display: none;
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-size: 10px;
+      font-weight: 600;
+      background: var(--warn-bg);
+      color: var(--warn-fg);
+      border: 1px solid currentColor;
+    }
+    #cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+    }
+    .stat-card {
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-primary);
+      border-radius: 8px;
+      padding: 11px 12px;
+    }
+    .stat-card .label { font-size: 11px; color: var(--fg-muted); }
+    .stat-card .value {
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--accent);
+      margin-top: 2px;
+      font-variant-numeric: tabular-nums;
+      word-break: break-word;
+    }
+    #chart-section {
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-primary);
+      border-radius: 8px;
+      padding: 14px 16px;
+    }
+    #chart-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    #chart-section h2 { font-size: 13px; font-weight: 600; color: var(--fg-primary); }
+    #renderer-badge { font-size: 10px; color: var(--fg-muted); }
+    #bar-chart { width: 100%; display: none; overflow: visible; }
+    .bar { cursor: pointer; transition: opacity 0.15s; }
+    .bar:hover { opacity: 0.82; }
+    .bar-label { font-size: 11px; fill: var(--fg-primary); }
+    .bar-value { font-size: 10px; fill: var(--fg-secondary); font-variant-numeric: tabular-nums; }
+    #attribution {
+      font-size: 10px;
+      color: var(--fg-muted);
+      text-align: right;
+      margin-top: 2px;
+      word-break: break-word;
+    }
+    #loading {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 28px 12px;
+    }
+    .spinner {
+      width: 22px;
+      height: 22px;
+      border: 2px solid var(--border-primary);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      flex-shrink: 0;
+    }
     @keyframes spin { to { transform: rotate(360deg); } }
-    #empty-msg { text-align: center; padding: 32px; color: var(--muted); font-size: 13px; }
+    #empty-msg {
+      text-align: center;
+      padding: 28px 12px;
+      color: var(--fg-muted);
+      font-size: 12px;
+      display: none;
+    }
   </style>
 </head>
 <body>
 <div id="container">
   <div id="header">
-    <h1>Workforce Intel — Gap ダッシュボード</h1>
-    <div class="meta" id="meta-line">労働力不足×外国人依存度×支援機関密度 クロス分析</div>
+    <div>
+      <h1 id="page-title">日本の外国人雇用・賃金と単価データ — Gap ダッシュボード</h1>
+      <div class="meta" id="meta-line">Japan Foreign Workforce Wage &amp; Pricing Data — 労働力不足×外国人依存度×支援機関密度 クロス分析</div>
+    </div>
+    <span id="degraded-pill">フォールバック/推計値含む</span>
   </div>
   <div id="cards">
-    <div class="stat-card"><div class="label">分析対象地域数</div><div class="value" id="region-count">—</div></div>
-    <div class="stat-card"><div class="label">最大 Gap Score</div><div class="value" id="max-score">—</div></div>
-    <div class="stat-card"><div class="label">平均 Gap Score</div><div class="value" id="avg-score">—</div></div>
+    <div class="stat-card"><div class="label" id="card-label-1">分析対象数</div><div class="value" id="card-val-1">—</div></div>
+    <div class="stat-card"><div class="label" id="card-label-2">最大スコア / 値</div><div class="value" id="card-val-2">—</div></div>
+    <div class="stat-card"><div class="label" id="card-label-3">平均 / 指標</div><div class="value" id="card-val-3">—</div></div>
   </div>
   <div id="chart-section">
-    <h2>Top 地域 Gap Score ランキング</h2>
-    <div id="loading"><div class="spinner"></div><span style="font-size:12px;color:var(--muted)">データ待機中…（AI がツールを呼ぶと即時表示）</span></div>
-    <div id="empty-msg" style="display:none">ツールを実行するとグラフが表示されます。</div>
-    <svg id="bar-chart" style="display:none"><title>ギャップ棒グラフ / Gap Bar Chart</title></svg>
+    <div id="chart-header">
+      <h2 id="chart-title">Top 地域ランキング</h2>
+      <span id="renderer-badge"></span>
+    </div>
+    <div id="loading"><div class="spinner"></div><span style="font-size:12px;color:var(--fg-muted)">データ待機中…（AI がツールを呼ぶと即時表示）</span></div>
+    <div id="empty-msg">ツールを実行するとグラフが表示されます。</div>
+    <svg id="bar-chart"><title>分析棒グラフ / Analytics Bar Chart</title></svg>
   </div>
   <div id="attribution"></div>
 </div>
 <script type="module">
-// Gap ダッシュボード MCP App — D3 v7 + ext-apps App bridge
-// Gap Dashboard MCP App — D3 v7 + ext-apps App bridge
-// App Dasbor Gap MCP — D3 v7 + ext-apps App bridge
-import { App, applyDocumentTheme, applyHostStyleVariables } from "@modelcontextprotocol/ext-apps";
+const SVG_NS = "http://www.w3.org/2000/svg";
 
-const D3_CDN = "https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js";
+let lastViewModel = null;
+let lastInputIndustry = "";
 
-async function loadD3() {
-  return new Promise((resolve, reject) => {
-    const s = document.createElement("script");
-    s.src = D3_CDN;
-    s.onload = () => resolve(window.d3);
-    s.onerror = reject;
-    document.head.appendChild(s);
+function escapeHtml(s) {
+  return String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function tryParseJson(text) {
+  if (typeof text !== "string") return null;
+  try { return JSON.parse(text); } catch { return null; }
+}
+
+function extractToolData(result) {
+  if (!result || result.isError) return null;
+  if (result.structuredContent && typeof result.structuredContent === "object") {
+    return result.structuredContent;
+  }
+  const textBlock = Array.isArray(result.content)
+    ? result.content.find(c => c && c.type === "text" && typeof c.text === "string")
+    : null;
+  return textBlock ? tryParseJson(textBlock.text) : null;
+}
+
+function metricDisplayName(metric) {
+  const map = {
+    gapScore: "Gap Score",
+    sswCount: "SSW在留者数",
+    laborGap: "労働力ギャップ",
+    supportOrgDensity: "支援機関密度",
+  };
+  return map[metric] || metric || "指標";
+}
+
+function interpolateBarColor(ratio) {
+  const t = Math.max(0, Math.min(1, Number.isFinite(ratio) ? ratio : 0));
+  if (t <= 0.5) {
+    const p = t * 2;
+    // #2a9d8f (42, 157, 143) -> #f4a261 (244, 162, 97)
+    const r = Math.round(42 + (244 - 42) * p);
+    const g = Math.round(157 + (162 - 157) * p);
+    const b = Math.round(143 + (97 - 143) * p);
+    return `rgb(${r},${g},${b})`;
+  }
+  const p = (t - 0.5) * 2;
+  // #f4a261 (244, 162, 97) -> #e63946 (230, 57, 70)
+  const r = Math.round(244 + (230 - 244) * p);
+  const g = Math.round(162 + (57 - 162) * p);
+  const b = Math.round(97 + (70 - 97) * p);
+  return `rgb(${r},${g},${b})`;
+}
+
+/**
+ * Polymorphic payload normalizer:
+ * Supports:
+ * 1. intel_find_underserved_regions -> { regions: [...] }
+ * 2. intel_compare_prefectures -> { industry, metric, rows: [{ prefecture, rank, value, label }] }
+ * 3. intel_get_competition_density -> { industry, rows: [{ prefecture, supportOrgsCount, sswCountPerOrg, densityLevel }] }
+ * 4. intel_get_industry_growth -> { industry, prefecture, rows: [{ year, sswCount, yoyGrowthRate }], cagr }
+ */
+function normalizePayload(data) {
+  if (!data || typeof data !== "object") return null;
+
+  // 1. Underserved regions (data.regions)
+  if (Array.isArray(data.regions)) {
+    const regions = data.regions;
+    const sorted = [...regions].sort((a, b) => (Number(b.gapScore) || 0) - (Number(a.gapScore) || 0)).slice(0, 15);
+    const scores = regions.map(r => Number(r.gapScore) || 0);
+    const maxScore = scores.length ? Math.max(...scores).toFixed(1) : "—";
+    const avgScore = scores.length ? (scores.reduce((a, b) => a + b, 0) / scores.length).toFixed(1) : "—";
+    const industry = data.industry || lastInputIndustry || (data.attribution?.note && data.attribution.note.length <= 24 ? data.attribution.note : "") || "—";
+
+    return {
+      title: "日本の外国人雇用・賃金と単価データ — Gap ダッシュボード",
+      meta: `業界: ${industry} | 労働力不足×外国人依存度×支援機関密度 クロス分析`,
+      chartTitle: "Top 地域 Gap Score ランキング",
+      cards: [
+        { label: "分析対象地域数", value: String(regions.length) },
+        { label: "最大 Gap Score", value: maxScore },
+        { label: "平均 Gap Score", value: avgScore },
+      ],
+      items: sorted.map(r => {
+        const val = Number(r.gapScore) || 0;
+        return {
+          label: String(r.prefecture || "—"),
+          value: val,
+          formattedValue: val.toFixed(1),
+          detail: r.rationale ? String(r.rationale) : "",
+          colorRatio: val / 100,
+        };
+      }),
+      maxDomain: 100,
+      attribution: data.attribution,
+      hideIndustryNoteInAttr: Boolean(!data.industry && data.attribution?.note === industry),
+      degraded: Boolean(data.degraded),
+      degradedReasons: data.degradedReasons,
+    };
+  }
+
+  // 2-4. Polymorphic data.rows
+  if (Array.isArray(data.rows)) {
+    const rows = data.rows;
+    const industry = data.industry || lastInputIndustry || "—";
+
+    // 2. intel_compare_prefectures
+    if (typeof data.metric === "string" || (rows[0] && rows[0].rank !== undefined && rows[0].value !== undefined)) {
+      const sorted = [...rows].sort((a, b) => (Number(b.value) || 0) - (Number(a.value) || 0)).slice(0, 15);
+      const values = sorted.map(r => Number(r.value) || 0);
+      const maxDomain = data.metric === "gapScore" ? 100 : Math.max(1, ...values) * 1.12;
+      const topRow = [...rows].sort((a, b) => (Number(a.rank) || 999) - (Number(b.rank) || 999))[0];
+      const metricName = metricDisplayName(data.metric);
+
+      return {
+        title: "日本の外国人雇用・賃金と単価データ — 都道府県比較",
+        meta: `業界: ${industry} | 比較指標: ${metricName}`,
+        chartTitle: `都道府県比較 (${metricName})`,
+        cards: [
+          { label: "比較地域数", value: String(rows.length) },
+          { label: topRow ? `1位: ${topRow.prefecture}` : "1位", value: topRow ? String(topRow.label || topRow.value) : "—" },
+          { label: "比較指標", value: metricName },
+        ],
+        items: sorted.map(r => {
+          const val = Math.max(0, Number(r.value) || 0);
+          return {
+            label: String(r.prefecture || "—"),
+            value: val,
+            formattedValue: String(r.label || val.toLocaleString("ja-JP")),
+            detail: `#${r.rank ?? ""}`,
+            colorRatio: maxDomain > 0 ? val / maxDomain : 0,
+          };
+        }),
+        maxDomain,
+        attribution: data.attribution,
+        hideIndustryNoteInAttr: false,
+        degraded: Boolean(data.degraded),
+        degradedReasons: data.degradedReasons,
+      };
+    }
+
+    // 3. intel_get_competition_density
+    if (rows[0] && (rows[0].sswCountPerOrg !== undefined || rows[0].supportOrgsCount !== undefined)) {
+      const sorted = [...rows].sort((a, b) => (Number(b.sswCountPerOrg) || 0) - (Number(a.sswCountPerOrg) || 0)).slice(0, 15);
+      const values = sorted.map(r => Number(r.sswCountPerOrg) || 0);
+      const maxDomain = Math.max(1, ...values) * 1.15;
+      const totalOrgs = rows.reduce((s, r) => s + (Number(r.supportOrgsCount) || 0), 0);
+      const avgPerOrg = rows.length
+        ? (rows.reduce((s, r) => s + (Number(r.sswCountPerOrg) || 0), 0) / rows.length).toFixed(1)
+        : "—";
+
+      return {
+        title: "日本の外国人雇用・賃金と単価データ — 競合密度ダッシュボード",
+        meta: `業界: ${industry} | 登録支援機関数・SSW/機関 比較`,
+        chartTitle: "都道府県別 SSW人数 / 支援機関 (Top 15)",
+        cards: [
+          { label: "対象都道府県数", value: String(rows.length) },
+          { label: "支援機関 合計", value: totalOrgs.toLocaleString("ja-JP") },
+          { label: "平均 SSW/機関", value: avgPerOrg },
+        ],
+        items: sorted.map(r => {
+          const val = Math.max(0, Number(r.sswCountPerOrg) || 0);
+          return {
+            label: String(r.prefecture || "—"),
+            value: val,
+            formattedValue: `${val.toFixed(1)}人/機関 (${r.supportOrgsCount ?? 0})`,
+            detail: `密度: ${r.densityLevel || "—"}`,
+            colorRatio: maxDomain > 0 ? val / maxDomain : 0,
+          };
+        }),
+        maxDomain,
+        attribution: data.attribution,
+        hideIndustryNoteInAttr: false,
+        degraded: Boolean(data.degraded),
+        degradedReasons: data.degradedReasons,
+      };
+    }
+
+    // 4. intel_get_industry_growth
+    if (rows[0] && rows[0].year !== undefined && rows[0].sswCount !== undefined) {
+      const ordered = [...rows].sort((a, b) => Number(a.year) - Number(b.year));
+      const values = ordered.map(r => Number(r.sswCount) || 0);
+      const maxDomain = Math.max(1, ...values) * 1.15;
+      const latest = ordered[ordered.length - 1];
+      const periodLabel = ordered.length ? `${ordered[0].year}〜${latest.year}` : "—";
+      const cagrStr = data.cagr != null && Number.isFinite(Number(data.cagr))
+        ? `${(Number(data.cagr) * 100).toFixed(1)}%`
+        : "—";
+
+      return {
+        title: "日本の外国人雇用・賃金と単価データ — 分野成長トレンド",
+        meta: `業界: ${industry} (${data.prefecture || "全国"}) | 年次在留者数・YoY成長率`,
+        chartTitle: `年次 SSW 在留者数推移 (${industry})`,
+        cards: [
+          { label: "対象期間", value: periodLabel },
+          { label: "最新在留者数", value: latest ? Number(latest.sswCount).toLocaleString("ja-JP") : "—" },
+          { label: "期間 CAGR", value: cagrStr },
+        ],
+        items: ordered.map(r => {
+          const val = Math.max(0, Number(r.sswCount) || 0);
+          const yoy = r.yoyGrowthRate != null && Number.isFinite(Number(r.yoyGrowthRate))
+            ? ` (${Number(r.yoyGrowthRate) >= 0 ? "+" : ""}${(Number(r.yoyGrowthRate) * 100).toFixed(1)}%)`
+            : "";
+          return {
+            label: `${r.year}年`,
+            value: val,
+            formattedValue: `${val.toLocaleString("ja-JP")}人${yoy}`,
+            detail: "",
+            colorRatio: maxDomain > 0 ? val / maxDomain : 0,
+          };
+        }),
+        maxDomain,
+        attribution: data.attribution,
+        hideIndustryNoteInAttr: false,
+        degraded: Boolean(data.degraded),
+        degradedReasons: data.degradedReasons,
+      };
+    }
+
+    // Generic fallback for any other rows array
+    const genericItems = rows.slice(0, 15).map((r, idx) => {
+      const label = String(r.prefecture || r.industry || r.name || r.year || `#${idx + 1}`);
+      const numVal = Number(r.value ?? r.count ?? r.sswCount ?? r.gapScore ?? r.score ?? 0) || 0;
+      return {
+        label,
+        value: numVal,
+        formattedValue: numVal.toLocaleString("ja-JP"),
+        detail: "",
+        colorRatio: 0.5,
+      };
+    });
+    const maxGen = Math.max(1, ...genericItems.map(i => i.value)) * 1.15;
+    genericItems.forEach(i => { i.colorRatio = maxGen > 0 ? i.value / maxGen : 0; });
+
+    return {
+      title: "日本の外国人雇用・賃金と単価データ — 分析ダッシュボード",
+      meta: `業界: ${industry}`,
+      chartTitle: "分析結果",
+      cards: [
+        { label: "レコード数", value: String(rows.length) },
+        { label: "最大値", value: genericItems.length ? Math.max(...genericItems.map(i => i.value)).toLocaleString("ja-JP") : "—" },
+        { label: "平均値", value: genericItems.length ? (genericItems.reduce((s, i) => s + i.value, 0) / genericItems.length).toFixed(1) : "—" },
+      ],
+      items: genericItems,
+      maxDomain: maxGen,
+      attribution: data.attribution,
+      hideIndustryNoteInAttr: false,
+      degraded: Boolean(data.degraded),
+      degradedReasons: data.degradedReasons,
+    };
+  }
+
+  return null;
+}
+
+function drawPureSvgBars(chartSvg, vm) {
+  while (chartSvg.firstChild) chartSvg.removeChild(chartSvg.firstChild);
+
+  const items = vm.items;
+  const maxLabelLen = Math.max(4, ...items.map(i => i.label.length));
+  const maxValLen = Math.max(4, ...items.map(i => i.formattedValue.length));
+  const margin = {
+    top: 12,
+    right: Math.min(180, Math.max(72, maxValLen * 7 + 18)),
+    bottom: 12,
+    left: Math.min(130, Math.max(76, maxLabelLen * 11 + 12)),
+  };
+  const barH = 28;
+  const chartH = items.length * barH;
+  const totalH = chartH + margin.top + margin.bottom;
+  const containerW = Math.max(300, chartSvg.parentElement?.clientWidth ? chartSvg.parentElement.clientWidth - 32 : 420);
+  const W = Math.max(80, containerW - margin.left - margin.right);
+
+  chartSvg.setAttribute("width", String(containerW));
+  chartSvg.setAttribute("height", String(totalH));
+  chartSvg.setAttribute("viewBox", `0 0 ${containerW} ${totalH}`);
+
+  const g = document.createElementNS(SVG_NS, "g");
+  g.setAttribute("transform", `translate(${margin.left},${margin.top})`);
+  chartSvg.appendChild(g);
+
+  // Subtle vertical reference gridlines (0%, 25%, 50%, 75%, 100%)
+  for (const frac of [0, 0.25, 0.5, 0.75, 1]) {
+    const gx = (frac * W).toFixed(1);
+    const line = document.createElementNS(SVG_NS, "line");
+    line.setAttribute("x1", gx);
+    line.setAttribute("x2", gx);
+    line.setAttribute("y1", "0");
+    line.setAttribute("y2", String(chartH));
+    line.setAttribute("stroke", "var(--border-primary)");
+    line.setAttribute("stroke-width", frac === 0 ? "1.2" : "0.7");
+    if (frac > 0) line.setAttribute("stroke-dasharray", "3 3");
+    g.appendChild(line);
+  }
+
+  const bandStep = barH;
+  const rectH = Math.max(12, Math.round(bandStep * 0.66));
+  const yOffset = Math.round((bandStep - rectH) / 2);
+
+  items.forEach((item, idx) => {
+    const y = idx * bandStep;
+    const barW = Math.max(2, (item.value / (vm.maxDomain || 100)) * W);
+
+    const track = document.createElementNS(SVG_NS, "rect");
+    track.setAttribute("x", "0");
+    track.setAttribute("y", String(y + yOffset));
+    track.setAttribute("width", String(W.toFixed(1)));
+    track.setAttribute("height", String(rectH));
+    track.setAttribute("rx", "3");
+    track.setAttribute("fill", "var(--bg-primary)");
+    track.setAttribute("opacity", "0.5");
+    g.appendChild(track);
+
+    const rect = document.createElementNS(SVG_NS, "rect");
+    rect.setAttribute("class", "bar");
+    rect.setAttribute("x", "0");
+    rect.setAttribute("y", String(y + yOffset));
+    rect.setAttribute("width", String(barW.toFixed(1)));
+    rect.setAttribute("height", String(rectH));
+    rect.setAttribute("rx", "3");
+    rect.setAttribute("fill", interpolateBarColor(item.colorRatio));
+    const titleEl = document.createElementNS(SVG_NS, "title");
+    titleEl.textContent = item.detail
+      ? `${item.label}: ${item.formattedValue} — ${item.detail}`
+      : `${item.label}: ${item.formattedValue}`;
+    rect.appendChild(titleEl);
+    g.appendChild(rect);
+
+    const lbl = document.createElementNS(SVG_NS, "text");
+    lbl.setAttribute("class", "bar-label");
+    lbl.setAttribute("x", "-8");
+    lbl.setAttribute("y", String(y + bandStep / 2));
+    lbl.setAttribute("dy", "0.35em");
+    lbl.setAttribute("text-anchor", "end");
+    lbl.textContent = item.label;
+    g.appendChild(lbl);
+
+    const val = document.createElementNS(SVG_NS, "text");
+    val.setAttribute("class", "bar-value");
+    val.setAttribute("x", String((barW + 6).toFixed(1)));
+    val.setAttribute("y", String(y + bandStep / 2));
+    val.setAttribute("dy", "0.35em");
+    val.textContent = item.formattedValue;
+    g.appendChild(val);
   });
 }
 
-let d3Lib;
-loadD3().then(lib => { d3Lib = lib; }).catch(e => {});
+function renderViewModel(vm) {
+  if (!vm) return;
+  lastViewModel = vm;
 
-function renderDashboard(regions, attribution) {
   const loading = document.getElementById("loading");
   const emptyMsg = document.getElementById("empty-msg");
   const chartSvg = document.getElementById("bar-chart");
 
   loading.style.display = "none";
 
-  if (!regions || regions.length === 0) {
+  document.getElementById("page-title").textContent = vm.title;
+  document.getElementById("meta-line").textContent = vm.meta;
+  document.getElementById("chart-title").textContent = vm.chartTitle;
+
+  vm.cards.forEach((c, i) => {
+    document.getElementById(`card-label-${i + 1}`).textContent = c.label;
+    document.getElementById(`card-val-${i + 1}`).textContent = c.value;
+  });
+
+  const degradedEl = document.getElementById("degraded-pill");
+  if (vm.degraded) {
+    degradedEl.style.display = "inline-block";
+    if (Array.isArray(vm.degradedReasons) && vm.degradedReasons.length) {
+      degradedEl.title = vm.degradedReasons.join(" / ");
+    }
+  } else {
+    degradedEl.style.display = "none";
+  }
+
+  if (vm.attribution) {
+    const attr = vm.attribution;
+    const parts = [`出典: ${attr.source || "—"}`];
+    if (attr.asOf) parts.push(`(${attr.asOf})`);
+    if (attr.license) parts.push(`/ ${attr.license}`);
+    if (attr.note && !vm.hideIndustryNoteInAttr) parts.push(`— ${attr.note}`);
+    document.getElementById("attribution").textContent = parts.join(" ");
+  }
+
+  if (!vm.items || vm.items.length === 0) {
     emptyMsg.style.display = "block";
     chartSvg.style.display = "none";
+    document.getElementById("renderer-badge").textContent = "";
     return;
   }
+
   emptyMsg.style.display = "none";
   chartSvg.style.display = "block";
-
-  // サマリカード更新 / Update summary cards
-  const scores = regions.map(r => r.gapScore);
-  document.getElementById("region-count").textContent = regions.length;
-  document.getElementById("max-score").textContent = Math.max(...scores).toFixed(1);
-  document.getElementById("avg-score").textContent = (scores.reduce((a, b) => a + b, 0) / scores.length).toFixed(1);
-
-  if (attribution) {
-    document.getElementById("attribution").textContent =
-      `出典: ${attribution.source}${attribution.asOf ? ` (${attribution.asOf})` : ""}`;
-  }
-
-  if (!d3Lib) { return; }
-  const d3 = d3Lib;
-
-  // Top 15 でグラフ描画 / Draw bar chart for top 15
-  // Gambar grafik batang untuk top 15
-  const top = [...regions].sort((a, b) => b.gapScore - a.gapScore).slice(0, 15);
-
-  const margin = { top: 10, right: 60, bottom: 10, left: 80 };
-  const barH = 28;
-  const totalH = top.length * barH + margin.top + margin.bottom;
-  const containerW = chartSvg.parentElement?.clientWidth ?? 400;
-  const W = containerW - margin.left - margin.right;
-
-  d3.select("#bar-chart").selectAll("*").remove();
-  const svg = d3.select("#bar-chart")
-    .attr("width", containerW)
-    .attr("height", totalH)
-    .attr("viewBox", `0 0 ${containerW} ${totalH}`);
-
-  const g = svg.append("g").attr("transform", `translate(${margin.left},${margin.top})`);
-
-  const xScale = d3.scaleLinear().domain([0, 100]).range([0, W]);
-  const yScale = d3.scaleBand().domain(top.map(r => r.prefecture)).range([0, top.length * barH]).padding(0.25);
-
-  const colorScale = d3.scaleLinear().domain([0, 50, 100]).range(["#2a9d8f", "#f4a261", "#e63946"]).clamp(true);
-
-  // バー描画 / Draw bars
-  g.selectAll(".bar")
-    .data(top)
-    .join("rect")
-    .attr("class", "bar")
-    .attr("x", 0)
-    .attr("y", d => yScale(d.prefecture))
-    .attr("height", yScale.bandwidth())
-    .attr("width", d => xScale(d.gapScore))
-    .attr("rx", 3)
-    .attr("fill", d => colorScale(d.gapScore));
-
-  // 都道府県ラベル / Prefecture labels
-  g.selectAll(".bar-label")
-    .data(top)
-    .join("text")
-    .attr("class", "bar-label")
-    .attr("x", -6)
-    .attr("y", d => yScale(d.prefecture) + yScale.bandwidth() / 2)
-    .attr("dy", "0.35em")
-    .attr("text-anchor", "end")
-    .text(d => d.prefecture);
-
-  // スコアラベル / Score labels
-  g.selectAll(".bar-value")
-    .data(top)
-    .join("text")
-    .attr("class", "bar-value")
-    .attr("x", d => xScale(d.gapScore) + 4)
-    .attr("y", d => yScale(d.prefecture) + yScale.bandwidth() / 2)
-    .attr("dy", "0.35em")
-    .text(d => d.gapScore.toFixed(1));
+  drawPureSvgBars(chartSvg, vm);
+  document.getElementById("renderer-badge").textContent = `${vm.items.length} 件 / Inline SVG`;
 }
 
-// App bridge 初期化 / Initialize App bridge
-const app = new App({ name: "ssw-workforce-gap-dashboard", version: "0.1.0" });
+// ==== Inline MCP Apps Fallback Bridge ====
+function fallbackApplyDocumentTheme(theme) {
+  if (theme !== "light" && theme !== "dark") return;
+  document.documentElement.dataset.theme = theme;
+  document.documentElement.style.colorScheme = theme;
+}
 
-app.onhostcontextchanged = (ctx) => {
-  if (ctx.theme) applyDocumentTheme(ctx.theme);
-  if (ctx.styles?.variables) applyHostStyleVariables(ctx.styles.variables);
-};
-
-app.ontoolresult = (result) => {
-  if (result.isError) return;
-  const data = result.structuredContent ?? (result.content?.[0]?.type === "text" ? (() => { try { return JSON.parse(result.content[0].text); } catch { return null; } })() : null);
-  if (!data) return;
-  if (data.regions) {
-    renderDashboard(data.regions, data.attribution);
-    const industry = data.attribution?.note ?? "";
-    document.getElementById("meta-line").textContent =
-      `業界: ${industry || "—"} | 労働力不足×外国人依存度×支援機関密度 クロス分析`;
+function fallbackApplyHostStyleVariables(vars) {
+  if (!vars || typeof vars !== "object") return;
+  for (const [k, v] of Object.entries(vars)) {
+    if (typeof v === "string") {
+      document.documentElement.style.setProperty(k.startsWith("--") ? k : `--${k}`, v);
+    }
   }
-};
+}
 
-app.ontoolinput = (params) => {
-  const args = params.arguments;
-  if (args?.industry) {
-    document.getElementById("meta-line").textContent = `業界: ${args.industry} | データ取得中…`;
+class FallbackMcpApp {
+  constructor(appInfo) {
+    this._appInfo = appInfo;
+    this._nextId = 1;
+    this._pending = new Map();
+    this._hostContext = null;
+    this.ontoolinput = null;
+    this.ontoolresult = null;
+    this.ontoolcancelled = null;
+    this.onhostcontextchanged = null;
+    this._onMessage = this._handleMessage.bind(this);
   }
-};
+  getHostContext() { return this._hostContext; }
+  _post(msg) {
+    if (window.parent && window.parent !== window) window.parent.postMessage(msg, "*");
+  }
+  _request(method, params, timeoutMs = 5000) {
+    const id = this._nextId++;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => { this._pending.delete(id); reject(new Error("RPC timeout")); }, timeoutMs);
+      this._pending.set(id, { resolve, reject, timer });
+      this._post({ jsonrpc: "2.0", id, method, params });
+    });
+  }
+  _handleMessage(event) {
+    const msg = event.data;
+    if (!msg || typeof msg !== "object" || msg.jsonrpc !== "2.0") return;
+    if (msg.id !== undefined && (Object.prototype.hasOwnProperty.call(msg, "result") || Object.prototype.hasOwnProperty.call(msg, "error"))) {
+      const p = this._pending.get(msg.id);
+      if (p) {
+        this._pending.delete(msg.id);
+        clearTimeout(p.timer);
+        if (msg.error) p.reject(new Error(msg.error.message || "RPC error"));
+        else p.resolve(msg.result);
+      }
+      return;
+    }
+    if (msg.method === "ping" && msg.id !== undefined) { this._post({ jsonrpc: "2.0", id: msg.id, result: {} }); return; }
+    if (msg.method === "ui/notifications/tool-input") this.ontoolinput?.(msg.params || {});
+    else if (msg.method === "ui/notifications/tool-result") this.ontoolresult?.(msg.params || {});
+    else if (msg.method === "ui/notifications/tool-cancelled") this.ontoolcancelled?.(msg.params || {});
+    else if (msg.method === "ui/notifications/host-context-changed") {
+      this._hostContext = { ...(this._hostContext || {}), ...(msg.params || {}) };
+      this.onhostcontextchanged?.(msg.params || {});
+    }
+  }
+  async connect() {
+    if (!window.parent || window.parent === window) throw new Error("Standalone context");
+    window.addEventListener("message", this._onMessage);
+    const res = await this._request("ui/initialize", { appInfo: this._appInfo, appCapabilities: {}, protocolVersion: "2026-01-26" });
+    this._hostContext = res?.hostContext || {};
+    this._post({ jsonrpc: "2.0", method: "ui/notifications/initialized" });
+    if (typeof ResizeObserver !== "undefined") {
+      let lastW = 0, lastH = 0, scheduled = false;
+      const send = () => {
+        scheduled = false;
+        const w = Math.ceil(window.innerWidth);
+        const h = Math.ceil(document.documentElement.getBoundingClientRect().height);
+        if (w !== lastW || h !== lastH) {
+          lastW = w; lastH = h;
+          this._post({ jsonrpc: "2.0", method: "ui/notifications/size-changed", params: { width: w, height: h } });
+        }
+      };
+      const ro = new ResizeObserver(() => { if (!scheduled) { scheduled = true; requestAnimationFrame(send); } });
+      ro.observe(document.documentElement);
+      ro.observe(document.body);
+    }
+  }
+}
 
-await app.connect().catch(e => {
-  document.getElementById("loading").style.display = "none";
-  document.getElementById("empty-msg").style.display = "block";
-});
+async function createBridge() {
+  try {
+    const ext = await import("@modelcontextprotocol/ext-apps");
+    return {
+      app: new ext.App({ name: "ssw-workforce-gap-dashboard", version: "0.2.0" }),
+      applyTheme: ext.applyDocumentTheme,
+      applyVars: ext.applyHostStyleVariables,
+    };
+  } catch {
+    return {
+      app: new FallbackMcpApp({ name: "ssw-workforce-gap-dashboard", version: "0.2.0" }),
+      applyTheme: fallbackApplyDocumentTheme,
+      applyVars: fallbackApplyHostStyleVariables,
+    };
+  }
+}
 
-const ctx = app.getHostContext();
-if (ctx?.theme) applyDocumentTheme(ctx.theme);
-if (ctx?.styles?.variables) applyHostStyleVariables(ctx.styles.variables);
+async function init() {
+  const bridge = await createBridge();
+  const app = bridge.app;
+
+  app.onhostcontextchanged = (ctx) => {
+    if (ctx?.theme) bridge.applyTheme(ctx.theme);
+    if (ctx?.styles?.variables) bridge.applyVars(ctx.styles.variables);
+  };
+
+  app.ontoolinput = (params) => {
+    const args = params?.arguments;
+    if (args?.industry) {
+      lastInputIndustry = String(args.industry);
+      document.getElementById("meta-line").textContent = `業界: ${lastInputIndustry} | データ取得中…`;
+    }
+  };
+
+  app.ontoolresult = (result) => {
+    if (result?.isError) {
+      document.getElementById("loading").style.display = "none";
+      document.getElementById("empty-msg").textContent = "ツール実行エラーが発生しました。";
+      document.getElementById("empty-msg").style.display = "block";
+      return;
+    }
+    const data = extractToolData(result);
+    if (!data) return;
+    const vm = normalizePayload(data);
+    if (vm) renderViewModel(vm);
+  };
+
+  try {
+    await app.connect();
+    const ctx = app.getHostContext();
+    if (ctx?.theme) bridge.applyTheme(ctx.theme);
+    if (ctx?.styles?.variables) bridge.applyVars(ctx.styles.variables);
+  } catch {
+    document.getElementById("loading").style.display = "none";
+    document.getElementById("empty-msg").style.display = "block";
+  }
+
+  const chartSection = document.getElementById("chart-section");
+  if (typeof ResizeObserver !== "undefined" && chartSection) {
+    let rafId = 0;
+    const ro = new ResizeObserver(() => {
+      if (!lastViewModel) return;
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => renderViewModel(lastViewModel));
+    });
+    ro.observe(chartSection);
+  }
+}
+
+init();
 </script>
 </body>
 </html>

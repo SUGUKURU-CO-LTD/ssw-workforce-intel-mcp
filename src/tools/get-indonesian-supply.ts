@@ -1,198 +1,125 @@
 /**
  * intel_get_indonesian_supply — インドネシア人特定技能労働者の供給状況ツール。
- * Tool for Indonesian SSW worker supply status.
- * Tool untuk status pasokan pekerja SSW Indonesia.
+ * ISA 2026-06-30 インドネシア構成比 (25.2%)・JFT-Basic・NCA ASAT 公式試験統計に対応。
  */
 
 import type { IntelEngine } from "../core/index.js";
-import { containsPii } from "../security/index.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
+import { ManualExamStatsFetcher } from "../adapters/exam-stats-fetcher.js";
 import type { NationalityResidentFetcher } from "../adapters/nationality-resident-fetcher.js";
-import { withToolSpan } from "../observability.js";
+import { ConfidenceSchema, IntelAttributionSchema } from "../types/intel.js";
+import {
+  getEStatFallbackStatus,
+  mergeDegradedState,
+  registerStandardTool,
+} from "./register-standard-tool.js";
 
-// インドネシア人の SSW 全体に占める推定割合（フォールバック推計用）
-// Estimated share of Indonesian SSW workers for fallback estimation
-// Perkiraan proporsi pekerja SSW Indonesia untuk estimasi cadangan
-const INDONESIA_SSW_SHARE_ESTIMATE = 0.22;
+/**
+ * 出入国在留管理庁 令和8年6月末（2026-06-30）特定技能在留外国人におけるインドネシア人割合 25.2%。
+ */
+const INDONESIA_SSW_SHARE_2026_06 = 0.252;
 
-const InputSchema = z
+const INPUT_SCHEMA = z
   .object({
     industry: z.string().optional().describe("対象分野 / Target industry / Bidang target"),
     prefecture: z.string().optional().describe("都道府県 / Prefecture / Prefektur"),
   })
   .strict();
 
-interface IndustryShare {
-  industry: string;
-  count: number;
-  shareInIndustry: number;
-}
+const OUTPUT_SCHEMA = z.object({
+  totalIndonesianSsw: z.number().int().nonnegative(),
+  byIndustry: z.array(
+    z.object({
+      industry: z.string(),
+      count: z.number().int().nonnegative(),
+      shareInIndustry: z.number(),
+    }),
+  ),
+  byPrefecture: z.array(
+    z.object({
+      prefecture: z.string(),
+      count: z.number().int().nonnegative(),
+    }),
+  ),
+  growth: z.object({ threeYearCagr: z.number().nullable() }),
+  testResults: z.object({
+    jftBasic: z.object({
+      passers: z.number().nullable(),
+      passRate: z.number().nullable().optional(),
+      asOf: z.string().nullable(),
+    }),
+    sswAgriculture: z.object({
+      passers: z.number().nullable(),
+      passRate: z.number().nullable().optional(),
+      asOf: z.string().nullable(),
+    }),
+    asatTier2Benchmark: z
+      .object({
+        passRateRangeMin: z.number(),
+        passRateRangeMax: z.number(),
+        typicalPassRate2025: z.number(),
+        note: z.string(),
+      })
+      .nullable()
+      .optional(),
+  }),
+  indonesiaShareApplied: z.number(),
+  degraded: z.boolean().optional(),
+  degradedReasons: z.array(z.string()).optional(),
+  confidence: ConfidenceSchema,
+  attribution: IntelAttributionSchema,
+});
 
-interface PrefectureCount {
-  prefecture: string;
-  count: number;
-}
-
-interface TestResultEntry {
-  passers: number | null;
-  asOf: string | null;
-}
-
-interface ConfidenceInfo {
-  overall: "actual" | "estimated" | "mixed";
-  perField: Record<string, "actual" | "estimated" | "missing">;
-  methodology?: string;
-}
-
-interface IndonesianSupplyOutput {
-  [key: string]: unknown;
-  totalIndonesianSsw: number;
-  byIndustry: IndustryShare[];
-  byPrefecture: PrefectureCount[];
-  growth: { threeYearCagr: number | null };
-  testResults: {
-    jftBasic: TestResultEntry;
-    sswAgriculture: TestResultEntry;
-  };
-  degraded: boolean;
-  degradedReasons: string[];
-  confidence: ConfidenceInfo;
-  attribution: {
-    source: string;
-    license: string;
-    asOf: string;
-    note: string;
-  };
-}
-
-/**
- * intel_get_indonesian_supply ツールを登録する。
- * Register the intel_get_indonesian_supply tool.
- * Mendaftarkan tool intel_get_indonesian_supply.
- */
 export function registerGetIndonesianSupply(
-  server: McpServer,
+  server: Pick<McpServer, "registerTool">,
   engine: IntelEngine,
   nationalityFetcher?: NationalityResidentFetcher | null,
 ): void {
-  server.tool(
-    "intel_get_indonesian_supply",
-    "インドネシア人特定技能労働者の供給状況（人数・分野別・都道府県別・試験結果）を取得する。" +
-      " Get Indonesian SSW worker supply status (count, by industry, by prefecture, exam results)." +
-      " Mendapatkan status pasokan pekerja SSW Indonesia (jumlah, per bidang, per prefektur, hasil ujian).",
-    InputSchema.shape,
-    async (args: Record<string, unknown>) => {
-      const parsed = InputSchema.safeParse(args);
-      if (!parsed.success) {
-        return {
-          content: [
-            {
-              type: "text" as const,
-              text: JSON.stringify({ error: parsed.error.flatten() }),
-            },
-          ],
-          isError: true,
-        };
-      }
-
-      if (parsed.data.industry && containsPii(parsed.data.industry)) {
-        return {
-          content: [
-            {
-              type: "text" as const,
-              text: JSON.stringify({ error: "PII detected in input" }),
-            },
-          ],
-          isError: true,
-        };
-      }
-      if (parsed.data.prefecture && containsPii(parsed.data.prefecture)) {
-        return {
-          content: [
-            {
-              type: "text" as const,
-              text: JSON.stringify({ error: "PII detected in input" }),
-            },
-          ],
-          isError: true,
-        };
-      }
-
-      const { industry, prefecture } = parsed.data;
+  registerStandardTool(server, {
+    name: "intel_get_indonesian_supply",
+    title: "インドネシア人特定技能 供給・試験実績",
+    description:
+      "インドネシア人特定技能労働者の供給状況（人数・分野別・都道府県別・JFT-Basic / ASAT試験結果）を取得する。" +
+      " Get Indonesian SSW worker supply status (count, by industry, by prefecture, exam results).",
+    inputSchema: INPUT_SCHEMA,
+    outputSchema: OUTPUT_SCHEMA,
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
+    spanName: "get_indonesian_supply",
+    spanAttributes: (args) => ({
+      industry: args.industry ?? "all",
+      prefecture: args.prefecture ?? "all",
+    }),
+    handler: async (args) => {
+      const { industry, prefecture } = args;
       const today = new Date().toISOString().slice(0, 10);
 
-      return withToolSpan(
-        "get_indonesian_supply",
-        { industry: industry ?? "all", prefecture: prefecture ?? "all" },
-        async () => {
-          let totalIndonesianSsw = 0;
-          let byIndustry: IndustryShare[] = [];
-          let byPrefecture: PrefectureCount[] = [];
-          let dataSource: "actual" | "estimated" = "estimated";
+      let totalIndonesianSsw = 0;
+      let byIndustry: { industry: string; count: number; shareInIndustry: number }[] = [];
+      let byPrefecture: { prefecture: string; count: number }[] = [];
+      let dataSource: "actual" | "estimated" = "estimated";
 
-          // 国籍別 Fetcher が利用可能な場合は実データを取得
-          // Use nationality fetcher if available for actual data
-          // Gunakan fetcher kewarganegaraan jika tersedia untuk data aktual
-          if (nationalityFetcher) {
-            try {
-              const fetchParams: {
-                nationality?: string;
-                industry?: string;
-                prefecture?: string;
-              } = { nationality: "インドネシア" };
-              if (industry !== undefined) fetchParams.industry = industry;
-              if (prefecture !== undefined) fetchParams.prefecture = prefecture;
-              const snapshot = await nationalityFetcher.fetch(fetchParams);
+      if (nationalityFetcher) {
+        try {
+          const fetchParams: {
+            nationality?: string;
+            industry?: string;
+            prefecture?: string;
+          } = { nationality: "インドネシア" };
+          if (industry !== undefined) fetchParams.industry = industry;
+          if (prefecture !== undefined) fetchParams.prefecture = prefecture;
+          const snapshot = await nationalityFetcher.fetch(fetchParams);
 
-              if (snapshot.rows.length > 0) {
-                dataSource = "actual";
-                totalIndonesianSsw = snapshot.rows.reduce((sum, r) => sum + r.count, 0);
-
-                const industryMap = new Map<string, number>();
-                const prefMap = new Map<string, number>();
-
-                for (const row of snapshot.rows) {
-                  industryMap.set(row.industry, (industryMap.get(row.industry) ?? 0) + row.count);
-                  prefMap.set(row.prefecture, (prefMap.get(row.prefecture) ?? 0) + row.count);
-                }
-
-                byIndustry = [...industryMap.entries()].map(([ind, count]) => ({
-                  industry: ind,
-                  count,
-                  shareInIndustry:
-                    totalIndonesianSsw > 0 ? Number((count / totalIndonesianSsw).toFixed(4)) : 0,
-                }));
-
-                byPrefecture = [...prefMap.entries()]
-                  .map(([pref, count]) => ({ prefecture: pref, count }))
-                  .sort((a, b) => b.count - a.count);
-              }
-            } catch {
-              // 国籍別 Fetcher 失敗 → フォールバック推計に移行
-              // Nationality fetcher failed → fallback to estimation
-              // Fetcher kewarganegaraan gagal → beralih ke estimasi cadangan
-            }
-          }
-
-          // フォールバック: 全体 SSW 数から推計
-          // Fallback: estimate from total SSW count
-          // Cadangan: estimasi dari total jumlah SSW
-          if (dataSource === "estimated") {
-            const sswStats = await engine.getSswStats({
-              industry: industry ?? "農業",
-              prefecture,
-            });
-            const totalSsw = sswStats.rows.reduce((sum, r) => sum + r.count, 0);
-            totalIndonesianSsw = Math.round(totalSsw * INDONESIA_SSW_SHARE_ESTIMATE);
+          if (!snapshot.metadata?.isFallback && snapshot.rows.length > 0) {
+            dataSource = "actual";
+            totalIndonesianSsw = snapshot.rows.reduce((sum, r) => sum + r.count, 0);
 
             const industryMap = new Map<string, number>();
             const prefMap = new Map<string, number>();
 
-            for (const row of sswStats.rows) {
-              const estimated = Math.round(row.count * INDONESIA_SSW_SHARE_ESTIMATE);
-              industryMap.set(row.industry, (industryMap.get(row.industry) ?? 0) + estimated);
-              prefMap.set(row.prefecture, (prefMap.get(row.prefecture) ?? 0) + estimated);
+            for (const row of snapshot.rows) {
+              industryMap.set(row.industry, (industryMap.get(row.industry) ?? 0) + row.count);
+              prefMap.set(row.prefecture, (prefMap.get(row.prefecture) ?? 0) + row.count);
             }
 
             byIndustry = [...industryMap.entries()].map(([ind, count]) => ({
@@ -206,97 +133,158 @@ export function registerGetIndonesianSupply(
               .map(([pref, count]) => ({ prefecture: pref, count }))
               .sort((a, b) => b.count - a.count);
           }
+        } catch {
+          // Nationality fetcher failed -> fallback estimation
+        }
+      }
 
-          // 試験結果の取得（利用可能な場合）
-          // Fetch exam results if available
-          // Ambil hasil ujian jika tersedia
-          let jftBasic: TestResultEntry = { passers: null, asOf: null };
-          let sswAgriculture: TestResultEntry = { passers: null, asOf: null };
-          let examDataAvailable = false;
+      let sswStatsDegraded = false;
+      let sswStatsDegradedReasons: string[] = [];
+      if (dataSource === "estimated") {
+        const sswStats = await engine.getSswStats({
+          industry: industry ?? "農業",
+          prefecture,
+        });
+        sswStatsDegraded = Boolean(sswStats.degraded);
+        sswStatsDegradedReasons = sswStats.degradedReasons ?? [];
 
-          const examsFetcher = engine.dataFetchers?.exams;
-          if (examsFetcher) {
-            try {
-              const examSnapshot = await examsFetcher.fetch({
-                country: "インドネシア",
-                industry: industry ?? "農業",
-              });
-              if (examSnapshot.rows.length > 0) {
-                examDataAvailable = true;
-                const jft = examSnapshot.rows.find((r) => r.examType === "japanese_jft");
-                const agri = examSnapshot.rows.find((r) => r.examType === "skills");
-                if (jft) {
-                  jftBasic = { passers: jft.passers, asOf: jft.period };
-                }
-                if (agri) {
-                  sswAgriculture = {
-                    passers: agri.passers,
-                    asOf: agri.period,
-                  };
-                }
-              }
-            } catch {
-              // 試験データ取得失敗はスキップ
-              // Skip exam data fetch failure
-              // Lewati kegagalan pengambilan data ujian
-            }
-          }
+        const totalSsw = sswStats.rows.reduce((sum, r) => sum + r.count, 0);
+        totalIndonesianSsw = Math.round(totalSsw * INDONESIA_SSW_SHARE_2026_06);
 
-          // 縮退判定 / Degradation check / Pemeriksaan degradasi
-          const degradedReasons: string[] = [];
-          if (dataSource === "estimated") {
-            degradedReasons.push(
-              "国籍別データ未取得のため推計 / Nationality data unavailable, using estimation / Data kewarganegaraan tidak tersedia, menggunakan estimasi",
+        const industryMap = new Map<string, number>();
+        const prefMap = new Map<string, number>();
+
+        for (const row of sswStats.rows) {
+          const estimated = Math.round(row.count * INDONESIA_SSW_SHARE_2026_06);
+          industryMap.set(row.industry, (industryMap.get(row.industry) ?? 0) + estimated);
+          prefMap.set(row.prefecture, (prefMap.get(row.prefecture) ?? 0) + estimated);
+        }
+
+        byIndustry = [...industryMap.entries()].map(([ind, count]) => ({
+          industry: ind,
+          count,
+          shareInIndustry:
+            totalIndonesianSsw > 0 ? Number((count / totalIndonesianSsw).toFixed(4)) : 0,
+        }));
+
+        byPrefecture = [...prefMap.entries()]
+          .map(([pref, count]) => ({ prefecture: pref, count }))
+          .sort((a, b) => b.count - a.count);
+      }
+
+      // Exam stats: v2 fetcher or bundled ManualExamStatsFetcher (src/data/exam-stats/latest.json)
+      let jftBasic: { passers: number | null; passRate?: number | null; asOf: string | null } = {
+        passers: null,
+        passRate: null,
+        asOf: null,
+      };
+      let sswAgriculture: {
+        passers: number | null;
+        passRate?: number | null;
+        asOf: string | null;
+      } = {
+        passers: null,
+        passRate: null,
+        asOf: null,
+      };
+      let examDataAvailable = false;
+
+      const bundledExamFetcher = new ManualExamStatsFetcher();
+      const examsFetcher = engine.dataFetchers?.exams ?? bundledExamFetcher;
+      try {
+        const examSnapshot = await examsFetcher.fetch({
+          country: "インドネシア",
+        });
+        if (examSnapshot.rows.length > 0) {
+          examDataAvailable = true;
+          const jft = examSnapshot.rows.find((r) => r.examType === "japanese_jft");
+          const targetIndustry = industry ?? "農業";
+          const agri =
+            examSnapshot.rows.find(
+              (r) => r.examType === "skills" && r.industry === targetIndustry,
+            ) ??
+            examSnapshot.rows.find(
+              (r) => r.examType === "skills" && r.industry.startsWith(targetIndustry),
             );
+          if (jft) {
+            jftBasic = { passers: jft.passers, passRate: jft.passRate, asOf: jft.period };
           }
-          if (!examDataAvailable) {
-            degradedReasons.push(
-              "試験データ未取得 / Exam data unavailable / Data ujian tidak tersedia",
-            );
+          if (agri) {
+            sswAgriculture = {
+              passers: agri.passers,
+              passRate: agri.passRate,
+              asOf: agri.period,
+            };
           }
+        }
+      } catch {
+        // Exam fetch failure
+      }
 
-          const output: IndonesianSupplyOutput = {
-            totalIndonesianSsw,
-            byIndustry,
-            byPrefecture,
-            growth: { threeYearCagr: null },
-            testResults: {
-              jftBasic,
-              sswAgriculture,
-            },
-            degraded: degradedReasons.length > 0,
-            degradedReasons,
-            confidence: {
-              overall: dataSource === "actual" && examDataAvailable ? "actual" : "mixed",
-              perField: {
-                totalIndonesianSsw: dataSource,
-                byIndustry: dataSource,
-                byPrefecture: dataSource,
-                growth: "missing",
-                testResults: examDataAvailable ? "actual" : "missing",
-              },
-              methodology:
-                dataSource === "actual"
-                  ? "e-Stat 国籍別在留者統計に基づく実測値。"
-                  : `全 SSW 在留者数に推定割合（${(INDONESIA_SSW_SHARE_ESTIMATE * 100).toFixed(0)}%）を乗じた推計値。`,
-            },
-            attribution: {
-              source: "出入国在留管理庁 在留外国人統計",
-              license: "政府標準利用規約（CC BY compatible）",
-              asOf: today,
-              note:
-                dataSource === "actual"
-                  ? "国籍別実データ。"
-                  : "国籍別データ未取得のため全体数からの推計値。",
-            },
-          };
+      const asatTier2Benchmark = await bundledExamFetcher.getTier2Benchmark();
 
-          return {
-            content: [{ type: "text" as const, text: JSON.stringify(output, null, 2) }],
-            structuredContent: { ...output } as Record<string, unknown>,
-          };
-        },
+      const extraReasons: string[] = [];
+      if (dataSource === "estimated") {
+        extraReasons.push(
+          "国籍別 e-Stat データ未接続のため ISA 2026-06-30 インドネシア構成比 (25.2%) で推計 / Nationality API unavailable, estimated via ISA 2026-06-30 share (25.2%)",
+        );
+      }
+      if (!examDataAvailable) {
+        extraReasons.push("試験データ未取得 / Exam data unavailable / Data ujian tidak tersedia");
+      }
+      const estatStatus = getEStatFallbackStatus(engine, false);
+      if (estatStatus.isFallback) extraReasons.push(estatStatus.reason ?? "e-Stat fallback");
+
+      const degradedState = mergeDegradedState(
+        sswStatsDegraded,
+        sswStatsDegradedReasons,
+        extraReasons,
       );
+
+      const overallConfidence: "actual" | "mixed" | "degraded" =
+        dataSource === "actual" && examDataAvailable && !sswStatsDegraded
+          ? "actual"
+          : examDataAvailable && totalIndonesianSsw > 0
+            ? "mixed"
+            : "degraded";
+
+      return {
+        totalIndonesianSsw,
+        byIndustry,
+        byPrefecture,
+        growth: { threeYearCagr: null },
+        testResults: {
+          jftBasic,
+          sswAgriculture,
+          asatTier2Benchmark,
+        },
+        indonesiaShareApplied: INDONESIA_SSW_SHARE_2026_06,
+        ...degradedState,
+        confidence: {
+          overall: overallConfidence,
+          perField: {
+            totalIndonesianSsw: dataSource,
+            byIndustry: dataSource,
+            byPrefecture: dataSource,
+            growth: "missing" as const,
+            testResults: examDataAvailable ? ("actual" as const) : ("missing" as const),
+          },
+          methodology:
+            dataSource === "actual"
+              ? "e-Stat 国籍別在留者統計および JFT-Basic / ASAT 公式試験実績に基づく実測値。"
+              : `全 SSW 在留者数に ISA 2026-06-30 インドネシア人構成比（${(INDONESIA_SSW_SHARE_2026_06 * 100).toFixed(1)}%）を乗じた推計値＋JFT-Basic/ASAT公式試験実績。`,
+        },
+        attribution: {
+          source:
+            "出入国在留管理庁 在留外国人統計（2026-06-30）+ 国際交流基金 JFT-Basic + 全国農業会議所 ASAT",
+          license: "政府標準利用規約 第2.0版（CC BY 4.0 互換）",
+          asOf: today,
+          note:
+            dataSource === "actual"
+              ? "国籍別実データ。"
+              : "国籍別データ未接続のため 2026-06-30 公式シェア (25.2%) による推計値。",
+        },
+      };
     },
-  );
+  });
 }

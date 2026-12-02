@@ -1,0 +1,1483 @@
+<!DOCTYPE html>
+<!--
+  Workforce Intel — サービス料金・単価・法定マージン率シミュレーター
+  Workforce Intel — Workforce & Pricing Benchmark Simulator (Zero-Fetch, CSP Safe)
+-->
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <title>日本の外国人雇用・賃金と単価データ — サービス料金・単価・法定マージン率シミュレーター</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg-primary: var(--color-background-primary, #f8fafc);
+      --bg-secondary: var(--color-background-secondary, #ffffff);
+      --bg-tertiary: var(--color-background-tertiary, #f1f5f9);
+      --fg-primary: var(--color-text-primary, #0f172a);
+      --fg-secondary: var(--color-text-secondary, #475569);
+      --fg-muted: var(--color-text-tertiary, #64748b);
+      --border-primary: var(--color-border-primary, #cbd5e1);
+      --border-secondary: var(--color-border-secondary, #e2e8f0);
+      --accent: #0284c7;
+      --accent-soft: rgba(2, 132, 199, 0.12);
+      --accent2: #4f46e5;
+      --success: #059669;
+      --success-bg: rgba(5, 150, 105, 0.12);
+      --warn: #d97706;
+      --warn-bg: rgba(217, 119, 6, 0.12);
+      --danger: #dc2626;
+      --danger-bg: rgba(220, 38, 38, 0.12);
+      --shadow-card: 0 1px 3px rgba(15, 23, 42, 0.08);
+      font-family: var(--font-sans, "Hiragino Sans", "Yu Gothic UI", system-ui, -apple-system, sans-serif);
+      font-size: 13px;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg-primary: var(--color-background-primary, #0f172a);
+        --bg-secondary: var(--color-background-secondary, #1e293b);
+        --bg-tertiary: var(--color-background-tertiary, #273449);
+        --fg-primary: var(--color-text-primary, #e2e8f0);
+        --fg-secondary: var(--color-text-secondary, #cbd5e1);
+        --fg-muted: var(--color-text-tertiary, #94a3b8);
+        --border-primary: var(--color-border-primary, #334155);
+        --border-secondary: var(--color-border-secondary, #243044);
+        --accent: #38bdf8;
+        --accent-soft: rgba(56, 189, 248, 0.15);
+        --accent2: #818cf8;
+        --success: #34d399;
+        --success-bg: rgba(52, 211, 153, 0.14);
+        --warn: #fbbf24;
+        --warn-bg: rgba(251, 191, 36, 0.14);
+        --danger: #f87171;
+        --danger-bg: rgba(248, 113, 113, 0.14);
+        --shadow-card: 0 2px 10px rgba(0, 0, 0, 0.35);
+      }
+    }
+
+    :root[data-theme="dark"], html.dark :root {
+      --bg-primary: var(--color-background-primary, #0f172a);
+      --bg-secondary: var(--color-background-secondary, #1e293b);
+      --bg-tertiary: var(--color-background-tertiary, #273449);
+      --fg-primary: var(--color-text-primary, #e2e8f0);
+      --fg-secondary: var(--color-text-secondary, #cbd5e1);
+      --fg-muted: var(--color-text-tertiary, #94a3b8);
+      --border-primary: var(--color-border-primary, #334155);
+      --border-secondary: var(--color-border-secondary, #243044);
+      --accent: #38bdf8;
+      --accent-soft: rgba(56, 189, 248, 0.15);
+      --accent2: #818cf8;
+      --success: #34d399;
+      --success-bg: rgba(52, 211, 153, 0.14);
+      --warn: #fbbf24;
+      --warn-bg: rgba(251, 191, 36, 0.14);
+      --danger: #f87171;
+      --danger-bg: rgba(248, 113, 113, 0.14);
+      --shadow-card: 0 2px 10px rgba(0, 0, 0, 0.35);
+    }
+
+    body {
+      background: var(--bg-primary);
+      color: var(--fg-primary);
+      font-family: var(--font-sans, "Hiragino Sans", "Yu Gothic UI", system-ui, -apple-system, sans-serif);
+      line-height: 1.45;
+    }
+
+    #app {
+      display: flex;
+      flex-direction: column;
+      min-height: 100%;
+      width: 100%;
+    }
+
+    #header {
+      padding: 11px 16px;
+      border-bottom: 1px solid var(--border-primary);
+      background: var(--bg-secondary);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px 12px;
+    }
+    #header h1 { font-size: 14px; font-weight: 800; color: var(--fg-primary); }
+    #header .subtitle { font-size: 11px; color: var(--fg-muted); }
+    .header-badges { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      border: 1px solid transparent;
+      white-space: nowrap;
+    }
+    .pill-ok { background: var(--success-bg); color: var(--success); border-color: currentColor; }
+    .pill-danger { background: var(--danger-bg); color: var(--danger); border-color: currentColor; }
+    .pill-warn { background: var(--warn-bg); color: var(--warn); border-color: currentColor; }
+    .pill-info { background: var(--accent-soft); color: var(--accent); border-color: currentColor; }
+
+    #workspace {
+      display: grid;
+      grid-template-columns: minmax(270px, 340px) minmax(320px, 1fr);
+      gap: 14px;
+      padding: 14px 16px;
+      align-items: start;
+    }
+
+    .card {
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-primary);
+      border-radius: 10px;
+      padding: 13px 14px;
+      box-shadow: var(--shadow-card);
+    }
+    .card-title {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--fg-primary);
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .card-sub { font-size: 10px; color: var(--fg-muted); font-weight: 500; }
+
+    /* Form Controls */
+    .controls-stack { display: flex; flex-direction: column; gap: 10px; }
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .field label {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--fg-secondary);
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 6px;
+    }
+    .field label .hint { font-size: 10px; font-weight: 500; color: var(--fg-muted); font-variant-numeric: tabular-nums; }
+    select, input[type="number"], input[type="text"] {
+      width: 100%;
+      padding: 6px 9px;
+      border-radius: 6px;
+      border: 1px solid var(--border-primary);
+      background: var(--bg-primary);
+      color: var(--fg-primary);
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+    }
+    select:focus, input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+    input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+
+    .wage-slider-group { display: flex; flex-direction: column; gap: 5px; }
+    .wage-input-wrap { display: grid; grid-template-columns: 1fr auto; gap: 6px; align-items: center; }
+    .unit-tag { font-size: 11px; color: var(--fg-muted); white-space: nowrap; }
+
+    .mode-toggle {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px;
+      background: var(--bg-tertiary);
+      padding: 3px;
+      border-radius: 8px;
+      border: 1px solid var(--border-primary);
+    }
+    .mode-btn {
+      border: none;
+      background: transparent;
+      color: var(--fg-secondary);
+      padding: 6px 8px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s;
+    }
+    .mode-btn.active {
+      background: var(--accent);
+      color: #ffffff;
+    }
+
+    details.advanced-box {
+      border: 1px solid var(--border-secondary);
+      border-radius: 8px;
+      padding: 8px 10px;
+      background: var(--bg-primary);
+    }
+    details.advanced-box summary {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--fg-secondary);
+      cursor: pointer;
+      user-select: none;
+    }
+    details.advanced-box[open] summary { margin-bottom: 8px; }
+
+    .actions-row { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
+    #btn-recalculate {
+      width: 100%;
+      padding: 8px 12px;
+      border: none;
+      border-radius: 7px;
+      background: var(--accent);
+      color: #ffffff;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: opacity 0.15s;
+    }
+    #btn-recalculate:hover { opacity: 0.9; }
+    #btn-recalculate:disabled { opacity: 0.55; cursor: not-allowed; }
+    #calc-status { font-size: 10px; color: var(--fg-muted); text-align: center; }
+
+    /* Results Column */
+    .results-stack { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+      gap: 9px;
+    }
+    .kpi-card {
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-primary);
+      border-radius: 9px;
+      padding: 10px 12px;
+      box-shadow: var(--shadow-card);
+    }
+    .kpi-label { font-size: 10px; color: var(--fg-muted); font-weight: 600; }
+    .kpi-value {
+      font-size: 19px;
+      font-weight: 800;
+      color: var(--accent);
+      margin: 2px 0;
+      font-variant-numeric: tabular-nums;
+    }
+    .kpi-value.ok { color: var(--success); }
+    .kpi-value.danger { color: var(--danger); }
+    .kpi-sub { font-size: 10px; color: var(--fg-secondary); }
+
+    .svg-wrap { width: 100%; overflow: hidden; }
+    svg.chart-svg { width: 100%; display: block; overflow: visible; }
+
+    .legend-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 14px;
+      margin-top: 8px;
+      font-size: 11px;
+      color: var(--fg-secondary);
+    }
+    .legend-item { display: inline-flex; align-items: center; gap: 5px; font-variant-numeric: tabular-nums; }
+    .legend-swatch { width: 10px; height: 10px; border-radius: 2px; flex-shrink: 0; }
+
+    .roi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .roi-item {
+      background: var(--bg-primary);
+      border: 1px solid var(--border-secondary);
+      border-radius: 7px;
+      padding: 8px 10px;
+    }
+    .roi-item .lbl { font-size: 10px; color: var(--fg-muted); }
+    .roi-item .val { font-size: 15px; font-weight: 700; color: var(--fg-primary); font-variant-numeric: tabular-nums; margin-top: 2px; }
+    .notice-box {
+      padding: 9px 11px;
+      border-radius: 7px;
+      font-size: 11px;
+      line-height: 1.5;
+      border: 1px solid var(--border-primary);
+      background: var(--bg-primary);
+      color: var(--fg-secondary);
+    }
+    .notice-box.violation {
+      background: var(--danger-bg);
+      border-color: var(--danger);
+      color: var(--danger);
+      font-weight: 600;
+    }
+
+    #attribution {
+      padding: 8px 16px;
+      font-size: 10px;
+      color: var(--fg-muted);
+      border-top: 1px solid var(--border-primary);
+      background: var(--bg-secondary);
+      text-align: right;
+      word-break: break-word;
+    }
+
+    @media (max-width: 780px) {
+      #workspace { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+<div id="app">
+  <header id="header">
+    <div>
+      <h1>日本の外国人雇用・賃金と単価データ — 単価・法定マージン率シミュレーター</h1>
+      <div class="subtitle">Japan Foreign Workforce Wage &amp; Pricing Data — 令和8年度最低賃金・労働者派遣法第23条第5項・労基法第26条対応</div>
+    </div>
+    <div class="header-badges">
+      <span id="min-wage-badge" class="pill pill-ok">最賃判定: 適法</span>
+      <span id="source-mode-badge" class="pill pill-info">ライブ試算</span>
+    </div>
+  </header>
+
+  <main id="workspace">
+    <!-- Left Column: Interactive Inputs -->
+    <section class="card" aria-label="シミュレーション条件入力">
+      <div class="card-title">
+        <span>試算条件 / Parameters</span>
+        <span class="card-sub" id="pref-min-wage-note">令和8年度最賃: —</span>
+      </div>
+
+      <div class="controls-stack">
+        <div class="field">
+          <label for="prefecture">都道府県（令和8年度最低賃金） <span class="hint" id="effective-from-hint">発効日: —</span></label>
+          <select id="prefecture"></select>
+        </div>
+
+        <div class="field">
+          <label for="hourlyRateYen">設定時給 (JPY/時) <span class="hint" id="wage-diff-hint">最賃比 +0円</span></label>
+          <div class="wage-slider-group">
+            <div class="wage-input-wrap">
+              <input id="hourlyRateYen" type="number" min="800" max="5000" step="10" value="1320">
+              <span class="unit-tag">円 / 時</span>
+            </div>
+            <input id="hourlyRateSlider" type="range" min="1000" max="2500" step="10" value="1320" aria-label="設定時給スライダー">
+          </div>
+        </div>
+
+        <div class="field">
+          <label>請求単価算出モード</label>
+          <div class="mode-toggle" role="group" aria-label="請求単価算出モード">
+            <button type="button" class="mode-btn active" id="mode-target" data-mode="target">目標利益率 B* 逆算</button>
+            <button type="button" class="mode-btn" id="mode-billing" data-mode="billing">請求単価 直接指定</button>
+          </div>
+        </div>
+
+        <div class="field" id="target-margin-field">
+          <label for="targetNetMarginRate">目標純限界利益率 (%) <span class="hint">0〜59%</span></label>
+          <div class="wage-input-wrap">
+            <input id="targetNetMarginRate" type="number" min="0" max="59" step="0.5" value="18">
+            <span class="unit-tag">%</span>
+          </div>
+        </div>
+
+        <div class="field" id="billing-rate-field" style="display:none">
+          <label for="billingRateYen">請求単価 (JPY/時) <span class="hint">派遣先請求</span></label>
+          <div class="wage-input-wrap">
+            <input id="billingRateYen" type="number" min="1000" max="10000" step="10" value="2300">
+            <span class="unit-tag">円 / 時</span>
+          </div>
+        </div>
+
+        <div class="field-row">
+          <div class="field">
+            <label for="monthlyScheduledHours">月間所定時間</label>
+            <input id="monthlyScheduledHours" type="number" min="40" max="250" step="1" value="168">
+          </div>
+          <div class="field">
+            <label for="overtimeHoursMonthly">月間残業時間</label>
+            <input id="overtimeHoursMonthly" type="number" min="0" max="100" step="1" value="20">
+          </div>
+        </div>
+
+        <div class="field-row">
+          <div class="field">
+            <label for="housingSubsidyNetYen">社宅会社負担 (円/月)</label>
+            <input id="housingSubsidyNetYen" type="number" min="0" max="200000" step="1000" value="15000">
+          </div>
+          <div class="field">
+            <label for="registrationSupportAndCouncilMonthlyYen">支援・協議会費 (円/月)</label>
+            <input id="registrationSupportAndCouncilMonthlyYen" type="number" min="0" max="150000" step="1000" value="20000">
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="expectedAnnualStandbyDays">年間想定待機日数（休業手当対象） <span class="hint" id="utilization-hint">稼働率: 100.0%</span></label>
+          <div class="wage-input-wrap">
+            <input id="expectedAnnualStandbyDays" type="number" min="0" max="251" step="1" value="5">
+            <span class="unit-tag">日 / 年 (252日基準)</span>
+          </div>
+        </div>
+
+        <details class="advanced-box">
+          <summary>詳細係数・初期費用・受入企業ROI入力</summary>
+          <div class="controls-stack" style="margin-top:4px">
+            <div class="field-row">
+              <div class="field">
+                <label for="employerSocialInsuranceRate">法定福利費率 (%)</label>
+                <input id="employerSocialInsuranceRate" type="number" min="0" max="50" step="0.1" value="15.5">
+              </div>
+              <div class="field">
+                <label for="paidLeaveReserveRate">有給引当率 (%)</label>
+                <input id="paidLeaveReserveRate" type="number" min="0" max="20" step="0.01" value="4.17">
+              </div>
+            </div>
+            <div class="field-row">
+              <div class="field">
+                <label for="shuttleCostMonthlyYen">送迎費 (円/月)</label>
+                <input id="shuttleCostMonthlyYen" type="number" min="0" max="100000" step="1000" value="0">
+              </div>
+              <div class="field">
+                <label for="initialRecruitmentAndTravelYen">採用渡航初期費 (円)</label>
+                <input id="initialRecruitmentAndTravelYen" type="number" min="0" max="1500000" step="10000" value="180000">
+              </div>
+            </div>
+            <div class="field-row">
+              <div class="field">
+                <label for="contractMonths">償却契約月数</label>
+                <input id="contractMonths" type="number" min="1" max="60" step="1" value="12">
+              </div>
+              <div class="field">
+                <label for="overtimeBillMultiplier">残業請求倍率</label>
+                <input id="overtimeBillMultiplier" type="number" min="1" max="2" step="0.05" value="1.25">
+              </div>
+            </div>
+            <div class="field-row">
+              <div class="field">
+                <label for="farmerAlternativeCostMonthlyYen">代替人件費 (円/月)</label>
+                <input id="farmerAlternativeCostMonthlyYen" type="number" min="0" max="1000000" step="5000" placeholder="任意">
+              </div>
+              <div class="field">
+                <label for="expectedAvoidedCropLossYenMonthly">作付損失回避 (円/月)</label>
+                <input id="expectedAvoidedCropLossYenMonthly" type="number" min="0" max="2000000" step="5000" placeholder="任意">
+              </div>
+            </div>
+          </div>
+        </details>
+
+        <div class="actions-row">
+          <button type="button" id="btn-recalculate">サーバーで再計算 / Recalculate</button>
+          <div id="calc-status">パラメータ変更で即時プレビュー更新</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Column: KPI Cards & Inline SVG Charts -->
+    <section class="results-stack" aria-label="シミュレーション結果">
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">推奨請求単価 B* / 適用単価</div>
+          <div class="kpi-value" id="kpi-billing">—</div>
+          <div class="kpi-sub" id="kpi-billing-sub">稼働率 —%</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">派遣法第23条第5項 開示マージン率</div>
+          <div class="kpi-value" id="kpi-disclosed-margin">—</div>
+          <div class="kpi-sub">(B_eff − W_eff) / B_eff</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">1名あたり純限界利益 / 月</div>
+          <div class="kpi-value" id="kpi-net-profit">—</div>
+          <div class="kpi-sub" id="kpi-net-margin-sub">純利益率 —%</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">月間総コスト / 休業手当リスク</div>
+          <div class="kpi-value" id="kpi-total-cost">—</div>
+          <div class="kpi-sub" id="kpi-kyugyo-sub">休業手当: —円/月</div>
+        </div>
+      </div>
+
+      <!-- Visualization 1: FY2026 Minimum Wage & Official Benchmark Comparison -->
+      <div class="card" id="benchmark-card">
+        <div class="card-title">
+          <span>公的賃金統計ベンチマーク比較 &amp; FY2026 最低賃金判定</span>
+          <span class="card-sub" id="benchmark-pref-label">東京都</span>
+        </div>
+        <div class="svg-wrap">
+          <svg id="benchmark-svg" class="chart-svg" role="img" aria-label="公的賃金統計ベンチマーク比較グラフ">
+            <title>公的賃金統計ベンチマーク比較</title>
+          </svg>
+        </div>
+        <div id="roshi-notice" class="notice-box" style="margin-top:8px"></div>
+      </div>
+
+      <!-- Visualization 2: Monthly Unit Economics Cost Structure Stacked Bar -->
+      <div class="card" id="cost-card">
+        <div class="card-title">
+          <span>1名あたり月次収支 &amp; 原価構造スタックバー</span>
+          <span class="card-sub" id="revenue-total-label">月次売上: —</span>
+        </div>
+        <div class="svg-wrap">
+          <svg id="cost-svg" class="chart-svg" role="img" aria-label="月次収支原価構造スタックバー">
+            <title>1名あたり月次収支・原価構造</title>
+          </svg>
+        </div>
+        <div class="legend-list" id="cost-legend"></div>
+      </div>
+
+      <!-- Visualization 3: Client / Farmer ROI Card -->
+      <div class="card">
+        <div class="card-title">
+          <span>受入企業（農業法人・農家）側 ROI 評価</span>
+          <span class="card-sub">Client Cost &amp; Payback</span>
+        </div>
+        <div class="roi-grid">
+          <div class="roi-item">
+            <div class="lbl">受入企業 月額支払額</div>
+            <div class="val" id="roi-client-cost">—</div>
+          </div>
+          <div class="roi-item">
+            <div class="lbl">実効時間単価 (稼働率加味)</div>
+            <div class="val" id="roi-effective-hour">—</div>
+          </div>
+          <div class="roi-item">
+            <div class="lbl">月間純メリット (代替費/損失回避比)</div>
+            <div class="val" id="roi-savings">—</div>
+          </div>
+        </div>
+        <div class="notice-box" id="roi-assessment">—</div>
+      </div>
+    </section>
+  </main>
+
+  <footer id="attribution">
+    出典: 厚生労働省 令和8年度地域別最低賃金 / 令和7年賃金構造基本統計調査（特定技能 221,400円・技能実習 190,300円）/ 労働基準法(第12条・第26条) / 労働者派遣法(第23条第5項・第30条の4)
+  </footer>
+</div>
+
+<script type="module">
+const SVG_NS = "http://www.w3.org/2000/svg";
+const WORKING_DAYS_PER_YEAR = 252;
+
+// 公的統計ベンチマーク (MHLW 令和7年賃金構造基本統計調査 / 168h 換算)
+const BENCHMARK_TITP_MONTHLY = 190300; // 技能実習 月額きまって支給する現金給与額
+const BENCHMARK_SSW_MONTHLY = 221400;  // 特定技能 月額きまって支給する現金給与額
+
+// 全47都道府県 令和8年度（FY2026）地域別最低賃金マスタ (MHLW)
+const PREFECTURE_MIN_WAGES = [
+  { prefecture: "北海道", minimumWageYen: 1131, effectiveFrom: "2026-10-01" },
+  { prefecture: "青森県", minimumWageYen: 1090, effectiveFrom: "2026-10-29" },
+  { prefecture: "岩手県", minimumWageYen: 1090, effectiveFrom: "2026-12-01" },
+  { prefecture: "宮城県", minimumWageYen: 1098, effectiveFrom: "2026-10-01" },
+  { prefecture: "秋田県", minimumWageYen: 1090, effectiveFrom: "2026-10-14" },
+  { prefecture: "山形県", minimumWageYen: 1092, effectiveFrom: "2026-10-30" },
+  { prefecture: "福島県", minimumWageYen: 1094, effectiveFrom: "2026-10-16" },
+  { prefecture: "茨城県", minimumWageYen: 1136, effectiveFrom: "2026-10-18" },
+  { prefecture: "栃木県", minimumWageYen: 1125, effectiveFrom: "2026-10-01" },
+  { prefecture: "群馬県", minimumWageYen: 1120, effectiveFrom: "2026-10-03" },
+  { prefecture: "埼玉県", minimumWageYen: 1196, effectiveFrom: "2026-10-01" },
+  { prefecture: "千葉県", minimumWageYen: 1195, effectiveFrom: "2026-10-01" },
+  { prefecture: "東京都", minimumWageYen: 1280, effectiveFrom: "2026-10-01" },
+  { prefecture: "神奈川県", minimumWageYen: 1279, effectiveFrom: "2026-10-01" },
+  { prefecture: "新潟県", minimumWageYen: 1108, effectiveFrom: "2026-10-01" },
+  { prefecture: "富山県", minimumWageYen: 1119, effectiveFrom: "2026-10-01" },
+  { prefecture: "石川県", minimumWageYen: 1113, effectiveFrom: "2026-10-03" },
+  { prefecture: "福井県", minimumWageYen: 1112, effectiveFrom: "2026-10-04" },
+  { prefecture: "山梨県", minimumWageYen: 1113, effectiveFrom: "2026-11-01" },
+  { prefecture: "長野県", minimumWageYen: 1117, effectiveFrom: "2026-10-02" },
+  { prefecture: "岐阜県", minimumWageYen: 1121, effectiveFrom: "2026-10-01" },
+  { prefecture: "静岡県", minimumWageYen: 1154, effectiveFrom: "2026-10-15" },
+  { prefecture: "愛知県", minimumWageYen: 1195, effectiveFrom: "2026-10-01" },
+  { prefecture: "三重県", minimumWageYen: 1143, effectiveFrom: "2026-10-01" },
+  { prefecture: "滋賀県", minimumWageYen: 1136, effectiveFrom: "2026-10-03" },
+  { prefecture: "京都府", minimumWageYen: 1180, effectiveFrom: "2026-11-16" },
+  { prefecture: "大阪府", minimumWageYen: 1231, effectiveFrom: "2026-10-01" },
+  { prefecture: "兵庫県", minimumWageYen: 1172, effectiveFrom: "2026-10-01" },
+  { prefecture: "奈良県", minimumWageYen: 1107, effectiveFrom: "2026-10-04" },
+  { prefecture: "和歌山県", minimumWageYen: 1101, effectiveFrom: "2026-10-03" },
+  { prefecture: "鳥取県", minimumWageYen: 1090, effectiveFrom: "2026-10-03" },
+  { prefecture: "島根県", minimumWageYen: 1092, effectiveFrom: "2026-10-10" },
+  { prefecture: "岡山県", minimumWageYen: 1104, effectiveFrom: "2026-10-02" },
+  { prefecture: "広島県", minimumWageYen: 1141, effectiveFrom: "2026-10-11" },
+  { prefecture: "山口県", minimumWageYen: 1101, effectiveFrom: "2026-10-08" },
+  { prefecture: "徳島県", minimumWageYen: 1103, effectiveFrom: "2026-11-01" },
+  { prefecture: "香川県", minimumWageYen: 1092, effectiveFrom: "2026-10-01" },
+  { prefecture: "愛媛県", minimumWageYen: 1093, effectiveFrom: "2026-11-01" },
+  { prefecture: "高知県", minimumWageYen: 1086, effectiveFrom: "2026-10-29" },
+  { prefecture: "福岡県", minimumWageYen: 1114, effectiveFrom: "2026-10-04" },
+  { prefecture: "佐賀県", minimumWageYen: 1095, effectiveFrom: "2026-11-15" },
+  { prefecture: "長崎県", minimumWageYen: 1087, effectiveFrom: "2026-11-02" },
+  { prefecture: "熊本県", minimumWageYen: 1092, effectiveFrom: "2026-12-01" },
+  { prefecture: "大分県", minimumWageYen: 1096, effectiveFrom: "2026-11-01" },
+  { prefecture: "宮崎県", minimumWageYen: 1085, effectiveFrom: "2026-10-24" },
+  { prefecture: "鹿児島県", minimumWageYen: 1090, effectiveFrom: "2026-10-25" },
+  { prefecture: "沖縄県", minimumWageYen: 1086, effectiveFrom: "2026-12-02" },
+];
+
+const MIN_WAGE_MAP = new Map(PREFECTURE_MIN_WAGES.map(r => [r.prefecture, r]));
+
+let app = null;
+let billingMode = "target"; // "target" | "billing"
+let lastModel = null;
+let lastResultSource = "preview"; // "preview" | "server"
+let serverCropTypes = [];
+let serverMunicipality = undefined;
+
+function escapeHtml(s) {
+  return String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function tryParseJson(text) {
+  if (typeof text !== "string") return null;
+  try { return JSON.parse(text); } catch { return null; }
+}
+
+function extractToolData(result) {
+  if (!result || result.isError) return null;
+  if (result.structuredContent && typeof result.structuredContent === "object") {
+    return result.structuredContent;
+  }
+  const textBlock = Array.isArray(result.content)
+    ? result.content.find(c => c && c.type === "text" && typeof c.text === "string")
+    : null;
+  return textBlock ? tryParseJson(textBlock.text) : null;
+}
+
+function fmtYen(n) {
+  return `${Math.round(Number(n) || 0).toLocaleString("ja-JP")}円`;
+}
+
+function fmtPct(rate) {
+  return `${((Number(rate) || 0) * 100).toFixed(1)}%`;
+}
+
+// ==== Inline MCP Apps Fallback Bridge ====
+function fallbackApplyDocumentTheme(theme) {
+  if (theme !== "light" && theme !== "dark") return;
+  document.documentElement.dataset.theme = theme;
+  document.documentElement.style.colorScheme = theme;
+}
+
+function fallbackApplyHostStyleVariables(vars) {
+  if (!vars || typeof vars !== "object") return;
+  for (const [k, v] of Object.entries(vars)) {
+    if (typeof v === "string") {
+      document.documentElement.style.setProperty(k.startsWith("--") ? k : `--${k}`, v);
+    }
+  }
+}
+
+class FallbackMcpApp {
+  constructor(appInfo) {
+    this._appInfo = appInfo;
+    this._nextId = 1;
+    this._pending = new Map();
+    this._hostContext = null;
+    this._hostCapabilities = null;
+    this.ontoolinput = null;
+    this.ontoolresult = null;
+    this.ontoolcancelled = null;
+    this.onhostcontextchanged = null;
+    this._onMessage = this._handleMessage.bind(this);
+  }
+  getHostContext() { return this._hostContext; }
+  getHostCapabilities() { return this._hostCapabilities; }
+  _post(msg) {
+    if (window.parent && window.parent !== window) window.parent.postMessage(msg, "*");
+  }
+  _request(method, params, timeoutMs = 15000) {
+    const id = this._nextId++;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => { this._pending.delete(id); reject(new Error("RPC timeout")); }, timeoutMs);
+      this._pending.set(id, { resolve, reject, timer });
+      this._post({ jsonrpc: "2.0", id, method, params });
+    });
+  }
+  _handleMessage(event) {
+    const msg = event.data;
+    if (!msg || typeof msg !== "object" || msg.jsonrpc !== "2.0") return;
+    if (msg.id !== undefined && (Object.prototype.hasOwnProperty.call(msg, "result") || Object.prototype.hasOwnProperty.call(msg, "error"))) {
+      const p = this._pending.get(msg.id);
+      if (p) {
+        this._pending.delete(msg.id);
+        clearTimeout(p.timer);
+        if (msg.error) p.reject(new Error(msg.error.message || "RPC error"));
+        else p.resolve(msg.result);
+      }
+      return;
+    }
+    if (msg.method === "ping" && msg.id !== undefined) {
+      this._post({ jsonrpc: "2.0", id: msg.id, result: {} });
+      return;
+    }
+    if (msg.method === "ui/notifications/tool-input") this.ontoolinput?.(msg.params || {});
+    else if (msg.method === "ui/notifications/tool-result") this.ontoolresult?.(msg.params || {});
+    else if (msg.method === "ui/notifications/tool-cancelled") this.ontoolcancelled?.(msg.params || {});
+    else if (msg.method === "ui/notifications/host-context-changed") {
+      this._hostContext = { ...(this._hostContext || {}), ...(msg.params || {}) };
+      this.onhostcontextchanged?.(msg.params || {});
+    }
+  }
+  async connect() {
+    if (!window.parent || window.parent === window) throw new Error("Standalone context");
+    window.addEventListener("message", this._onMessage);
+    const res = await this._request("ui/initialize", {
+      appInfo: this._appInfo,
+      appCapabilities: {},
+      protocolVersion: "2026-01-26",
+    }, 5000);
+    this._hostCapabilities = res?.hostCapabilities || {};
+    this._hostContext = res?.hostContext || {};
+    this._post({ jsonrpc: "2.0", method: "ui/notifications/initialized" });
+    this._setupResize();
+  }
+  _setupResize() {
+    if (typeof ResizeObserver === "undefined") return;
+    let lastW = 0, lastH = 0, scheduled = false;
+    const send = () => {
+      scheduled = false;
+      const w = Math.ceil(window.innerWidth);
+      const h = Math.ceil(document.documentElement.getBoundingClientRect().height);
+      if (w !== lastW || h !== lastH) {
+        lastW = w; lastH = h;
+        this._post({ jsonrpc: "2.0", method: "ui/notifications/size-changed", params: { width: w, height: h } });
+      }
+    };
+    send();
+    const ro = new ResizeObserver(() => {
+      if (!scheduled) { scheduled = true; requestAnimationFrame(send); }
+    });
+    ro.observe(document.documentElement);
+    ro.observe(document.body);
+  }
+  callServerTool(params) { return this._request("tools/call", params, 30000); }
+  sendMessage(params) { return this._request("ui/message", params, 15000); }
+  updateModelContext(params) { return this._request("ui/update-model-context", params, 10000); }
+}
+
+async function createBridge() {
+  try {
+    const ext = await import("@modelcontextprotocol/ext-apps");
+    return {
+      app: new ext.App({ name: "ssw-workforce-pricing-simulator", version: "1.0.0" }),
+      applyTheme: ext.applyDocumentTheme,
+      applyVars: ext.applyHostStyleVariables,
+    };
+  } catch {
+    // Expected under strict CSP (csp: {}): zero-dependency inline JSON-RPC bridge
+    return {
+      app: new FallbackMcpApp({ name: "ssw-workforce-pricing-simulator", version: "1.0.0" }),
+      applyTheme: fallbackApplyDocumentTheme,
+      applyVars: fallbackApplyHostStyleVariables,
+    };
+  }
+}
+
+// ==== Form Helpers ====
+function populatePrefectures() {
+  const sel = document.getElementById("prefecture");
+  sel.innerHTML = "";
+  for (const row of PREFECTURE_MIN_WAGES) {
+    const opt = document.createElement("option");
+    opt.value = row.prefecture;
+    opt.textContent = `${row.prefecture}（最賃 ${row.minimumWageYen.toLocaleString("ja-JP")}円）`;
+    sel.appendChild(opt);
+  }
+  sel.value = "茨城県";
+}
+
+function readNum(id, fallback) {
+  const el = document.getElementById(id);
+  const n = Number(el?.value);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+function readOptionalNum(id) {
+  const raw = document.getElementById(id)?.value?.trim();
+  if (!raw) return undefined;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 0 ? n : undefined;
+}
+
+function collectArguments() {
+  const args = {
+    prefecture: document.getElementById("prefecture").value || "東京都",
+    cropTypes: serverCropTypes,
+    hourlyRateYen: Math.max(1, readNum("hourlyRateYen", 1320)),
+    targetNetMarginRate: Math.min(0.59, Math.max(0, readNum("targetNetMarginRate", 18) / 100)),
+    monthlyScheduledHours: Math.max(1, readNum("monthlyScheduledHours", 168)),
+    overtimeHoursMonthly: Math.max(0, readNum("overtimeHoursMonthly", 20)),
+    overtimeBillMultiplier: Math.max(1, readNum("overtimeBillMultiplier", 1.25)),
+    employerSocialInsuranceRate: Math.min(0.5, Math.max(0, readNum("employerSocialInsuranceRate", 15.5) / 100)),
+    paidLeaveReserveRate: Math.min(0.2, Math.max(0, readNum("paidLeaveReserveRate", 4.17) / 100)),
+    housingSubsidyNetYen: Math.max(0, readNum("housingSubsidyNetYen", 0)),
+    shuttleCostMonthlyYen: Math.max(0, readNum("shuttleCostMonthlyYen", 0)),
+    registrationSupportAndCouncilMonthlyYen: Math.max(0, readNum("registrationSupportAndCouncilMonthlyYen", 0)),
+    initialRecruitmentAndTravelYen: Math.max(0, readNum("initialRecruitmentAndTravelYen", 0)),
+    contractMonths: Math.max(1, Math.round(readNum("contractMonths", 12))),
+    expectedAnnualStandbyDays: Math.min(251, Math.max(0, readNum("expectedAnnualStandbyDays", 0))),
+  };
+  if (serverMunicipality) args.municipality = serverMunicipality;
+  if (billingMode === "billing") {
+    args.billingRateYen = Math.max(1, readNum("billingRateYen", 2300));
+  }
+  const altCost = readOptionalNum("farmerAlternativeCostMonthlyYen");
+  const cropLoss = readOptionalNum("expectedAvoidedCropLossYenMonthly");
+  if (altCost !== undefined) args.farmerAlternativeCostMonthlyYen = altCost;
+  if (cropLoss !== undefined) args.expectedAvoidedCropLossYenMonthly = cropLoss;
+  return args;
+}
+
+function applyInputsFromArgs(args) {
+  if (!args || typeof args !== "object") return;
+  if (args.prefecture && MIN_WAGE_MAP.has(args.prefecture)) {
+    document.getElementById("prefecture").value = args.prefecture;
+  }
+  if (Array.isArray(args.cropTypes)) serverCropTypes = args.cropTypes;
+  if (typeof args.municipality === "string") serverMunicipality = args.municipality;
+  if (args.hourlyRateYen != null) {
+    document.getElementById("hourlyRateYen").value = String(args.hourlyRateYen);
+    document.getElementById("hourlyRateSlider").value = String(Math.min(2500, Math.max(1000, args.hourlyRateYen)));
+  }
+  if (args.billingRateYen != null) {
+    setBillingMode("billing");
+    document.getElementById("billingRateYen").value = String(args.billingRateYen);
+  } else if (args.targetNetMarginRate != null) {
+    setBillingMode("target");
+    document.getElementById("targetNetMarginRate").value = String((Number(args.targetNetMarginRate) * 100).toFixed(1));
+  }
+  if (args.monthlyScheduledHours != null) document.getElementById("monthlyScheduledHours").value = String(args.monthlyScheduledHours);
+  if (args.overtimeHoursMonthly != null) document.getElementById("overtimeHoursMonthly").value = String(args.overtimeHoursMonthly);
+  if (args.overtimeBillMultiplier != null) document.getElementById("overtimeBillMultiplier").value = String(args.overtimeBillMultiplier);
+  if (args.employerSocialInsuranceRate != null) document.getElementById("employerSocialInsuranceRate").value = String((Number(args.employerSocialInsuranceRate) * 100).toFixed(2));
+  if (args.paidLeaveReserveRate != null) document.getElementById("paidLeaveReserveRate").value = String((Number(args.paidLeaveReserveRate) * 100).toFixed(2));
+  if (args.housingSubsidyNetYen != null) document.getElementById("housingSubsidyNetYen").value = String(args.housingSubsidyNetYen);
+  if (args.shuttleCostMonthlyYen != null) document.getElementById("shuttleCostMonthlyYen").value = String(args.shuttleCostMonthlyYen);
+  if (args.registrationSupportAndCouncilMonthlyYen != null) document.getElementById("registrationSupportAndCouncilMonthlyYen").value = String(args.registrationSupportAndCouncilMonthlyYen);
+  if (args.initialRecruitmentAndTravelYen != null) document.getElementById("initialRecruitmentAndTravelYen").value = String(args.initialRecruitmentAndTravelYen);
+  if (args.contractMonths != null) document.getElementById("contractMonths").value = String(args.contractMonths);
+  if (args.expectedAnnualStandbyDays != null) document.getElementById("expectedAnnualStandbyDays").value = String(args.expectedAnnualStandbyDays);
+  if (args.farmerAlternativeCostMonthlyYen != null) document.getElementById("farmerAlternativeCostMonthlyYen").value = String(args.farmerAlternativeCostMonthlyYen);
+  if (args.expectedAvoidedCropLossYenMonthly != null) document.getElementById("expectedAvoidedCropLossYenMonthly").value = String(args.expectedAvoidedCropLossYenMonthly);
+}
+
+function setBillingMode(mode) {
+  billingMode = mode === "billing" ? "billing" : "target";
+  document.getElementById("mode-target").classList.toggle("active", billingMode === "target");
+  document.getElementById("mode-billing").classList.toggle("active", billingMode === "billing");
+  document.getElementById("target-margin-field").style.display = billingMode === "target" ? "flex" : "none";
+  document.getElementById("billing-rate-field").style.display = billingMode === "billing" ? "flex" : "none";
+}
+
+// ==== Client-side Exact Unit Economics Preview (mirrors server formula) ====
+function computeClientModel(args) {
+  const W = args.hourlyRateYen;
+  const H_reg = args.monthlyScheduledHours;
+  const H_ot = args.overtimeHoursMonthly;
+  const beta_ot = args.overtimeBillMultiplier;
+  const r_si = args.employerSocialInsuranceRate;
+  const r_pto = args.paidLeaveReserveRate;
+  const C_housing = args.housingSubsidyNetYen;
+  const C_shuttle = args.shuttleCostMonthlyYen;
+  const C_support = args.registrationSupportAndCouncilMonthlyYen;
+  const C_init = args.initialRecruitmentAndTravelYen;
+  const M = args.contractMonths;
+  const standby = args.expectedAnnualStandbyDays;
+  const tau = args.targetNetMarginRate;
+
+  const u = Math.max(0.004, 1 - standby / WORKING_DAYS_PER_YEAR);
+  const billableEquivHours = H_reg + beta_ot * H_ot;
+  const totalHours = H_reg + H_ot;
+
+  const avgDailyWage = Math.max((W * H_reg) / 30.4, 0.6 * ((W * H_reg) / 21));
+  const kyugyoTeateMonthlyYen = (standby / 12) * 0.6 * avgDailyWage * (1 + r_si);
+  const activeGrossWageMonthlyYen = u * (W * H_reg + W * 1.25 * H_ot);
+  const socialInsuranceMonthlyYen = activeGrossWageMonthlyYen * r_si;
+  const paidLeaveReserveMonthlyYen = activeGrossWageMonthlyYen * r_pto;
+  const opsSupportMonthlyYen = C_housing + C_shuttle * u + C_support;
+  const initAmortMonthlyYen = C_init / M;
+
+  const totalMonthlyCostYen =
+    activeGrossWageMonthlyYen +
+    socialInsuranceMonthlyYen +
+    paidLeaveReserveMonthlyYen +
+    kyugyoTeateMonthlyYen +
+    opsSupportMonthlyYen +
+    initAmortMonthlyYen;
+
+  const denom = (1 - tau) * u * billableEquivHours;
+  const recommendedBillingRateYen = Math.ceil(totalMonthlyCostYen / Math.max(1, denom));
+  const appliedBillingRateYen = args.billingRateYen ?? recommendedBillingRateYen;
+
+  const activeRevenueMonthlyYen = u * (appliedBillingRateYen * H_reg + appliedBillingRateYen * beta_ot * H_ot);
+  const netContributionMonthlyYen = activeRevenueMonthlyYen - totalMonthlyCostYen;
+  const netContributionMarginRate = activeRevenueMonthlyYen > 0 ? netContributionMonthlyYen / activeRevenueMonthlyYen : 0;
+
+  const bEff = (appliedBillingRateYen * H_reg + appliedBillingRateYen * beta_ot * H_ot) / totalHours;
+  const wEff = (W * H_reg + W * 1.25 * H_ot) / totalHours;
+  const disclosedMarginRate = bEff > 0 ? (bEff - wEff) / bEff : 0;
+
+  const mwRow = MIN_WAGE_MAP.get(args.prefecture) ?? null;
+  const minWage2026Yen = mwRow?.minimumWageYen ?? null;
+  const minWageEffectiveFrom = mwRow?.effectiveFrom ?? null;
+  const minWageViolation = minWage2026Yen !== null ? W < minWage2026Yen : false;
+
+  const effectiveHours = u * totalHours;
+  const costPerEffectiveWorkHourYen = effectiveHours > 0 ? Math.round(activeRevenueMonthlyYen / effectiveHours) : 0;
+  const hasFarmerInput = args.farmerAlternativeCostMonthlyYen !== undefined || args.expectedAvoidedCropLossYenMonthly !== undefined;
+  const farmerBenefitMonthly = (args.farmerAlternativeCostMonthlyYen ?? 0) + (args.expectedAvoidedCropLossYenMonthly ?? 0);
+  const savingsVsAlternativeOrLossYen = hasFarmerInput ? Math.round(farmerBenefitMonthly - activeRevenueMonthlyYen) : null;
+
+  const paybackAssessment = savingsVsAlternativeOrLossYen !== null
+    ? savingsVsAlternativeOrLossYen >= 0
+      ? `黒字ROI: 派遣費用（月額 ${Math.round(activeRevenueMonthlyYen).toLocaleString("ja-JP")}円）に対し、代替人件費削減・損失回避効果により月間 +${savingsVsAlternativeOrLossYen.toLocaleString("ja-JP")}円 の純メリット。`
+      : `費用超過: 派遣費用が代替効果・損失回避額を月間 ${Math.abs(savingsVsAlternativeOrLossYen).toLocaleString("ja-JP")}円 上回っています。`
+    : `受入企業の実効時間単価は ${costPerEffectiveWorkHourYen.toLocaleString("ja-JP")}円/h（稼働率 ${(u * 100).toFixed(1)}%）。詳細係数の代替人件費・損失回避額を入力するとROI純額を評価できます。`;
+
+  const roshiKyoteiNotice = [
+    `【労使協定方式・最賃遵守注記】派遣労働者（特定技能）の賃金は、労働者派遣法第30条の4に基づく労使協定方式の同種業務一般賃金水準、および${args.prefecture}の令和8年度地域別最低賃金（${minWage2026Yen !== null ? `${minWage2026Yen.toLocaleString("ja-JP")}円/時` : "未取得"}）を双方上回る必要があります。`,
+    minWageViolation
+      ? `警告: 設定時給 ${W.toLocaleString("ja-JP")}円 は${args.prefecture}最低賃金 ${minWage2026Yen}円 を下回っています（最低賃金法違反リスク）。`
+      : `設定時給 ${W.toLocaleString("ja-JP")}円 は地域別最低賃金要件を満たしています。`,
+    `待機期間中は労基法第26条により平均賃金の60%以上（本試算では月額 ${Math.round(kyugyoTeateMonthlyYen).toLocaleString("ja-JP")}円 相当）の休業手当支払義務が発生します。`,
+  ].join(" ");
+
+  return {
+    prefecture: args.prefecture,
+    hourlyRateYen: W,
+    monthlyScheduledHours: H_reg,
+    utilizationFactor: u,
+    appliedBillingRateYen: Math.round(appliedBillingRateYen),
+    recommendedBillingRateYen,
+    activeRevenueMonthlyYen: Math.round(activeRevenueMonthlyYen),
+    activeGrossWageMonthlyYen: Math.round(activeGrossWageMonthlyYen),
+    socialInsuranceMonthlyYen: Math.round(socialInsuranceMonthlyYen),
+    paidLeaveReserveMonthlyYen: Math.round(paidLeaveReserveMonthlyYen),
+    kyugyoTeateMonthlyYen: Math.round(kyugyoTeateMonthlyYen),
+    opsSupportMonthlyYen: Math.round(opsSupportMonthlyYen),
+    initAmortMonthlyYen: Math.round(initAmortMonthlyYen),
+    totalMonthlyCostYen: Math.round(totalMonthlyCostYen),
+    netContributionMonthlyYen: Math.round(netContributionMonthlyYen),
+    netContributionMarginRate,
+    disclosedMarginRate,
+    minWage2026Yen,
+    minWageEffectiveFrom,
+    minWageViolation,
+    roshiKyoteiNotice,
+    farmerRoi: {
+      netMonthlyCostToClientYen: Math.round(activeRevenueMonthlyYen),
+      costPerEffectiveWorkHourYen,
+      savingsVsAlternativeOrLossYen,
+      paybackAssessment,
+    },
+  };
+}
+
+// Merge server CallToolResult with cost breakdown components derived from current inputs
+function mergeServerResult(serverData, args) {
+  const clientBase = computeClientModel(args);
+  const gross = Number(serverData.activeGrossWageMonthlyYen ?? clientBase.activeGrossWageMonthlyYen);
+  const socialIns = Math.round(gross * args.employerSocialInsuranceRate);
+  const paidLeave = Math.round(gross * args.paidLeaveReserveRate);
+  const kyugyo = Number(serverData.kyugyoTeateMonthlyYen ?? clientBase.kyugyoTeateMonthlyYen);
+  const totalCost = Number(serverData.totalMonthlyCostYen ?? clientBase.totalMonthlyCostYen);
+  const initAmort = Math.round(args.initialRecruitmentAndTravelYen / args.contractMonths);
+  const opsSupport = Math.max(0, Math.round(totalCost - gross - socialIns - paidLeave - kyugyo - initAmort));
+
+  return {
+    ...clientBase,
+    ...serverData,
+    hourlyRateYen: args.hourlyRateYen,
+    monthlyScheduledHours: args.monthlyScheduledHours,
+    socialInsuranceMonthlyYen: socialIns,
+    paidLeaveReserveMonthlyYen: paidLeave,
+    opsSupportMonthlyYen: opsSupport,
+    initAmortMonthlyYen: initAmort,
+  };
+}
+
+// ==== SVG Visualization 1: Official Wage Benchmark Comparison ====
+function drawBenchmarkChart(model) {
+  const svg = document.getElementById("benchmark-svg");
+  while (svg.firstChild) svg.removeChild(svg.firstChild);
+
+  const titleEl = document.createElementNS(SVG_NS, "title");
+  titleEl.textContent = "公的賃金統計ベンチマーク比較";
+  svg.appendChild(titleEl);
+
+  const containerW = Math.max(300, svg.parentElement?.clientWidth || 460);
+  const titpHourly = Math.round(BENCHMARK_TITP_MONTHLY / Math.max(1, model.monthlyScheduledHours));
+  const sswHourly = Math.round(BENCHMARK_SSW_MONTHLY / Math.max(1, model.monthlyScheduledHours));
+  const minWage = model.minWage2026Yen ?? 1177;
+
+  const bars = [
+    { label: `令和8年度 最低賃金`, sub: model.prefecture, value: minWage, color: "#64748b" },
+    { label: "技能実習 平均(R7)", sub: "190,300円/月換算", value: titpHourly, color: "#0ea5e9" },
+    { label: "特定技能 平均(R7)", sub: "221,400円/月換算", value: sswHourly, color: "#6366f1" },
+    {
+      label: "設定スタッフ時給",
+      sub: model.minWageViolation ? "最賃未満" : "最賃クリア",
+      value: model.hourlyRateYen,
+      color: model.minWageViolation ? "#dc2626" : "#059669",
+    },
+    { label: "適用請求単価", sub: "派遣先請求", value: model.appliedBillingRateYen, color: "#f59e0b" },
+  ];
+
+  const margin = { top: 10, right: 86, bottom: 16, left: 132 };
+  const rowH = 34;
+  const chartH = bars.length * rowH;
+  const totalH = chartH + margin.top + margin.bottom;
+  const W = Math.max(80, containerW - margin.left - margin.right);
+  const maxVal = Math.max(1500, ...bars.map(b => b.value)) * 1.12;
+
+  svg.setAttribute("width", String(containerW));
+  svg.setAttribute("height", String(totalH));
+  svg.setAttribute("viewBox", `0 0 ${containerW} ${totalH}`);
+
+  const g = document.createElementNS(SVG_NS, "g");
+  g.setAttribute("transform", `translate(${margin.left},${margin.top})`);
+  svg.appendChild(g);
+
+  // Reference vertical line at FY2026 minimum wage
+  const mwX = ((minWage / maxVal) * W).toFixed(1);
+  const mwLine = document.createElementNS(SVG_NS, "line");
+  mwLine.setAttribute("x1", mwX);
+  mwLine.setAttribute("x2", mwX);
+  mwLine.setAttribute("y1", "0");
+  mwLine.setAttribute("y2", String(chartH));
+  mwLine.setAttribute("stroke", model.minWageViolation ? "#dc2626" : "#94a3b8");
+  mwLine.setAttribute("stroke-width", "1.4");
+  mwLine.setAttribute("stroke-dasharray", "4 3");
+  g.appendChild(mwLine);
+
+  const mwTag = document.createElementNS(SVG_NS, "text");
+  mwTag.setAttribute("x", mwX);
+  mwTag.setAttribute("y", String(chartH + 12));
+  mwTag.setAttribute("text-anchor", "middle");
+  mwTag.setAttribute("font-size", "9.5");
+  mwTag.setAttribute("fill", "var(--fg-muted)");
+  mwTag.textContent = `最賃 ${minWage.toLocaleString("ja-JP")}円`;
+  g.appendChild(mwTag);
+
+  bars.forEach((b, idx) => {
+    const y = idx * rowH;
+    const barW = Math.max(3, (b.value / maxVal) * W);
+
+    const lbl = document.createElementNS(SVG_NS, "text");
+    lbl.setAttribute("x", "-8");
+    lbl.setAttribute("y", String(y + rowH * 0.42));
+    lbl.setAttribute("text-anchor", "end");
+    lbl.setAttribute("font-size", "11");
+    lbl.setAttribute("font-weight", "600");
+    lbl.setAttribute("fill", "var(--fg-primary)");
+    lbl.textContent = b.label;
+    g.appendChild(lbl);
+
+    const sub = document.createElementNS(SVG_NS, "text");
+    sub.setAttribute("x", "-8");
+    sub.setAttribute("y", String(y + rowH * 0.8));
+    sub.setAttribute("text-anchor", "end");
+    sub.setAttribute("font-size", "9.5");
+    sub.setAttribute("fill", "var(--fg-muted)");
+    sub.textContent = b.sub;
+    g.appendChild(sub);
+
+    const track = document.createElementNS(SVG_NS, "rect");
+    track.setAttribute("x", "0");
+    track.setAttribute("y", String(y + 7));
+    track.setAttribute("width", String(W.toFixed(1)));
+    track.setAttribute("height", "18");
+    track.setAttribute("rx", "4");
+    track.setAttribute("fill", "var(--bg-primary)");
+    g.appendChild(track);
+
+    const rect = document.createElementNS(SVG_NS, "rect");
+    rect.setAttribute("x", "0");
+    rect.setAttribute("y", String(y + 7));
+    rect.setAttribute("width", String(barW.toFixed(1)));
+    rect.setAttribute("height", "18");
+    rect.setAttribute("rx", "4");
+    rect.setAttribute("fill", b.color);
+    const tEl = document.createElementNS(SVG_NS, "title");
+    tEl.textContent = `${b.label} (${b.sub}): ${b.value.toLocaleString("ja-JP")}円/時`;
+    rect.appendChild(tEl);
+    g.appendChild(rect);
+
+    const val = document.createElementNS(SVG_NS, "text");
+    val.setAttribute("x", String((barW + 6).toFixed(1)));
+    val.setAttribute("y", String(y + 20));
+    val.setAttribute("font-size", "11");
+    val.setAttribute("font-weight", "700");
+    val.setAttribute("fill", "var(--fg-primary)");
+    val.textContent = `${Math.round(b.value).toLocaleString("ja-JP")}円/h`;
+    g.appendChild(val);
+  });
+}
+
+// ==== SVG Visualization 2: Monthly Unit Economics Stacked Bar ====
+function drawCostStackChart(model) {
+  const svg = document.getElementById("cost-svg");
+  const legendEl = document.getElementById("cost-legend");
+  while (svg.firstChild) svg.removeChild(svg.firstChild);
+  legendEl.innerHTML = "";
+
+  const titleEl = document.createElementNS(SVG_NS, "title");
+  titleEl.textContent = "1名あたり月次収支・原価構造スタックバー";
+  svg.appendChild(titleEl);
+
+  const segments = [
+    { key: "wage", label: "稼働給与", value: Math.max(0, model.activeGrossWageMonthlyYen), color: "#0284c7" },
+    { key: "si", label: "法定福利費", value: Math.max(0, model.socialInsuranceMonthlyYen), color: "#6366f1" },
+    { key: "pto", label: "有給引当", value: Math.max(0, model.paidLeaveReserveMonthlyYen), color: "#8b5cf6" },
+    { key: "kyugyo", label: "休業手当リスク", value: Math.max(0, model.kyugyoTeateMonthlyYen), color: "#f59e0b" },
+    { key: "ops", label: "社宅/送迎/支援費", value: Math.max(0, model.opsSupportMonthlyYen), color: "#ec4899" },
+    { key: "init", label: "初期費用償却", value: Math.max(0, model.initAmortMonthlyYen), color: "#64748b" },
+  ];
+
+  const net = model.netContributionMonthlyYen;
+  if (net >= 0) {
+    segments.push({ key: "profit", label: "純限界利益", value: net, color: "#059669" });
+  } else {
+    segments.push({ key: "deficit", label: "赤字超過分", value: Math.abs(net), color: "#dc2626" });
+  }
+
+  const totalStack = Math.max(1, segments.reduce((s, x) => s + x.value, 0));
+  const containerW = Math.max(300, svg.parentElement?.clientWidth || 460);
+  const padX = 4;
+  const barW = Math.max(120, containerW - padX * 2);
+  const totalH = 74;
+
+  svg.setAttribute("width", String(containerW));
+  svg.setAttribute("height", String(totalH));
+  svg.setAttribute("viewBox", `0 0 ${containerW} ${totalH}`);
+
+  // Top label bar
+  const revLbl = document.createElementNS(SVG_NS, "text");
+  revLbl.setAttribute("x", String(padX));
+  revLbl.setAttribute("y", "14");
+  revLbl.setAttribute("font-size", "10.5");
+  revLbl.setAttribute("font-weight", "600");
+  revLbl.setAttribute("fill", "var(--fg-secondary)");
+  revLbl.textContent = net >= 0
+    ? `月間請求売上 ${fmtYen(model.activeRevenueMonthlyYen)}（総コスト ${fmtYen(model.totalMonthlyCostYen)} + 純利益 ${fmtYen(net)}）`
+    : `月間総コスト ${fmtYen(model.totalMonthlyCostYen)}（請求売上 ${fmtYen(model.activeRevenueMonthlyYen)} / 赤字 ${fmtYen(Math.abs(net))}）`;
+  svg.appendChild(revLbl);
+
+  const barY = 24;
+  const barH = 34;
+  let curX = padX;
+
+  for (const seg of segments) {
+    if (seg.value <= 0) continue;
+    const w = (seg.value / totalStack) * barW;
+    const pctVal = ((seg.value / totalStack) * 100).toFixed(1);
+
+    const rect = document.createElementNS(SVG_NS, "rect");
+    rect.setAttribute("x", curX.toFixed(1));
+    rect.setAttribute("y", String(barY));
+    rect.setAttribute("width", Math.max(1.5, w).toFixed(1));
+    rect.setAttribute("height", String(barH));
+    rect.setAttribute("fill", seg.color);
+    rect.setAttribute("stroke", "var(--bg-secondary)");
+    rect.setAttribute("stroke-width", "1");
+    const tEl = document.createElementNS(SVG_NS, "title");
+    tEl.textContent = `${seg.label}: ${fmtYen(seg.value)} (${pctVal}%)`;
+    rect.appendChild(tEl);
+    svg.appendChild(rect);
+
+    if (w >= 42) {
+      const txt = document.createElementNS(SVG_NS, "text");
+      txt.setAttribute("x", (curX + w / 2).toFixed(1));
+      txt.setAttribute("y", String(barY + barH / 2 + 4));
+      txt.setAttribute("text-anchor", "middle");
+      txt.setAttribute("font-size", "10");
+      txt.setAttribute("font-weight", "700");
+      txt.setAttribute("fill", "#ffffff");
+      txt.textContent = `${pctVal}%`;
+      svg.appendChild(txt);
+    }
+    curX += w;
+  }
+
+  legendEl.innerHTML = segments
+    .filter(s => s.value > 0 || s.key === "profit")
+    .map(s => {
+      const share = ((s.value / totalStack) * 100).toFixed(1);
+      return `<span class="legend-item"><span class="legend-swatch" style="background:${s.color}"></span>${escapeHtml(s.label)}: <strong>${escapeHtml(fmtYen(s.value))}</strong> (${escapeHtml(share)}%)</span>`;
+    })
+    .join("");
+}
+
+function renderModel(model, sourceLabel) {
+  lastModel = model;
+  lastResultSource = sourceLabel || "preview";
+
+  const mwRow = MIN_WAGE_MAP.get(model.prefecture);
+  const mwYen = model.minWage2026Yen ?? mwRow?.minimumWageYen ?? null;
+  const effFrom = model.minWageEffectiveFrom ?? mwRow?.effectiveFrom ?? "—";
+
+  document.getElementById("pref-min-wage-note").textContent =
+    mwYen !== null ? `令和8年度最賃: ${mwYen.toLocaleString("ja-JP")}円/時` : "令和8年度最賃: —";
+  document.getElementById("effective-from-hint").textContent = `発効日: ${effFrom}`;
+  if (mwYen !== null) {
+    const diff = model.hourlyRateYen - mwYen;
+    document.getElementById("wage-diff-hint").textContent =
+      `最賃比 ${diff >= 0 ? "+" : ""}${diff.toLocaleString("ja-JP")}円`;
+  }
+  document.getElementById("utilization-hint").textContent = `稼働率: ${fmtPct(model.utilizationFactor)}`;
+
+  const mwBadge = document.getElementById("min-wage-badge");
+  if (model.minWageViolation) {
+    mwBadge.className = "pill pill-danger";
+    mwBadge.textContent = `⚠ 最賃違反アラート (${model.prefecture} ${mwYen}円未満)`;
+  } else {
+    mwBadge.className = "pill pill-ok";
+    mwBadge.textContent = `✓ 令和8年度最賃 適法 (${model.prefecture} ${mwYen ?? "—"}円以上)`;
+  }
+
+  const srcBadge = document.getElementById("source-mode-badge");
+  if (lastResultSource === "server") {
+    srcBadge.className = "pill pill-info";
+    srcBadge.textContent = "サーバー算出結果（確定）";
+  } else {
+    srcBadge.className = "pill pill-warn";
+    srcBadge.textContent = "ライブプレビュー";
+  }
+
+  document.getElementById("kpi-billing").textContent = `${model.appliedBillingRateYen.toLocaleString("ja-JP")}円/h`;
+  document.getElementById("kpi-billing-sub").textContent =
+    `推奨 B*: ${model.recommendedBillingRateYen.toLocaleString("ja-JP")}円/h | 稼働率 ${fmtPct(model.utilizationFactor)}`;
+
+  document.getElementById("kpi-disclosed-margin").textContent = fmtPct(model.disclosedMarginRate);
+
+  const profitEl = document.getElementById("kpi-net-profit");
+  profitEl.textContent = `${model.netContributionMonthlyYen >= 0 ? "+" : ""}${fmtYen(model.netContributionMonthlyYen)}`;
+  profitEl.className = `kpi-value ${model.netContributionMonthlyYen >= 0 ? "ok" : "danger"}`;
+  document.getElementById("kpi-net-margin-sub").textContent =
+    `純利益率: ${fmtPct(model.netContributionMarginRate)}`;
+
+  document.getElementById("kpi-total-cost").textContent = fmtYen(model.totalMonthlyCostYen);
+  document.getElementById("kpi-kyugyo-sub").textContent =
+    `休業手当リスク: ${fmtYen(model.kyugyoTeateMonthlyYen)}/月`;
+
+  document.getElementById("benchmark-pref-label").textContent =
+    `${model.prefecture}（最賃 ${mwYen ?? "—"}円/h）`;
+  document.getElementById("revenue-total-label").textContent =
+    `月次請求売上: ${fmtYen(model.activeRevenueMonthlyYen)}`;
+
+  const noticeEl = document.getElementById("roshi-notice");
+  noticeEl.className = `notice-box${model.minWageViolation ? " violation" : ""}`;
+  noticeEl.textContent = model.roshiKyoteiNotice || "";
+
+  document.getElementById("roi-client-cost").textContent = fmtYen(model.farmerRoi?.netMonthlyCostToClientYen ?? model.activeRevenueMonthlyYen);
+  document.getElementById("roi-effective-hour").textContent =
+    `${Math.round(model.farmerRoi?.costPerEffectiveWorkHourYen ?? 0).toLocaleString("ja-JP")}円/h`;
+  const savings = model.farmerRoi?.savingsVsAlternativeOrLossYen;
+  document.getElementById("roi-savings").textContent =
+    savings != null ? `${savings >= 0 ? "+" : ""}${fmtYen(savings)}` : "任意入力待ち";
+  document.getElementById("roi-assessment").textContent = model.farmerRoi?.paybackAssessment || "";
+
+  drawBenchmarkChart(model);
+  drawCostStackChart(model);
+}
+
+function updateLivePreview() {
+  const args = collectArguments();
+  const model = computeClientModel(args);
+  renderModel(model, "preview");
+}
+
+async function recalculateFromServer() {
+  const btn = document.getElementById("btn-recalculate");
+  const statusEl = document.getElementById("calc-status");
+  const args = collectArguments();
+
+  const caps = app?.getHostCapabilities?.();
+  if (!app || !app.callServerTool || (caps && caps.serverTools === false)) {
+    updateLivePreview();
+    statusEl.textContent = "ローカル計算エンジンで更新しました（サーバーツール未接続）";
+    return;
+  }
+
+  btn.disabled = true;
+  btn.textContent = "サーバー再計算中…";
+  statusEl.textContent = "intel_simulate_dispatch_unit_economics を呼び出し中…";
+
+  try {
+    const res = await app.callServerTool({
+      name: "intel_simulate_dispatch_unit_economics",
+      arguments: args,
+    });
+    if (res?.isError) {
+      const msg = res?.content?.[0]?.text || "サーバー計算エラー";
+      statusEl.textContent = `エラー: ${msg}`;
+      updateLivePreview();
+    } else {
+      const data = extractToolData(res);
+      if (data && typeof data === "object" && data.appliedBillingRateYen != null) {
+        renderModel(mergeServerResult(data, args), "server");
+        if (data.attribution?.source) {
+          document.getElementById("attribution").textContent =
+            `出典: ${data.attribution.source}${data.attribution.asOf ? ` (${data.attribution.asOf})` : ""}`;
+        }
+        statusEl.textContent = "サーバー算出結果（CallToolResult）を反映しました";
+      } else {
+        updateLivePreview();
+        statusEl.textContent = "ライブプレビューで更新しました";
+      }
+    }
+  } catch (e) {
+    updateLivePreview();
+    statusEl.textContent = `ローカル試算にフォールバック (${e?.message || "未接続"})`;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "サーバーで再計算 / Recalculate";
+  }
+}
+
+function handleToolPayload(data) {
+  if (!data || typeof data !== "object") return;
+  if (data.appliedBillingRateYen != null) {
+    const args = collectArguments();
+    if (data.prefecture && MIN_WAGE_MAP.has(data.prefecture)) {
+      document.getElementById("prefecture").value = data.prefecture;
+      args.prefecture = data.prefecture;
+    }
+    if (Array.isArray(data.cropTypes)) serverCropTypes = data.cropTypes;
+    if (typeof data.municipality === "string") serverMunicipality = data.municipality;
+    renderModel(mergeServerResult(data, args), "server");
+    if (data.attribution?.source) {
+      document.getElementById("attribution").textContent =
+        `出典: ${data.attribution.source}${data.attribution.asOf ? ` (${data.attribution.asOf})` : ""}`;
+    }
+    document.getElementById("calc-status").textContent = "ツール実行結果を表示中";
+    return;
+  }
+
+  // Support data.rows payloads (e.g. minimum-wage premium or wage benchmark rows)
+  if (Array.isArray(data.rows) && data.rows.length > 0) {
+    const first = data.rows[0];
+    if (first.prefecture && MIN_WAGE_MAP.has(first.prefecture)) {
+      document.getElementById("prefecture").value = first.prefecture;
+    }
+    if (Number.isFinite(Number(first.sswHourlyEquivalentYen))) {
+      const w = Math.round(Number(first.sswHourlyEquivalentYen));
+      document.getElementById("hourlyRateYen").value = String(w);
+      document.getElementById("hourlyRateSlider").value = String(Math.min(2500, Math.max(1000, w)));
+    }
+    updateLivePreview();
+  }
+}
+
+async function init() {
+  populatePrefectures();
+  updateLivePreview();
+
+  const bridge = await createBridge();
+  app = bridge.app;
+
+  const applyThemeAndVars = (ctx) => {
+    if (!ctx) return;
+    if (ctx.theme) bridge.applyTheme(ctx.theme);
+    if (ctx.styles?.variables) bridge.applyVars(ctx.styles.variables);
+    if (lastModel) renderModel(lastModel, lastResultSource);
+  };
+
+  app.onhostcontextchanged = (ctx) => applyThemeAndVars(ctx);
+
+  app.ontoolinput = (params) => {
+    if (params?.arguments) {
+      applyInputsFromArgs(params.arguments);
+      updateLivePreview();
+    }
+  };
+
+  app.ontoolresult = (result) => {
+    if (result?.isError) {
+      document.getElementById("calc-status").textContent = "ツール実行エラーが発生しました";
+      return;
+    }
+    const data = extractToolData(result);
+    if (data) handleToolPayload(data);
+  };
+
+  try {
+    await app.connect();
+    applyThemeAndVars(app.getHostContext());
+  } catch {
+    // Standalone browser preview mode
+  }
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  const wageInput = document.getElementById("hourlyRateYen");
+  const wageSlider = document.getElementById("hourlyRateSlider");
+
+  wageInput.addEventListener("input", () => {
+    const v = Number(wageInput.value);
+    if (Number.isFinite(v)) {
+      wageSlider.value = String(Math.min(2500, Math.max(1000, v)));
+    }
+    updateLivePreview();
+  });
+  wageSlider.addEventListener("input", () => {
+    wageInput.value = wageSlider.value;
+    updateLivePreview();
+  });
+
+  document.getElementById("mode-target").addEventListener("click", () => {
+    setBillingMode("target");
+    updateLivePreview();
+  });
+  document.getElementById("mode-billing").addEventListener("click", () => {
+    if (lastModel?.recommendedBillingRateYen) {
+      document.getElementById("billingRateYen").value = String(lastModel.recommendedBillingRateYen);
+    }
+    setBillingMode("billing");
+    updateLivePreview();
+  });
+
+  const liveInputIds = [
+    "prefecture",
+    "targetNetMarginRate",
+    "billingRateYen",
+    "monthlyScheduledHours",
+    "overtimeHoursMonthly",
+    "housingSubsidyNetYen",
+    "registrationSupportAndCouncilMonthlyYen",
+    "expectedAnnualStandbyDays",
+    "employerSocialInsuranceRate",
+    "paidLeaveReserveRate",
+    "shuttleCostMonthlyYen",
+    "initialRecruitmentAndTravelYen",
+    "contractMonths",
+    "overtimeBillMultiplier",
+    "farmerAlternativeCostMonthlyYen",
+    "expectedAvoidedCropLossYenMonthly",
+  ];
+  for (const id of liveInputIds) {
+    document.getElementById(id)?.addEventListener("input", updateLivePreview);
+    document.getElementById(id)?.addEventListener("change", updateLivePreview);
+  }
+
+  document.getElementById("btn-recalculate").addEventListener("click", recalculateFromServer);
+
+  const benchmarkCard = document.getElementById("benchmark-card");
+  if (typeof ResizeObserver !== "undefined" && benchmarkCard) {
+    let rafId = 0;
+    const ro = new ResizeObserver(() => {
+      if (!lastModel) return;
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => {
+        drawBenchmarkChart(lastModel);
+        drawCostStackChart(lastModel);
+      });
+    });
+    ro.observe(benchmarkCard);
+  }
+});
+
+init();
+</script>
+</body>
+</html>

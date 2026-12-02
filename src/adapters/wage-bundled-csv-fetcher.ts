@@ -1,26 +1,13 @@
 /**
  * 在留資格別賃金・産業別賃金・業界×勤続年数別賃金の bundled CSV を読み込む fetcher。
- * Fetcher that loads bundled CSV for wage by visa-status / industry / industry × tenure.
- * Fetcher yang memuat CSV bundel upah per status visa / industri / industri × masa kerja.
- *
- * 厚生労働省「賃金構造基本統計調査」の値を年次・産業別に手動キュレーションした
- * CSV を読み込みます。e-Stat API はデータセットごとに statsDataId が異なり、また
- * 表（外国人労働者第1表など）の APPI 提供が安定しないため、再現性を優先して
- * バンドル CSV を一次データソースとして採用しています。
- *
- * Loads hand-curated CSVs derived from MHLW's "Basic Survey on Wage Structure".
- * The e-Stat API uses a different statsDataId per dataset and the foreign-workers
- * tables are not consistently exposed, so we prioritize reproducibility by treating
- * the bundled CSVs as the primary source.
- *
- * Memuat CSV yang dikurasi manual dari MHLW "Survei Dasar Struktur Upah".
- * API e-Stat menggunakan statsDataId yang berbeda per dataset dan tabel pekerja asing
- * tidak diekspos secara konsisten, jadi kami memprioritaskan reproduktifitas dengan
- * memperlakukan CSV yang dibundel sebagai sumber utama.
+ * Fetcher that loads bundled CSV for wage by visa-status / industry / industry × tenure
+ * (updated through MHLW 令和7年 / 2025 Basic Survey on Wage Structure).
  */
 
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import type { WageInsightsFetcher } from "../core/index.js";
+import { freshnessTracker } from "../freshness-tracker.js";
 import type {
   TenureBand,
   VisaStatusCategory,
@@ -64,11 +51,6 @@ const TENURE_BAND_SORT_ORDER: Record<TenureBand, number> = {
   "30+": 7,
 };
 
-/**
- * CSV のクォート付きセルにも対応する単純パーサー。
- * Simple CSV parser that also handles quoted cells.
- * Parser CSV sederhana yang juga menangani sel yang dikutip.
- */
 function splitCsvLine(line: string): string[] {
   const out: string[] = [];
   let buf = "";
@@ -93,34 +75,18 @@ function splitCsvLine(line: string): string[] {
   return out.map((cell) => cell.trim());
 }
 
-/**
- * コメント行・空行・ヘッダー行を除去して各行を分解する。
- * Drops comment, blank, and header lines, returning split cells per row.
- * Membuang baris komentar, kosong, dan header, mengembalikan sel yang dipisah.
- */
 function parseCsv(content: string, headerStartsWith: string): string[][] {
   const rows: string[][] = [];
   for (const raw of content.split(/\r?\n/)) {
     const line = raw.trim();
-    if (!line) continue;
-    if (line.startsWith("#")) continue;
+    if (!line || line.startsWith("#")) continue;
     if (line.toLowerCase().startsWith(headerStartsWith.toLowerCase())) continue;
     rows.push(splitCsvLine(line));
   }
   return rows;
 }
 
-/**
- * 厚労省「賃金構造基本統計調査」由来のバンドル CSV を読み込んで
- * 在留資格別・産業別・産業×勤続年数別の賃金行を提供する fetcher。
- *
- * Bundled-CSV fetcher derived from MHLW Basic Survey on Wage Structure
- * exposing wage rows by visa-status, by industry, and by industry × tenure.
- *
- * Fetcher CSV bundel dari Survei Dasar Struktur Upah MHLW yang menyajikan
- * baris upah per status visa, per industri, dan per industri × masa kerja.
- */
-export class WageBundledCsvFetcher {
+export class WageBundledCsvFetcher implements WageInsightsFetcher {
   private readonly visaRows: WageByVisaStatusRow[];
   private readonly industryRows: WageByIndustryRow[];
   private readonly industryTenureRows: WageByIndustryTenureRow[];
@@ -158,9 +124,6 @@ export class WageBundledCsvFetcher {
         monthlyWageYen,
         ageAvgYears: Number.isNaN(ageAvgYears) ? 0 : ageAvgYears,
         tenureAvgYears: Number.isNaN(tenureAvgYears) ? 0 : tenureAvgYears,
-        // yoyGrowthRate はエンジン側で算出する（ここではプレースホルダー）。
-        // yoyGrowthRate is computed in the engine (placeholder here).
-        // yoyGrowthRate dihitung di mesin (placeholder di sini).
         yoyGrowthRate: null,
       });
     }
@@ -226,16 +189,12 @@ export class WageBundledCsvFetcher {
     return out;
   }
 
-  /**
-   * 在留資格×年次の賃金時系列を返す。
-   * Returns wage time series by visa-status × year.
-   * Mengembalikan deret waktu upah per status visa × tahun.
-   */
   async fetchWageByVisaStatus(params: {
     visaStatus?: VisaStatusCategory | undefined;
     fromYear?: number | undefined;
     toYear?: number | undefined;
   }): Promise<WageByVisaStatusRow[]> {
+    freshnessTracker.recordFetch("estatWage");
     const fromYear = params.fromYear ?? Number.NEGATIVE_INFINITY;
     const toYear = params.toYear ?? Number.POSITIVE_INFINITY;
     return this.visaRows
@@ -249,15 +208,11 @@ export class WageBundledCsvFetcher {
       );
   }
 
-  /**
-   * 外国人労働者の産業別賃金（最新年または指定年）。
-   * Foreign workers' wage by industry (latest year or specified year).
-   * Upah pekerja asing per industri (tahun terbaru atau tahun yang ditentukan).
-   */
   async fetchWageByIndustry(params: {
     industry?: string | undefined;
     year?: number | undefined;
   }): Promise<WageByIndustryRow[]> {
+    freshnessTracker.recordFetch("estatWage");
     const targetYear = params.year ?? this.latestIndustryYear();
     return this.industryRows
       .filter((r) => {
@@ -268,15 +223,11 @@ export class WageBundledCsvFetcher {
       .sort((a, b) => b.monthlyWageYen - a.monthlyWageYen);
   }
 
-  /**
-   * 一般労働者の業界×勤続年数別賃金。
-   * General workers' wage by industry × tenure-band.
-   * Upah pekerja umum per industri × kelas masa kerja.
-   */
   async fetchWageByIndustryTenure(params: {
     industry?: string | undefined;
     year?: number | undefined;
   }): Promise<WageByIndustryTenureRow[]> {
+    freshnessTracker.recordFetch("estatWage");
     const targetYear = params.year ?? this.latestIndustryTenureYear();
     return this.industryTenureRows
       .filter((r) => {
@@ -291,41 +242,21 @@ export class WageBundledCsvFetcher {
       );
   }
 
-  /**
-   * 在留資格別賃金 CSV の最新年を返す。
-   * Returns the latest year present in the visa-status wage CSV.
-   * Mengembalikan tahun terbaru yang ada di CSV upah status visa.
-   */
   latestVisaStatusYear(): number {
     if (this.visaRows.length === 0) return 0;
     return this.visaRows.reduce((max, r) => (r.year > max ? r.year : max), 0);
   }
 
-  /**
-   * 産業別賃金 CSV の最新年を返す。
-   * Returns the latest year present in the industry-wage CSV.
-   * Mengembalikan tahun terbaru yang ada di CSV upah industri.
-   */
   latestIndustryYear(): number {
     if (this.industryRows.length === 0) return 0;
     return this.industryRows.reduce((max, r) => (r.year > max ? r.year : max), 0);
   }
 
-  /**
-   * 業界×勤続年数 CSV の最新年を返す。
-   * Returns the latest year present in the industry × tenure CSV.
-   * Mengembalikan tahun terbaru yang ada di CSV industri × masa kerja.
-   */
   latestIndustryTenureYear(): number {
     if (this.industryTenureRows.length === 0) return 0;
     return this.industryTenureRows.reduce((max, r) => (r.year > max ? r.year : max), 0);
   }
 
-  /**
-   * 在留資格別 CSV の年範囲（診断用）。
-   * Year range present in the visa-status CSV (for diagnostics).
-   * Rentang tahun di CSV status visa (untuk diagnostik).
-   */
   visaYearRange(): { min: number; max: number } | null {
     if (this.visaRows.length === 0) return null;
     let min = Number.POSITIVE_INFINITY;

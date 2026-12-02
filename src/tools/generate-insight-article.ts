@@ -1,194 +1,215 @@
 /**
  * intel_generate_insight_article — 統計シグナルから記事草案を自動生成するツール。
- * Automatically generates article drafts from detected statistical signals.
- * Secara otomatis menghasilkan draft artikel dari sinyal statistik yang terdeteksi.
  */
 
-import type { GapDataForSignal, QuotaStatusForSignal } from "../core/index.js";
+import type { GapDataForSignal, McpEdition, QuotaStatusForSignal } from "../core/index.js";
 import {
   detectSignals,
   forecastDemand,
   generateInsightArticle,
   type IntelEngine,
-  SSW_INDUSTRIES,
+  SSW_INDUSTRY_BY_NAME_JA,
 } from "../core/index.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { withToolSpan } from "../observability.js";
+import { ConfidenceSchema, IntelAttributionSchema } from "../types/intel.js";
+import {
+  getEStatFallbackStatus,
+  mergeDegradedState,
+  registerStandardTool,
+} from "./register-standard-tool.js";
 
-const INPUT_SCHEMA = {
-  industry: z.string().min(1).describe("対象分野 / Target industry / Bidang target"),
-  targetPlatform: z
-    .enum(["zenn", "qiita", "blog", "internal"])
-    .default("internal")
-    .describe("記事プラットフォーム / Target platform / Platform target"),
-  includeForecast: z
-    .boolean()
-    .default(true)
-    .describe("需要予測を含む / Include forecast / Sertakan perkiraan"),
-};
+const INPUT_SCHEMA = z
+  .object({
+    industry: z.string().min(1).describe("対象分野 / Target industry / Bidang target"),
+    targetPlatform: z
+      .enum(["zenn", "qiita", "blog", "internal"])
+      .default("internal")
+      .describe("記事プラットフォーム / Target platform / Platform target"),
+    includeForecast: z
+      .boolean()
+      .default(true)
+      .describe("需要予測を含む / Include forecast / Sertakan perkiraan"),
+  })
+  .strict();
+
+const OUTPUT_SCHEMA = z.object({
+  article: z.record(z.string(), z.unknown()),
+  signalsDetected: z.number().int().nonnegative(),
+  topSignals: z.array(z.record(z.string(), z.unknown())),
+  attribution: IntelAttributionSchema,
+  degraded: z.boolean().optional(),
+  degradedReasons: z.array(z.string()).optional(),
+  confidence: ConfidenceSchema,
+});
 
 export function registerGenerateInsightArticle(
-  server: McpServer,
+  server: Pick<McpServer, "registerTool">,
   engine: IntelEngine,
   isCsvFallback = false,
+  edition: McpEdition = "sugukuru",
 ): void {
-  server.tool(
-    "intel_generate_insight_article",
-    "統計シグナルから記事草案を生成する。Zenn/Qiita/社内ブログ向け。" +
-      " Generate article draft from statistical signals for Zenn/Qiita/blog." +
-      " Menghasilkan draft artikel dari sinyal statistik untuk Zenn/Qiita/blog.",
-    INPUT_SCHEMA,
-    async (args: Record<string, unknown>) => {
-      const industry = args.industry as string;
-      const targetPlatform =
-        (args.targetPlatform as "zenn" | "qiita" | "blog" | "internal") ?? "internal";
-      const includeForecast = (args.includeForecast as boolean) ?? true;
-
-      const industryMeta = SSW_INDUSTRIES.find((i) => i.nameJa === industry);
+  const isPublic = edition === "public";
+  registerStandardTool(server, {
+    name: "intel_generate_insight_article",
+    title: "統計シグナル記事草案生成",
+    description:
+      "統計シグナルから記事草案を生成する（Zenn/Qiita/社内ブログ向け）。" +
+      " 実登録支援機関数および実時系列データのみを使用。",
+    inputSchema: INPUT_SCHEMA,
+    outputSchema: OUTPUT_SCHEMA,
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
+    spanName: "generate_insight_article",
+    spanAttributes: (args) => ({
+      industry: args.industry,
+      targetPlatform: args.targetPlatform,
+    }),
+    handler: async (args) => {
+      const { industry, targetPlatform, includeForecast } = args;
+      const industryMeta = SSW_INDUSTRY_BY_NAME_JA.get(industry);
       if (!industryMeta) {
         return {
-          content: [
-            {
-              type: "text" as const,
-              text: JSON.stringify({ error: `分野「${industry}」が見つかりません` }),
-            },
-          ],
-          isError: true,
+          isError: true as const,
+          error: `分野「${industry}」が見つかりません`,
         };
       }
 
-      return withToolSpan("generate_insight_article", { industry, targetPlatform }, async () => {
-        const [quotaStatus, underserved] = await Promise.all([
-          engine.getQuotaStatus({ industry, includeNew2024: true }),
-          engine.findUnderservedRegions({ industry }),
-        ]);
+      const [quotaStatus, underserved, competition] = await Promise.all([
+        engine.getQuotaStatus({ industry, includeNew2024: true }),
+        engine.findUnderservedRegions({ industry }),
+        engine.getCompetitionDensity({ industry }),
+      ]);
 
-        const quotaSignals: QuotaStatusForSignal[] = quotaStatus.rows.map((r) => ({
-          industry: r.industry,
-          currentCount: r.currentCount,
-          fiveYearQuota: r.fiveYearQuota ?? 0,
-          utilizationRate: r.utilizationRate,
-        }));
+      const quotaSignals: QuotaStatusForSignal[] = quotaStatus.rows.map((r) => ({
+        industry: r.industry,
+        currentCount: r.currentCount,
+        fiveYearQuota: r.fiveYearQuota ?? 0,
+        utilizationRate: r.utilizationRate,
+      }));
 
-        const gapSignals: GapDataForSignal[] = underserved.regions.map((r) => ({
-          industry,
-          prefecture: r.prefecture,
-          gapScore: r.gapScore,
-          supportOrgCount: Math.round(r.supportOrgDensity * 10),
-        }));
+      const supportOrgCountByPref = new Map(
+        competition.rows.map((row) => [row.prefecture, row.supportOrgsCount]),
+      );
 
-        const signals = detectSignals({ quotaStatus: quotaSignals, gapData: gapSignals });
+      const gapSignals: GapDataForSignal[] = underserved.regions.map((r) => ({
+        industry,
+        prefecture: r.prefecture,
+        gapScore: r.gapScore,
+        supportOrgCount: supportOrgCountByPref.get(r.prefecture) ?? Math.round(r.supportOrgDensity),
+      }));
 
-        // 前年データの取得を試みる（3 段階フォールバック）
-        // Try to get previous year data (3-tier fallback)
-        // Coba ambil data tahun sebelumnya (fallback 3 tingkat)
-        const currentYear = new Date().getFullYear();
-        let previousTotal: number | null = null;
-        let forecastUsedEstimate = false;
+      const signals = detectSignals({ quotaStatus: quotaSignals, gapData: gapSignals });
 
-        // 1) v2 fetcher 経由
-        if (includeForecast && engine.dataFetchers?.residents) {
-          try {
-            const prevYear = new Date();
-            prevYear.setFullYear(prevYear.getFullYear() - 1);
-            const prevData = await engine.dataFetchers.residents.fetch({
-              industry,
-              asOf: prevYear.toISOString().slice(0, 10),
-            });
-            if (prevData.rows.length > 0) {
-              previousTotal = prevData.rows.reduce((sum, r) => sum + r.count, 0);
-            }
-          } catch {
-            // フォールバック: v2 fetcher 失敗
+      const currentYear = new Date().getFullYear();
+      let previousTotal: number | null = null;
+      let monthsBetween = 12;
+
+      if (includeForecast && engine.dataFetchers?.residents) {
+        try {
+          const prevYear = new Date();
+          prevYear.setFullYear(prevYear.getFullYear() - 1);
+          const prevData = await engine.dataFetchers.residents.fetch({
+            industry,
+            asOf: prevYear.toISOString().slice(0, 10),
+          });
+          if (prevData.rows.length > 0) {
+            previousTotal = prevData.rows.reduce((sum, r) => sum + r.count, 0);
+            monthsBetween = 12;
           }
+        } catch {
+          // try growth next
         }
+      }
 
-        // 2) 時系列 API（getIndustryGrowth）経由
-        if (previousTotal === null && includeForecast) {
-          try {
-            const growth = await engine.getIndustryGrowth({
-              industry,
-              fromYear: currentYear - 1,
-              toYear: currentYear,
-            });
-            const prevRow = growth.rows.find((r) => r.year === currentYear - 1);
-            if (prevRow && prevRow.sswCount > 0) {
-              previousTotal = prevRow.sswCount;
-            }
-          } catch {
-            // フォールバック: 時系列 API 失敗
+      if (previousTotal === null && includeForecast) {
+        try {
+          const growth = await engine.getIndustryGrowth({
+            industry,
+            fromYear: currentYear - 2,
+            toYear: currentYear,
+          });
+          const validRows = growth.rows
+            .filter((r) => r.sswCount > 0)
+            .sort((a, b) => a.year - b.year);
+          if (validRows.length >= 2) {
+            const prevRow = validRows[validRows.length - 2]!;
+            const lastRow = validRows[validRows.length - 1]!;
+            previousTotal = prevRow.sswCount;
+            monthsBetween = Math.max(1, (lastRow.year - prevRow.year) * 12);
           }
+        } catch {
+          // missing history
         }
+      }
 
-        // 3) 最終フォールバック: 現在値 × 0.85 で推計
-        if (previousTotal === null && includeForecast) {
-          previousTotal = Math.round(quotaStatus.totalCurrent * 0.85);
-          forecastUsedEstimate = true;
-        }
-
-        const forecastsArr = includeForecast
+      const missingForecastHistory = includeForecast && previousTotal === null;
+      const forecastsArr =
+        includeForecast && previousTotal !== null
           ? [
               forecastDemand({
                 industry,
                 currentCount: quotaStatus.totalCurrent,
-                previousCount: previousTotal ?? Math.round(quotaStatus.totalCurrent * 0.85),
+                previousCount: previousTotal,
                 fiveYearQuota: industryMeta.fiveYearQuota,
-                monthsBetween: 6,
+                monthsBetween,
               }),
             ]
           : [];
 
-        const article = generateInsightArticle({
-          signals,
-          forecasts: forecastsArr,
-          targetPlatform,
-          industry,
-        });
-
-        const output = {
-          article,
-          signalsDetected: signals.length,
-          topSignals: signals.slice(0, 3),
-          attribution: {
-            source: "Workforce Intel",
-            sourceUrl: "https://github.com/sugukurukabe/ssw-workforce-intel-mcp",
-            license: "Proprietary + 政府標準利用規約 (CC BY 4.0 互換)",
-            asOf: new Date().toISOString().slice(0, 10),
-            note: "AI生成の草案。公開前に人間のレビューが必要です。",
-          },
-          degraded: forecastUsedEstimate || isCsvFallback,
-          degradedReasons: [
-            ...(forecastUsedEstimate
-              ? [
-                  "前年データは currentCount × 0.85 で推計 / Previous year data estimated as currentCount × 0.85",
-                ]
-              : []),
-            ...(isCsvFallback
-              ? [
-                  "e-Stat API 失敗 → CSV にフォールバックしました / e-Stat API failed, fell back to CSV / API e-Stat gagal, fallback ke CSV",
-                ]
-              : []),
-          ],
-          confidence: {
-            overall: "mixed" as const,
-            perField: {
-              quotaStatus: "actual" as const,
-              underservedRegions: "estimated" as const,
-              signals: "estimated" as const,
-              forecasts: forecastUsedEstimate ? ("estimated" as const) : ("actual" as const),
-              article: "estimated" as const,
-            },
-            methodology: forecastUsedEstimate
-              ? "閣議決定枠・在留者数は実測値。労働統計は推計。前年値は currentCount×0.85 の仮定。記事は自動生成。"
-              : "閣議決定枠・在留者数・前年値は実測値。労働統計は推計。記事は自動生成。",
-          },
-        };
-        return {
-          content: [{ type: "text" as const, text: JSON.stringify(output, null, 2) }],
-          structuredContent: output,
-        };
+      const article = generateInsightArticle({
+        signals,
+        forecasts: forecastsArr,
+        targetPlatform,
+        industry,
       });
+
+      const estatStatus = getEStatFallbackStatus(engine, isCsvFallback);
+      const degradedState = mergeDegradedState(
+        missingForecastHistory || quotaStatus.degraded || competition.degraded,
+        [...(quotaStatus.degradedReasons ?? []), ...(competition.degradedReasons ?? [])],
+        [
+          missingForecastHistory
+            ? "過去時系列データが不足しているため需要予測セクションを省略しました（0.85合成係数は廃止）"
+            : undefined,
+          estatStatus.isFallback ? estatStatus.reason : undefined,
+        ],
+      );
+
+      return {
+        article: article as unknown as Record<string, unknown>,
+        signalsDetected: signals.length,
+        topSignals: signals.slice(0, 3) as unknown as Record<string, unknown>[],
+        attribution: {
+          source: "Workforce Intel",
+          sourceUrl: isPublic
+            ? "https://www.moj.go.jp/isa/applications/ssw/nyuukokukanri07_00215.html"
+            : "https://github.com/sugukurukabe/ssw-workforce-intel-mcp",
+          license: isPublic
+            ? "政府標準利用規約 第2.0版 (CC BY 4.0 互換)"
+            : "Proprietary + 政府標準利用規約 第2.0版 (CC BY 4.0 互換)",
+          asOf: new Date().toISOString().slice(0, 10),
+          note: "AI生成の草案。公開前に人間のレビューが必要です。",
+        },
+        ...degradedState,
+        confidence: {
+          overall: degradedState.degraded ? ("degraded" as const) : ("mixed" as const),
+          perField: {
+            quotaStatus: "actual" as const,
+            underservedRegions: "estimated" as const,
+            supportOrgCount: competition.confidence?.perField.supportOrgsCount ?? ("actual" as const),
+            signals: "estimated" as const,
+            forecasts: !includeForecast
+              ? ("missing" as const)
+              : missingForecastHistory
+                ? ("missing" as const)
+                : ("estimated" as const),
+            article: "estimated" as const,
+          },
+          methodology: missingForecastHistory
+            ? "閣議決定枠・在留者数・登録支援機関数は実測値。過去時系列不足のため需要予測は省略。"
+            : `閣議決定枠・在留者数・前年値（観測幅 ${monthsBetween} か月）・登録支援機関数は実測値。記事は自動生成。`,
+        },
+      };
     },
-  );
+  });
 }

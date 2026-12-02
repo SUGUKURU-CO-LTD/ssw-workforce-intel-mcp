@@ -1,0 +1,102 @@
+{
+  "schemaVersion": "2026.12",
+  "generatedAt": "2026-12-01T12:03:50.266Z",
+  "files": [
+    {
+      "path": "data/minimum-wage-by-prefecture.csv",
+      "recordCount": 47,
+      "sha256": "61b9b5d0144d4d5c49010a41900e6496203818b2ad7daade1a45a06882cbe71d",
+      "bytes": 2139
+    },
+    {
+      "path": "data/ssw-stats-2026-06.csv",
+      "recordCount": 893,
+      "sha256": "fd4f4287af1afb203d7f46c53e8753f2b19add29e438c2a6ad9c100d24ca5958",
+      "bytes": 39093
+    },
+    {
+      "path": "data/ssw-stats-historical.csv",
+      "recordCount": 58,
+      "sha256": "e399ac665d588a968eeb71ac2287b89cb56a7e77605eb25b54bc0c038454288f",
+      "bytes": 4212
+    },
+    {
+      "path": "data/wage-by-visa-historical.csv",
+      "recordCount": 40,
+      "sha256": "8bb3517af4a4d95216b8506bfe384fcb404d890186693957aaff128e8d2fa381",
+      "bytes": 4613
+    },
+    {
+      "path": "data/wage-by-industry-foreign.csv",
+      "recordCount": 21,
+      "sha256": "ad9128bd7961fabceef160cca67100840edfa597040abef7b5cad9ff2240bbe6",
+      "bytes": 2460
+    },
+    {
+      "path": "data/wage-by-industry-tenure.csv",
+      "recordCount": 16,
+      "sha256": "125191af03a9f7fdb9cc4b15b7c866dceeebb01ffa0b4b37368124a9a8e859a9",
+      "bytes": 2880
+    },
+    {
+      "path": "data/production-stats/latest.json",
+      "recordCount": 47,
+      "sha256": "599da635a66b5a2b281d7dfd12f784b6334cf79ad911e87eb2ae8f48007f2dce",
+      "bytes": 10463
+    },
+    {
+      "path": "data/production-stats/municipalities-2024.json",
+      "recordCount": 29,
+      "sha256": "6f5386c6b52b0e59be665336ed31fb3883c9f9998eb1492386f11af47859537e",
+      "bytes": 13114
+    },
+    {
+      "path": "data/agri-census-2025.json",
+      "recordCount": 47,
+      "sha256": "a3124fa49cd0d9de0e0d1186977c6e6bbc034a6dc02ec7e83cfb84e008923985",
+      "bytes": 26374
+    },
+    {
+      "path": "data/prefecture-populations.json",
+      "recordCount": 47,
+      "sha256": "e90c8eb544d322e35f34ae6c61b584218d2172f3101a5fdda32d7a75f34ab0ff",
+      "bytes": 7140
+    },
+    {
+      "path": "data/isa-coe-processing-days.json",
+      "recordCount": 8,
+      "sha256": "c5fbc78740e28218ab104e30e4f91f36524b8b938d28d23f53169487732ef9db",
+      "bytes": 3696
+    },
+    {
+      "path": "src/data/support-orgs/latest.json",
+      "recordCount": 11900,
+      "sha256": "5be6d6f2c863db0f3cd486cd42d9262d244f1068ff22c18340ca01ff9da5a3f0",
+      "bytes": 2208124
+    },
+    {
+      "path": "src/data/exam-stats/latest.json",
+      "recordCount": 6,
+      "sha256": "732a7254e4654152b9c2a3eb8294880c6a027897446b5ebdc8030fea50482a0b",
+      "bytes": 2685
+    },
+    {
+      "path": "src/data/sending-orgs/kp2mi-approved.json",
+      "recordCount": 9,
+      "sha256": "2da8de27a61ff06f0ada3b1c3645f46c388f5dd47aadfb59fa1aa3a0f5281347",
+      "bytes": 4146
+    },
+    {
+      "path": "src/data/sending-orgs/bp2mi-approved.json",
+      "recordCount": 9,
+      "sha256": "7231ac17ba20f7666d856673fa979e1ea1e25b5d500373947faa469a3717f149",
+      "bytes": 3027
+    },
+    {
+      "path": "src/data/sending-orgs/sugukuru-contracts.json",
+      "recordCount": 5,
+      "sha256": "e647235ddfcb3aacd348102e50664f38fb67f655dda63ffcfb8c404083255157",
+      "bytes": 2017
+    }
+  ]
+}

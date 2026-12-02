@@ -1,26 +1,69 @@
 {
   "rows": [
     {
-      "sendingOrgId": "BP2MI-001",
+      "sendingOrgId": "KP2MI-LPK-NTB-001",
+      "channelType": "lombok_lpk",
+      "contractDate": "2025-02-01",
+      "maxAnnualWorkers": 180,
+      "monthlyCohortSlots": 15,
+      "leadTimeDaysRange": [165, 245],
+      "industries": ["農業"],
+      "isActive": true
+    },
+    {
+      "sendingOrgId": "KP2MI-P3MI-001",
+      "channelType": "p3mi_partner",
       "contractDate": "2025-06-01",
-      "maxAnnualWorkers": 50,
+      "maxAnnualWorkers": 60,
+      "monthlyCohortSlots": 5,
+      "leadTimeDaysRange": [150, 210],
       "industries": ["農業"],
       "isActive": true
     },
     {
-      "sendingOrgId": "BP2MI-002",
+      "sendingOrgId": "KP2MI-P3MI-002",
+      "channelType": "p3mi_partner",
       "contractDate": "2025-08-15",
-      "maxAnnualWorkers": 30,
+      "maxAnnualWorkers": 36,
+      "monthlyCohortSlots": 3,
+      "leadTimeDaysRange": [150, 210],
       "industries": ["農業"],
       "isActive": true
     },
     {
-      "sendingOrgId": "BP2MI-005",
+      "sendingOrgId": "KP2MI-P3MI-005",
+      "channelType": "p3mi_partner",
       "contractDate": "2025-11-01",
-      "maxAnnualWorkers": 40,
+      "maxAnnualWorkers": 48,
+      "monthlyCohortSlots": 4,
+      "leadTimeDaysRange": [150, 210],
       "industries": ["農業", "漁業"],
+      "isActive": true
+    },
+    {
+      "sendingOrgId": "JP-DOMESTIC-TRANSFER-POOL",
+      "channelType": "domestic_transfer",
+      "contractDate": "2026-01-01",
+      "maxAnnualWorkers": 120,
+      "monthlyCohortSlots": 10,
+      "leadTimeDaysRange": [75, 95],
+      "industries": ["農業"],
       "isActive": true
     }
   ],
-  "updatedAt": "2026-05-01"
+  "channelSummary": {
+    "lombok_lpk": {
+      "monthlyCohortSlots": 15,
+      "annualCapacity": 180,
+      "typicalLeadTimeDays": 195,
+      "notes": "ロンボク島直営・提携LPKでの日本語(JFT-Basic)＋ASAT1号＋KP2MI/SISKOP2MI＋COE一貫育成枠"
+    },
+    "domestic_transfer": {
+      "monthlyCohortSlots": 10,
+      "annualCapacity": 120,
+      "typicalLeadTimeDays": 85,
+      "notes": "国内転職（技能実習修了・他社特定技能からの在留資格変更）枠。許可後就労開始。"
+    }
+  },
+  "updatedAt": "2026-12-01"
 }

@@ -1,85 +1,70 @@
 import type { IntelEngine } from "../core/index.js";
-import { SSW_QUOTA_PERIOD } from "../core/index.js";
+import { SSW_QUOTA_CABINET_DECISION_DATE, SSW_QUOTA_PERIOD } from "../core/index.js";
 import { GetQuotaStatusInputSchema, GetQuotaStatusOutputSchema } from "../types/intel.js";
-import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { UI_URIS } from "../mcp-server.js";
-import { withToolSpan } from "../observability.js";
+import {
+  getEStatFallbackStatus,
+  mergeDegradedState,
+  registerStandardTool,
+} from "./register-standard-tool.js";
 
 /**
  * intel_get_quota_status ツールを登録する。
- * Register the intel_get_quota_status tool.
- * Mendaftarkan tool intel_get_quota_status.
  */
 export function registerGetQuotaStatus(
   server: Pick<McpServer, "registerTool">,
   engine: IntelEngine,
   isCsvFallback = false,
 ): void {
-  registerAppTool(
-    server,
-    "intel_get_quota_status",
-    {
-      description:
-        "令和 5〜9 年度 閣議決定の分野別受け入れ見込み数（16 分野）と現在の在留者数を照合し、残余枠・利用率・緊急度を返す。" +
-        " Compare per-industry acceptance targets (16 industries, FY2023-2027 Cabinet Decision) with current residents; returns remaining quota, utilization rate, and urgency level." +
-        " Membandingkan target penerimaan per industri (16 industri, Keputusan Kabinet TA2023-2027) dengan penduduk saat ini; mengembalikan sisa kuota, tingkat pemanfaatan, dan tingkat urgensi.",
-      inputSchema: GetQuotaStatusInputSchema.shape,
-      outputSchema: GetQuotaStatusOutputSchema.shape,
-      annotations: { readOnlyHint: true, openWorldHint: false },
-      _meta: { ui: { resourceUri: UI_URIS.intelCommand } },
+  registerStandardTool(server, {
+    name: "intel_get_quota_status",
+    title: "特定技能 受入見込数・残余枠状況",
+    description:
+      "令和 6〜10 年度（2024〜2028 年度）2026年1月23日閣議決定の分野別受け入れ見込み数（全 19 分野・合計 805,700 人）と現在の在留者数を照合し、残余枠・利用率・緊急度を返す。" +
+      " Compare per-industry acceptance targets (19 industries, FY2024-2028 Cabinet Decision of 2026-01-23) with current residents; returns remaining quota, utilization rate, and urgency level.",
+    inputSchema: GetQuotaStatusInputSchema,
+    outputSchema: GetQuotaStatusOutputSchema,
+    annotations: {
+      readOnlyHint: true,
+      idempotentHint: true,
+      openWorldHint: false,
     },
-    async (args: Record<string, unknown>) => {
-      const parsed = GetQuotaStatusInputSchema.safeParse(args);
-      if (!parsed.success) {
-        return {
-          content: [{ type: "text", text: `入力エラー: ${parsed.error.message}` }],
-          isError: true,
-        };
-      }
+    ui: {
+      resourceUri: UI_URIS.intelCommand,
+      entrypoints: { aux_pane: true },
+    },
+    spanName: "get_quota_status",
+    spanAttributes: (args) => ({ industry: String(args.industry ?? "all") }),
+    handler: async (args) => {
+      const result = await engine.getQuotaStatus(args);
+      const estatStatus = getEStatFallbackStatus(engine, isCsvFallback);
+      const degradedState = mergeDegradedState(result.degraded, result.degradedReasons, [
+        estatStatus.isFallback ? estatStatus.reason : undefined,
+      ]);
 
-      return withToolSpan(
-        "get_quota_status",
-        { industry: String(parsed.data.industry ?? "all") },
-        async () => {
-          const result = await engine.getQuotaStatus(parsed.data);
-          const withAttribution = {
-            ...result,
-            attribution: {
-              source: "出入国在留管理庁 在留外国人統計 + 閣議決定（令和 5 年 6 月 9 日）",
-              sourceUrl: SSW_QUOTA_PERIOD.sourceUrl,
-              license: "政府標準利用規約（CC BY compatible）",
-              asOf: result.asOf,
-              note: SSW_QUOTA_PERIOD.source,
-            },
-            confidence: {
-              overall: "actual" as const,
-              perField: {
-                fiveYearQuota: "actual" as const,
-                currentCount: "actual" as const,
-                utilizationRate: "actual" as const,
-              },
-              methodology: "閣議決定の受入見込数（公表値）と e-Stat 在留者数（実測値）から算出。",
-            },
-          };
-          const validated = GetQuotaStatusOutputSchema.parse(withAttribution);
-
-          const displayOutput = isCsvFallback
-            ? {
-                ...validated,
-                degraded: true,
-                degradedReasons: [
-                  "e-Stat API 失敗 → CSV にフォールバックしました / e-Stat API failed, fell back to CSV / API e-Stat gagal, fallback ke CSV",
-                ],
-              }
-            : validated;
-
-          return {
-            content: [{ type: "text", text: JSON.stringify(displayOutput, null, 2) }],
-            structuredContent: validated,
-          };
+      return {
+        ...result,
+        ...degradedState,
+        attribution: {
+          sourceId: "cabinet-decision-2026-01-23",
+          source: `出入国在留管理庁 在留外国人統計 + 閣議決定（${SSW_QUOTA_CABINET_DECISION_DATE}）`,
+          sourceUrl: SSW_QUOTA_PERIOD.sourceUrl,
+          license: "政府標準利用規約 第2.0版（CC BY 4.0 互換）",
+          asOf: result.asOf,
+          note: `${SSW_QUOTA_PERIOD.labelJa} / ${SSW_QUOTA_PERIOD.source}`,
         },
-      );
+        confidence: {
+          overall: degradedState.degraded ? ("degraded" as const) : ("actual" as const),
+          perField: {
+            fiveYearQuota: "actual" as const,
+            currentCount: result.totalCurrent > 0 ? ("actual" as const) : ("missing" as const),
+            utilizationRate: result.totalCurrent > 0 ? ("actual" as const) : ("missing" as const),
+          },
+          methodology:
+            "2026年1月23日閣議決定（全19分野・合計805,700人・農業73,300人）と ISA/e-Stat 在留者数から算出。",
+        },
+      };
     },
-  );
+  });
 }

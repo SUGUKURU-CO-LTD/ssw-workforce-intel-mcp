@@ -1,0 +1,341 @@
+{
+  "asOf": "2025-10-01",
+  "nationalTotal": 122972528,
+  "source": {
+    "name": "総務省統計局「令和7年国勢調査 人口等基本集計（不詳補完値）」第1-1表",
+    "url": "https://www.stat.go.jp/data/kokusei/2025/kekka.html",
+    "statInfId": "000040506651",
+    "retrievedAt": "2026-12-01"
+  },
+  "prefectures": [
+    {
+      "prefecture": "北海道",
+      "prefCode": "01",
+      "population": 4980272,
+      "male": 2355051,
+      "female": 2625221
+    },
+    {
+      "prefecture": "青森県",
+      "prefCode": "02",
+      "population": 1139461,
+      "male": 539183,
+      "female": 600278
+    },
+    {
+      "prefecture": "岩手県",
+      "prefCode": "03",
+      "population": 1124652,
+      "male": 543435,
+      "female": 581217
+    },
+    {
+      "prefecture": "宮城県",
+      "prefCode": "04",
+      "population": 2225414,
+      "male": 1083029,
+      "female": 1142385
+    },
+    {
+      "prefecture": "秋田県",
+      "prefCode": "05",
+      "population": 881470,
+      "male": 417174,
+      "female": 464296
+    },
+    {
+      "prefecture": "山形県",
+      "prefCode": "06",
+      "population": 992297,
+      "male": 481895,
+      "female": 510402
+    },
+    {
+      "prefecture": "福島県",
+      "prefCode": "07",
+      "population": 1710242,
+      "male": 841124,
+      "female": 869118
+    },
+    {
+      "prefecture": "茨城県",
+      "prefCode": "08",
+      "population": 2789856,
+      "male": 1395857,
+      "female": 1393999
+    },
+    {
+      "prefecture": "栃木県",
+      "prefCode": "09",
+      "population": 1863329,
+      "male": 930752,
+      "female": 932577
+    },
+    {
+      "prefecture": "群馬県",
+      "prefCode": "10",
+      "population": 1865934,
+      "male": 922955,
+      "female": 942979
+    },
+    {
+      "prefecture": "埼玉県",
+      "prefCode": "11",
+      "population": 7287325,
+      "male": 3607710,
+      "female": 3679615
+    },
+    {
+      "prefecture": "千葉県",
+      "prefCode": "12",
+      "population": 6257225,
+      "male": 3094868,
+      "female": 3162357
+    },
+    {
+      "prefecture": "東京都",
+      "prefCode": "13",
+      "population": 14236627,
+      "male": 6972908,
+      "female": 7263719
+    },
+    {
+      "prefecture": "神奈川県",
+      "prefCode": "14",
+      "population": 9193922,
+      "male": 4553068,
+      "female": 4640854
+    },
+    {
+      "prefecture": "新潟県",
+      "prefCode": "15",
+      "population": 2067144,
+      "male": 1005823,
+      "female": 1061321
+    },
+    {
+      "prefecture": "富山県",
+      "prefCode": "16",
+      "population": 982147,
+      "male": 478900,
+      "female": 503247
+    },
+    {
+      "prefecture": "石川県",
+      "prefCode": "17",
+      "population": 1086596,
+      "male": 529167,
+      "female": 557429
+    },
+    {
+      "prefecture": "福井県",
+      "prefCode": "18",
+      "population": 728588,
+      "male": 355341,
+      "female": 373247
+    },
+    {
+      "prefecture": "山梨県",
+      "prefCode": "19",
+      "population": 779276,
+      "male": 382729,
+      "female": 396547
+    },
+    {
+      "prefecture": "長野県",
+      "prefCode": "20",
+      "population": 1953866,
+      "male": 955761,
+      "female": 998105
+    },
+    {
+      "prefecture": "岐阜県",
+      "prefCode": "21",
+      "population": 1889576,
+      "male": 917821,
+      "female": 971755
+    },
+    {
+      "prefecture": "静岡県",
+      "prefCode": "22",
+      "population": 3465667,
+      "male": 1706547,
+      "female": 1759120
+    },
+    {
+      "prefecture": "愛知県",
+      "prefCode": "23",
+      "population": 7448043,
+      "male": 3711164,
+      "female": 3736879
+    },
+    {
+      "prefecture": "三重県",
+      "prefCode": "24",
+      "population": 1693225,
+      "male": 827672,
+      "female": 865553
+    },
+    {
+      "prefecture": "滋賀県",
+      "prefCode": "25",
+      "population": 1392008,
+      "male": 686047,
+      "female": 705961
+    },
+    {
+      "prefecture": "京都府",
+      "prefCode": "26",
+      "population": 2500173,
+      "male": 1190635,
+      "female": 1309538
+    },
+    {
+      "prefecture": "大阪府",
+      "prefCode": "27",
+      "population": 8759312,
+      "male": 4178927,
+      "female": 4580385
+    },
+    {
+      "prefecture": "兵庫県",
+      "prefCode": "28",
+      "population": 5317792,
+      "male": 2523640,
+      "female": 2794152
+    },
+    {
+      "prefecture": "奈良県",
+      "prefCode": "29",
+      "population": 1268181,
+      "male": 595049,
+      "female": 673132
+    },
+    {
+      "prefecture": "和歌山県",
+      "prefCode": "30",
+      "population": 863757,
+      "male": 407113,
+      "female": 456644
+    },
+    {
+      "prefecture": "鳥取県",
+      "prefCode": "31",
+      "population": 523073,
+      "male": 250396,
+      "female": 272677
+    },
+    {
+      "prefecture": "島根県",
+      "prefCode": "32",
+      "population": 628887,
+      "male": 304040,
+      "female": 324847
+    },
+    {
+      "prefecture": "岡山県",
+      "prefCode": "33",
+      "population": 1807160,
+      "male": 868440,
+      "female": 938720
+    },
+    {
+      "prefecture": "広島県",
+      "prefCode": "34",
+      "population": 2682786,
+      "male": 1301377,
+      "female": 1381409
+    },
+    {
+      "prefecture": "山口県",
+      "prefCode": "35",
+      "population": 1262770,
+      "male": 601422,
+      "female": 661348
+    },
+    {
+      "prefecture": "徳島県",
+      "prefCode": "36",
+      "population": 674790,
+      "male": 322965,
+      "female": 351825
+    },
+    {
+      "prefecture": "香川県",
+      "prefCode": "37",
+      "population": 906828,
+      "male": 438979,
+      "female": 467849
+    },
+    {
+      "prefecture": "愛媛県",
+      "prefCode": "38",
+      "population": 1259907,
+      "male": 599461,
+      "female": 660446
+    },
+    {
+      "prefecture": "高知県",
+      "prefCode": "39",
+      "population": 642836,
+      "male": 304106,
+      "female": 338730
+    },
+    {
+      "prefecture": "福岡県",
+      "prefCode": "40",
+      "population": 5077785,
+      "male": 2406715,
+      "female": 2671070
+    },
+    {
+      "prefecture": "佐賀県",
+      "prefCode": "41",
+      "population": 780675,
+      "male": 371611,
+      "female": 409064
+    },
+    {
+      "prefecture": "長崎県",
+      "prefCode": "42",
+      "population": 1232040,
+      "male": 581945,
+      "female": 650095
+    },
+    {
+      "prefecture": "熊本県",
+      "prefCode": "43",
+      "population": 1677302,
+      "male": 796855,
+      "female": 880447
+    },
+    {
+      "prefecture": "大分県",
+      "prefCode": "44",
+      "population": 1076353,
+      "male": 513684,
+      "female": 562669
+    },
+    {
+      "prefecture": "宮崎県",
+      "prefCode": "45",
+      "population": 1017628,
+      "male": 480934,
+      "female": 536694
+    },
+    {
+      "prefecture": "鹿児島県",
+      "prefCode": "46",
+      "population": 1511783,
+      "male": 715767,
+      "female": 796016
+    },
+    {
+      "prefecture": "沖縄県",
+      "prefCode": "47",
+      "population": 1466548,
+      "male": 722050,
+      "female": 744498
+    }
+  ]
+}

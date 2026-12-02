@@ -43,7 +43,7 @@ export type IntelAttribution = z.infer<typeof IntelAttributionSchema>;
  * Skema kepercayaan data. Menjelaskan apakah setiap bidang adalah aktual atau estimasi.
  */
 export const ConfidenceSchema = z.object({
-  overall: z.enum(["actual", "estimated", "missing", "mixed"]),
+  overall: z.enum(["actual", "estimated", "missing", "mixed", "degraded"]),
   perField: z.record(z.string(), z.enum(["actual", "estimated", "missing"])),
   methodology: z.string().optional(),
 });
@@ -110,6 +110,8 @@ export const GetSswStatsOutputSchema = z.object({
   confidence: ConfidenceSchema.optional().describe(
     "データ信頼度 / Data confidence / Kepercayaan data",
   ),
+  degraded: z.boolean().optional(),
+  degradedReasons: z.array(z.string()).optional(),
 });
 export type GetSswStatsOutput = z.infer<typeof GetSswStatsOutputSchema>;
 
@@ -162,6 +164,8 @@ export const FindUnderservedRegionsOutputSchema = z.object({
   confidence: ConfidenceSchema.optional().describe(
     "データ信頼度 / Data confidence / Kepercayaan data",
   ),
+  degraded: z.boolean().optional(),
+  degradedReasons: z.array(z.string()).optional(),
 });
 export type FindUnderservedRegionsOutput = z.infer<typeof FindUnderservedRegionsOutputSchema>;
 
@@ -215,6 +219,8 @@ export const ComparePrefecturesOutputSchema = z.object({
   confidence: ConfidenceSchema.optional().describe(
     "データ信頼度 / Data confidence / Kepercayaan data",
   ),
+  degraded: z.boolean().optional(),
+  degradedReasons: z.array(z.string()).optional(),
 });
 export type ComparePrefecturesOutput = z.infer<typeof ComparePrefecturesOutputSchema>;
 
@@ -270,10 +276,14 @@ export const GetIndustryGrowthOutputSchema = z.object({
   prefecture: z.string().nullable(),
   rows: z.array(IndustryGrowthRowSchema),
   cagr: z.number().nullable().describe("期間内 CAGR / CAGR over period / CAGR selama periode"),
+  availableYears: z.array(z.number().int()).optional(),
+  insufficientHistory: z.boolean().optional(),
   attribution: IntelAttributionSchema.optional(),
   confidence: ConfidenceSchema.optional().describe(
     "データ信頼度 / Data confidence / Kepercayaan data",
   ),
+  degraded: z.boolean().optional(),
+  degradedReasons: z.array(z.string()).optional(),
 });
 export type GetIndustryGrowthOutput = z.infer<typeof GetIndustryGrowthOutputSchema>;
 
@@ -331,6 +341,8 @@ export const RecommendTargetRegionsOutputSchema = z.object({
   confidence: ConfidenceSchema.optional().describe(
     "データ信頼度 / Data confidence / Kepercayaan data",
   ),
+  degraded: z.boolean().optional(),
+  degradedReasons: z.array(z.string()).optional(),
 });
 export type RecommendTargetRegionsOutput = z.infer<typeof RecommendTargetRegionsOutputSchema>;
 
@@ -366,8 +378,8 @@ export const CompetitionDensityRowSchema = z.object({
       "派遣会社実数（法人番号 API 未接続時は null） / Actual dispatch companies (null if Corporate Number API unavailable)",
     ),
   supportOrgsCount: z.number().int().nonnegative(),
-  sswCountPerOrg: z.number(),
-  densityLevel: z.enum(["low", "medium", "high", "saturated"]),
+  sswCountPerOrg: z.number().nullable(),
+  densityLevel: z.enum(["undersupplied", "low", "medium", "high", "saturated"]),
 });
 export type CompetitionDensityRow = z.infer<typeof CompetitionDensityRowSchema>;
 
@@ -384,6 +396,8 @@ export const GetCompetitionDensityOutputSchema = z.object({
   confidence: ConfidenceSchema.optional().describe(
     "データ信頼度 / Data confidence / Kepercayaan data",
   ),
+  degraded: z.boolean().optional(),
+  degradedReasons: z.array(z.string()).optional(),
 });
 export type GetCompetitionDensityOutput = z.infer<typeof GetCompetitionDensityOutputSchema>;
 
@@ -458,6 +472,8 @@ export const GetQuotaStatusOutputSchema = z.object({
   confidence: ConfidenceSchema.optional().describe(
     "データ信頼度 / Data confidence / Kepercayaan data",
   ),
+  degraded: z.boolean().optional(),
+  degradedReasons: z.array(z.string()).optional(),
 });
 export type GetQuotaStatusOutput = z.infer<typeof GetQuotaStatusOutputSchema>;
 
@@ -530,6 +546,8 @@ export const FindBranchCandidatesOutputSchema = z.object({
   confidence: ConfidenceSchema.optional().describe(
     "データ信頼度 / Data confidence / Kepercayaan data",
   ),
+  degraded: z.boolean().optional(),
+  degradedReasons: z.array(z.string()).optional(),
 });
 export type FindBranchCandidatesOutput = z.infer<typeof FindBranchCandidatesOutputSchema>;
 
@@ -618,6 +636,8 @@ export const GetWageByVisaStatusOutputSchema = z.object({
   confidence: ConfidenceSchema.optional().describe(
     "データ信頼度 / Data confidence / Kepercayaan data",
   ),
+  degraded: z.boolean().optional(),
+  degradedReasons: z.array(z.string()).optional(),
 });
 export type GetWageByVisaStatusOutput = z.infer<typeof GetWageByVisaStatusOutputSchema>;
 
@@ -681,6 +701,8 @@ export const GetWageByIndustryOutputSchema = z.object({
   confidence: ConfidenceSchema.optional().describe(
     "データ信頼度 / Data confidence / Kepercayaan data",
   ),
+  degraded: z.boolean().optional(),
+  degradedReasons: z.array(z.string()).optional(),
 });
 export type GetWageByIndustryOutput = z.infer<typeof GetWageByIndustryOutputSchema>;
 
@@ -763,6 +785,8 @@ export const GetWageByIndustryTenureOutputSchema = z.object({
   confidence: ConfidenceSchema.optional().describe(
     "データ信頼度 / Data confidence / Kepercayaan data",
   ),
+  degraded: z.boolean().optional(),
+  degradedReasons: z.array(z.string()).optional(),
 });
 export type GetWageByIndustryTenureOutput = z.infer<typeof GetWageByIndustryTenureOutputSchema>;
 
@@ -779,3 +803,308 @@ export type GetWageByIndustryTenureOutput = z.infer<typeof GetWageByIndustryTenu
  */
 export const IntelIndustrySchema = z.enum(["workforce", "realestate", "finance", "agri"]);
 export type IntelIndustry = z.infer<typeof IntelIndustrySchema>;
+
+// ==========================================================================
+// 4 つの新規スグクル実務ツール用スキーマ（Wave 2 で実装）
+// Schemas for the 4 new Sugukuru operational tools (implemented in Wave 2)
+// ==========================================================================
+
+// 1. intel_simulate_dispatch_unit_economics
+export const SimulateDispatchUnitEconomicsInputSchema = z
+  .object({
+    prefecture: z.string().min(1).describe("都道府県 / Prefecture"),
+    municipality: z.string().optional().describe("市区町村 / Municipality (optional)"),
+    cropTypes: z.array(z.string().min(1)).default([]).describe("品目リスト / Crop types"),
+    hourlyRateYen: z.number().positive().describe("派遣スタッフ時給（円） / Hourly wage (JPY)"),
+    billingRateYen: z
+      .number()
+      .positive()
+      .optional()
+      .describe("派遣先請求単価（円/時、省略時は目標マージン率から逆算）"),
+    targetNetMarginRate: z
+      .number()
+      .min(0)
+      .max(0.59)
+      .default(0.18)
+      .describe("目標純限界利益率（billingRateYen 省略時に使用、0〜0.59）"),
+    monthlyScheduledHours: z.number().positive().default(168).describe("月間所定労働時間"),
+    overtimeHoursMonthly: z.number().nonnegative().default(20).describe("月間残業時間"),
+    overtimeBillMultiplier: z.number().min(1).default(1.25).describe("残業請求倍率"),
+    employerSocialInsuranceRate: z
+      .number()
+      .min(0)
+      .max(0.5)
+      .default(0.155)
+      .describe("法定福利費率（社保会社負担）"),
+    paidLeaveReserveRate: z
+      .number()
+      .min(0)
+      .max(0.2)
+      .default(0.0417)
+      .describe("有給引当率"),
+    housingSubsidyNetYen: z.number().nonnegative().default(0).describe("社宅会社負担月額（円）"),
+    shuttleCostMonthlyYen: z.number().nonnegative().default(0).describe("送迎費月額（円）"),
+    registrationSupportAndCouncilMonthlyYen: z
+      .number()
+      .nonnegative()
+      .default(0)
+      .describe("登録支援・農業特定技能協議会費月額（円）"),
+    initialRecruitmentAndTravelYen: z
+      .number()
+      .nonnegative()
+      .default(0)
+      .describe("採用・渡航初期費用（円）"),
+    contractMonths: z.number().int().min(1).default(12).describe("契約月数（初期費用償却期間）"),
+    expectedAnnualStandbyDays: z
+      .number()
+      .min(0)
+      .max(251)
+      .default(0)
+      .describe("年間想定待機日数（休業手当対象）"),
+    farmerAlternativeCostMonthlyYen: z
+      .number()
+      .nonnegative()
+      .optional()
+      .describe("農家側の代替人件費・スポット採用費月額（円）"),
+    expectedAvoidedCropLossYenMonthly: z
+      .number()
+      .nonnegative()
+      .optional()
+      .describe("人手不足解消による月間作付維持・廃棄回避額（円）"),
+  })
+  .strict();
+export type SimulateDispatchUnitEconomicsInput = z.infer<
+  typeof SimulateDispatchUnitEconomicsInputSchema
+>;
+
+export const SimulateDispatchUnitEconomicsOutputSchema = z.object({
+  prefecture: z.string(),
+  municipality: z.string().nullable(),
+  cropTypes: z.array(z.string()),
+  utilizationFactor: z.number().min(0).max(1),
+  appliedBillingRateYen: z.number(),
+  recommendedBillingRateYen: z.number(),
+  activeRevenueMonthlyYen: z.number(),
+  activeGrossWageMonthlyYen: z.number(),
+  kyugyoTeateMonthlyYen: z.number(),
+  totalMonthlyCostYen: z.number(),
+  netContributionMonthlyYen: z.number(),
+  netContributionMarginRate: z.number(),
+  disclosedMarginRate: z.number().describe("労働者派遣法第23条第5項に基づくマージン率"),
+  minWage2026Yen: z.number().nullable(),
+  minWageEffectiveFrom: z.string().nullable(),
+  minWageViolation: z.boolean(),
+  roshiKyoteiNotice: z.string(),
+  farmerRoi: z.object({
+    netMonthlyCostToClientYen: z.number(),
+    costPerEffectiveWorkHourYen: z.number(),
+    savingsVsAlternativeOrLossYen: z.number().nullable(),
+    paybackAssessment: z.string(),
+  }),
+  attribution: IntelAttributionSchema.optional(),
+  confidence: ConfidenceSchema.optional(),
+  degraded: z.boolean().optional(),
+  degradedReasons: z.array(z.string()).optional(),
+});
+export type SimulateDispatchUnitEconomicsOutput = z.infer<
+  typeof SimulateDispatchUnitEconomicsOutputSchema
+>;
+
+// 2. intel_generate_sales_pitch_pack
+export const GenerateSalesPitchPackInputSchema = z
+  .object({
+    prefecture: z.string().min(1).describe("都道府県 / Prefecture"),
+    municipality: z.string().optional().describe("市区町村 / Municipality (optional)"),
+    cropTypes: z.array(z.string().min(1)).min(1).describe("品目リスト / Crop types"),
+    requestedCount: z.number().int().min(1).default(3).describe("提案人数 / Requested headcount"),
+    targetStartMonth: z
+      .string()
+      .regex(/^\d{4}-\d{2}$/)
+      .describe("希望稼働開始月 YYYY-MM / Target start month"),
+    audience: z
+      .enum(["farm_owner", "agri_corp", "ja_union"])
+      .default("agri_corp")
+      .describe("提案先区分 / Target audience"),
+  })
+  .strict();
+export type GenerateSalesPitchPackInput = z.infer<typeof GenerateSalesPitchPackInputSchema>;
+
+export const SalesPitchEvidenceBlockSchema = z.object({
+  id: z.string(),
+  heading: z.string(),
+  summary: z.string(),
+  metrics: z.array(
+    z.object({
+      label: z.string(),
+      value: z.string(),
+      source: z.string(),
+      asOf: z.string(),
+    }),
+  ),
+  source: z.string(),
+  asOf: z.string(),
+});
+export type SalesPitchEvidenceBlock = z.infer<typeof SalesPitchEvidenceBlockSchema>;
+
+export const GenerateSalesPitchPackOutputSchema = z.object({
+  prefecture: z.string(),
+  municipality: z.string().nullable(),
+  cropTypes: z.array(z.string()),
+  requestedCount: z.number().int(),
+  targetStartMonth: z.string(),
+  audience: z.enum(["farm_owner", "agri_corp", "ja_union"]),
+  title: z.string(),
+  executiveSummary: z.string(),
+  evidenceBlocks: z.array(SalesPitchEvidenceBlockSchema),
+  recommendedTrack: z.enum(["lombok_lpk", "domestic_transfer", "internal_relay"]),
+  markdownDeck: z.string(),
+  attribution: IntelAttributionSchema.optional(),
+  confidence: ConfidenceSchema.optional(),
+  degraded: z.boolean().optional(),
+  degradedReasons: z.array(z.string()).optional(),
+});
+export type GenerateSalesPitchPackOutput = z.infer<typeof GenerateSalesPitchPackOutputSchema>;
+
+// 3. intel_optimize_dispatch_relay
+export const ActiveSiteCohortSchema = z.object({
+  siteKey: z.string().min(1),
+  prefecture: z.string().min(1),
+  municipality: z.string().optional(),
+  cropTypes: z.array(z.string().min(1)).min(1),
+  staffCount: z.number().int().min(1),
+  contractEndMonth: z.string().regex(/^\d{4}-\d{2}$/),
+});
+export type ActiveSiteCohort = z.infer<typeof ActiveSiteCohortSchema>;
+
+export const OpenDealDemandSchema = z.object({
+  dealKey: z.string().min(1),
+  prefecture: z.string().min(1),
+  municipality: z.string().optional(),
+  cropTypes: z.array(z.string().min(1)).min(1),
+  requestedCount: z.number().int().min(1),
+  startMonth: z.string().regex(/^\d{4}-\d{2}$/),
+  endMonth: z.string().regex(/^\d{4}-\d{2}$/),
+});
+export type OpenDealDemand = z.infer<typeof OpenDealDemandSchema>;
+
+export const OptimizeDispatchRelayInputSchema = z
+  .object({
+    standbyHeadcount: z.number().int().nonnegative().default(0),
+    activeSiteCohorts: z.array(ActiveSiteCohortSchema).default([]),
+    openDealDemands: z.array(OpenDealDemandSchema).default([]),
+    avgHourlyRateYen: z.number().positive().default(1150),
+    dailyHousingSupportFixedYen: z.number().nonnegative().default(1500),
+  })
+  .strict();
+export type OptimizeDispatchRelayInput = z.infer<typeof OptimizeDispatchRelayInputSchema>;
+
+export const RelayPairSchema = z.object({
+  fromSiteKey: z.string(),
+  fromPrefecture: z.string(),
+  toDealKey: z.string(),
+  toPrefecture: z.string(),
+  headcount: z.number().int().positive(),
+  transferMonth: z.string(),
+  estimatedStandbyDaysSaved: z.number().nonnegative(),
+  savedKyugyoTeateYen: z.number().nonnegative(),
+  rationale: z.string(),
+});
+export type RelayPair = z.infer<typeof RelayPairSchema>;
+
+export const MonthlyUtilizationPointSchema = z.object({
+  month: z.number().int().min(1).max(12),
+  utilizationBefore: z.number().min(0).max(1),
+  utilizationAfter: z.number().min(0).max(1),
+  standbyBefore: z.number().int().nonnegative(),
+  standbyAfter: z.number().int().nonnegative(),
+});
+export type MonthlyUtilizationPoint = z.infer<typeof MonthlyUtilizationPointSchema>;
+
+export const OptimizeDispatchRelayOutputSchema = z.object({
+  relayPairs: z.array(RelayPairSchema),
+  monthlyUtilizationForecast: z.array(MonthlyUtilizationPointSchema),
+  totalEstimatedStandbyDaysSaved: z.number().nonnegative(),
+  totalSavedKyugyoTeateYen: z.number().nonnegative(),
+  complianceActions: z.array(
+    z.object({
+      caseType: z.literal("dispatch_change"),
+      headcount: z.number().int().positive(),
+      transferMonth: z.string(),
+      filingRule: z.string(),
+    }),
+  ),
+  portfolioMixRecommendation: z.string(),
+  attribution: IntelAttributionSchema.optional(),
+  confidence: ConfidenceSchema.optional(),
+  degraded: z.boolean().optional(),
+  degradedReasons: z.array(z.string()).optional(),
+});
+export type OptimizeDispatchRelayOutput = z.infer<typeof OptimizeDispatchRelayOutputSchema>;
+
+// 4. intel_plan_recruitment_leadtime
+export const PlanRecruitmentLeadtimeInputSchema = z
+  .object({
+    targetStartDate: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .describe("希望稼働開始日 YYYY-MM-DD"),
+    currentDate: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .optional()
+      .describe("基準日 YYYY-MM-DD（省略時は当日）"),
+    prefecture: z.string().min(1).describe("配属先都道府県 / Prefecture"),
+    requestedCount: z.number().int().min(1).default(1).describe("必要人数 / Requested count"),
+    track: z
+      .enum(["all", "lombok_lpk", "domestic_transfer", "internal_relay"])
+      .default("all")
+      .describe("調達トラック / Recruitment track"),
+    entryJapaneseLevel: z
+      .enum(["none", "N5", "N4_JFT_passed"])
+      .default("none")
+      .describe("候補者の日本語水準"),
+    asatPassed: z.boolean().default(false).describe("農業技能測定試験合格済みか"),
+  })
+  .strict();
+export type PlanRecruitmentLeadtimeInput = z.infer<typeof PlanRecruitmentLeadtimeInputSchema>;
+
+export const LeadtimeMilestoneSchema = z.object({
+  step: z.string(),
+  startDate: z.string(),
+  endDate: z.string(),
+  durationDays: z.number().int().nonnegative(),
+});
+export type LeadtimeMilestone = z.infer<typeof LeadtimeMilestoneSchema>;
+
+export const TrackLeadtimePlanSchema = z.object({
+  track: z.enum(["lombok_lpk", "domestic_transfer", "internal_relay"]),
+  feasible: z.boolean(),
+  totalLeadDays: z.number().int().nonnegative(),
+  availableDaysUntilTarget: z.number().int(),
+  latestStartBy: z.string(),
+  projectedReadyDate: z.string(),
+  bureauJurisdiction: z.string(),
+  isaReviewDays: z.number().int().nonnegative(),
+  milestones: z.array(LeadtimeMilestoneSchema),
+  notes: z.array(z.string()),
+});
+export type TrackLeadtimePlan = z.infer<typeof TrackLeadtimePlanSchema>;
+
+export const PlanRecruitmentLeadtimeOutputSchema = z.object({
+  targetStartDate: z.string(),
+  currentDate: z.string(),
+  prefecture: z.string(),
+  requestedCount: z.number().int(),
+  tracks: z.array(TrackLeadtimePlanSchema),
+  recommendedTrack: z.enum(["lombok_lpk", "domestic_transfer", "internal_relay"]).nullable(),
+  lpkCapacityStatus: z.object({
+    availableAnnualCapacity: z.number().int().nonnegative(),
+    sufficientForRequest: z.boolean(),
+    note: z.string(),
+  }),
+  attribution: IntelAttributionSchema.optional(),
+  confidence: ConfidenceSchema.optional(),
+  degraded: z.boolean().optional(),
+  degradedReasons: z.array(z.string()).optional(),
+});
+export type PlanRecruitmentLeadtimeOutput = z.infer<typeof PlanRecruitmentLeadtimeOutputSchema>;

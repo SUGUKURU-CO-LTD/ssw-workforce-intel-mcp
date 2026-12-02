@@ -1,27 +1,47 @@
 /**
  * intel_competitor_intel ツール。
- * 都道府県・業界別の競合環境情報を提供する。
- * 法人番号 API 接続可能時は実データ、未接続時は正直に null を返す。
- *
- * intel_competitor_intel tool.
- * Provides competitive landscape information by prefecture and industry.
- * Returns real data when Corporate Number API is connected, or honest null when not.
- *
- * Tool intel_competitor_intel.
- * Menyediakan informasi lanskap persaingan berdasarkan prefektur dan industri.
- * Mengembalikan data nyata saat API Nomor Badan Hukum terhubung, atau null jujur saat tidak.
+ * 都道府県・全 19 分野別の競合環境情報を提供する。
  */
 
 import type { IntelEngine } from "../core/index.js";
 import type { PublicMcpJpClient } from "../utils/index.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { withToolSpan } from "../observability.js";
+import { ConfidenceSchema, IntelAttributionSchema } from "../types/intel.js";
+import { registerStandardTool } from "./register-standard-tool.js";
 
-const INPUT_SCHEMA = {
-  prefecture: z.string().min(1).describe("都道府県 / Prefecture / Prefektur"),
-  industry: z.string().min(1).describe("対象分野 / Target industry / Bidang target"),
-};
+const INPUT_SCHEMA = z
+  .object({
+    prefecture: z.string().min(1).describe("都道府県 / Prefecture / Prefektur"),
+    industry: z.string().min(1).describe("対象分野 / Target industry / Bidang target"),
+  })
+  .strict();
+
+const OUTPUT_SCHEMA = z.object({
+  prefecture: z.string(),
+  industry: z.string(),
+  supportOrgs: z.object({
+    count: z.number().int().nonnegative(),
+    source: z.string(),
+  }),
+  dispatchCompanies: z.object({
+    count: z.number().int().nonnegative().nullable(),
+    source: z.string(),
+    methodology: z.string(),
+  }),
+  corporateNumbers: z.array(
+    z.object({
+      corporateNumber: z.string(),
+      name: z.string(),
+      prefecture: z.string(),
+    }),
+  ),
+  competitorDensityLevel: z.enum(["low", "medium", "high", "saturated"]),
+  degraded: z.boolean(),
+  degradedReasons: z.array(z.string()),
+  confidence: ConfidenceSchema,
+  attribution: IntelAttributionSchema,
+});
 
 interface CorporateNumberEntry {
   corporateNumber: string;
@@ -29,150 +49,128 @@ interface CorporateNumberEntry {
   prefecture: string;
 }
 
-/**
- * intel_competitor_intel ツールを登録する。
- * Register the intel_competitor_intel tool.
- * Mendaftarkan tool intel_competitor_intel.
- */
 export function registerCompetitorIntel(
-  server: McpServer,
+  server: Pick<McpServer, "registerTool">,
   engine: IntelEngine,
   gatewayClient?: PublicMcpJpClient | null,
 ): void {
-  server.tool(
-    "intel_competitor_intel",
-    "都道府県・業界別の競合環境を分析する（支援機関数・派遣会社・法人番号）。" +
-      " Analyze competitive landscape by prefecture and industry (support orgs, dispatch companies, corporate numbers)." +
-      " Menganalisis lanskap persaingan berdasarkan prefektur dan industri (org pendukung, perusahaan outsourcing, nomor badan hukum).",
-    INPUT_SCHEMA,
-    async (args: Record<string, unknown>) => {
-      const prefecture = args.prefecture as string;
-      const industry = args.industry as string;
+  registerStandardTool(server, {
+    name: "intel_competitor_intel",
+    title: "競合環境分析（支援機関・法人番号）",
+    description:
+      "都道府県・全19分野別の競合環境を分析する（登録支援機関数・派遣会社・法人番号）。" +
+      " Analyze competitive landscape by prefecture and industry (support orgs, dispatch companies, corporate numbers).",
+    inputSchema: INPUT_SCHEMA,
+    outputSchema: OUTPUT_SCHEMA,
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true },
+    spanName: "competitor_intel",
+    spanAttributes: (args) => ({
+      prefecture: args.prefecture,
+      industry: args.industry,
+    }),
+    handler: async (args) => {
+      const { prefecture, industry } = args;
 
-      return withToolSpan("competitor_intel", { prefecture, industry }, async () => {
-        // 支援機関データを取得
-        // Get support org data
-        // Dapatkan data organisasi pendukung
-        let supportOrgsCount = 0;
-        let supportOrgsConfidence: "actual" | "estimated" | "missing" = "missing";
+      let supportOrgsCount = 0;
+      let supportOrgsConfidence: "actual" | "estimated" | "missing" = "missing";
+      try {
+        const competition = await engine.getCompetitionDensity({ industry, prefecture });
+        const row = competition.rows.find((r) => r.prefecture === prefecture);
+        if (row) {
+          supportOrgsCount = row.supportOrgsCount;
+          supportOrgsConfidence = competition.confidence?.perField.supportOrgsCount ?? "actual";
+        }
+      } catch {
+        // ignore
+      }
+
+      let dispatchCompaniesCount: number | null = null;
+      let dispatchCompaniesSource = "法人番号 API（未接続）";
+      let dispatchCompaniesMethodology = "Public MCP JP Gateway（法人番号 API）接続後に実数取得";
+      let dispatchCompaniesConfidence: "actual" | "estimated" | "missing" = "missing";
+      const corporateNumbers: CorporateNumberEntry[] = [];
+
+      if (gatewayClient) {
         try {
-          const competition = await engine.getCompetitionDensity({ industry, prefecture });
-          const row = competition.rows.find((r) => r.prefecture === prefecture);
-          if (row) {
-            supportOrgsCount = row.supportOrgsCount;
-            supportOrgsConfidence = "estimated";
+          const industryKeyword = mapIndustryToSearchKeyword(industry);
+          const result = await gatewayClient.searchCorporateNumber({
+            name: `${industryKeyword} 派遣`,
+            prefecture,
+          });
+
+          if (result.success) {
+            const items = extractCorporateItems(result.data);
+            dispatchCompaniesCount = items.length;
+            dispatchCompaniesSource = "法人番号 API（国税庁）";
+            dispatchCompaniesMethodology = `「${industryKeyword} 派遣」で法人番号検索した結果`;
+            dispatchCompaniesConfidence = "actual";
+
+            for (const item of items.slice(0, 20)) {
+              corporateNumbers.push({
+                corporateNumber: String(item.corporateNumber ?? item.corporate_number ?? ""),
+                name: String(item.name ?? ""),
+                prefecture: String(item.prefecture ?? prefecture),
+              });
+            }
           }
         } catch {
-          // 支援機関データ取得失敗
-          // Support org data fetch failed
-          // Pengambilan data org pendukung gagal
+          // gateway failure
         }
+      }
 
-        // 法人番号 API から派遣会社情報を取得（ゲートウェイ接続時のみ）
-        // Get dispatch company info from Corporate Number API (only when gateway is connected)
-        // Dapatkan info perusahaan outsourcing dari API Nomor Badan Hukum (hanya saat gateway terhubung)
-        let dispatchCompaniesCount: number | null = null;
-        let dispatchCompaniesSource = "法人番号 API（未接続）";
-        let dispatchCompaniesMethodology = "Phase D で法人番号 API 接続後に実数取得予定";
-        let dispatchCompaniesConfidence: "actual" | "estimated" | "missing" = "missing";
-        const corporateNumbers: CorporateNumberEntry[] = [];
+      const competitorDensityLevel = classifyDensity(supportOrgsCount, dispatchCompaniesCount);
 
-        if (gatewayClient) {
-          try {
-            const industryKeyword = mapIndustryToSearchKeyword(industry);
-            const result = await gatewayClient.searchCorporateNumber({
-              name: `${industryKeyword} 派遣`,
-              prefecture,
-            });
+      const degradedReasons: string[] = [];
+      if (!gatewayClient) {
+        degradedReasons.push(
+          "ゲートウェイ未接続のため法人番号データなし / Gateway unavailable, no corporate number data",
+        );
+      }
+      if (dispatchCompaniesConfidence === "missing") {
+        degradedReasons.push(
+          "派遣会社データ未取得 / Dispatch company data unavailable",
+        );
+      }
 
-            if (result.success) {
-              const items = extractCorporateItems(result.data);
-              dispatchCompaniesCount = items.length;
-              dispatchCompaniesSource = "法人番号 API（国税庁）";
-              dispatchCompaniesMethodology = `「${industryKeyword} 派遣」で法人番号検索した結果`;
-              dispatchCompaniesConfidence = "actual";
-
-              for (const item of items.slice(0, 20)) {
-                corporateNumbers.push({
-                  corporateNumber: String(item.corporateNumber ?? item.corporate_number ?? ""),
-                  name: String(item.name ?? ""),
-                  prefecture: String(item.prefecture ?? prefecture),
-                });
-              }
-            }
-          } catch {
-            // ゲートウェイ呼び出し失敗
-            // Gateway call failed
-            // Pemanggilan gateway gagal
-          }
-        }
-
-        // 競合密度レベルを判定
-        // Determine competitor density level
-        // Tentukan tingkat kepadatan pesaing
-        const competitorDensityLevel = classifyDensity(supportOrgsCount, dispatchCompaniesCount);
-
-        // 縮退判定 / Degradation check / Pemeriksaan degradasi
-        const degradedReasons: string[] = [];
-        if (!gatewayClient) {
-          degradedReasons.push(
-            "ゲートウェイ未接続のため法人番号データなし / Gateway unavailable, no corporate number data / Gateway tidak tersedia, tidak ada data nomor badan hukum",
-          );
-        }
-        if (dispatchCompaniesConfidence === "missing") {
-          degradedReasons.push(
-            "派遣会社データ未取得 / Dispatch company data unavailable / Data perusahaan outsourcing tidak tersedia",
-          );
-        }
-
-        const output = {
-          prefecture,
-          industry,
-          supportOrgs: {
-            count: supportOrgsCount,
-            source: "ISA registry",
+      return {
+        prefecture,
+        industry,
+        supportOrgs: {
+          count: supportOrgsCount,
+          source: "出入国在留管理庁 登録支援機関登録簿",
+        },
+        dispatchCompanies: {
+          count: dispatchCompaniesCount,
+          source: dispatchCompaniesSource,
+          methodology: dispatchCompaniesMethodology,
+        },
+        corporateNumbers,
+        competitorDensityLevel,
+        degraded: degradedReasons.length > 0,
+        degradedReasons,
+        confidence: {
+          overall:
+            dispatchCompaniesConfidence === "actual" && supportOrgsConfidence === "actual"
+              ? ("actual" as const)
+              : ("mixed" as const),
+          perField: {
+            supportOrgs: supportOrgsConfidence,
+            dispatchCompanies: dispatchCompaniesConfidence,
           },
-          dispatchCompanies: {
-            count: dispatchCompaniesCount,
-            source: dispatchCompaniesSource,
-            methodology: dispatchCompaniesMethodology,
-          },
-          corporateNumbers,
-          competitorDensityLevel,
-          degraded: degradedReasons.length > 0,
-          degradedReasons,
-          confidence: {
-            overall:
-              dispatchCompaniesConfidence === "actual" ? ("mixed" as const) : ("mixed" as const),
-            perField: {
-              supportOrgs: supportOrgsConfidence,
-              dispatchCompanies: dispatchCompaniesConfidence,
-            },
-          },
-          attribution: {
-            source:
-              dispatchCompaniesConfidence === "actual"
-                ? "国税庁 法人番号公表サイト + Workforce 支援機関データベース"
-                : "支援機関データベース（内部）",
-            license: "政府標準利用規約（CC BY compatible）",
-            asOf: new Date().toISOString().slice(0, 10),
-          },
-        };
-
-        return {
-          content: [{ type: "text" as const, text: JSON.stringify(output, null, 2) }],
-          structuredContent: output,
-        };
-      });
+        },
+        attribution: {
+          source:
+            dispatchCompaniesConfidence === "actual"
+              ? "国税庁 法人番号公表サイト + 出入国在留管理庁 登録支援機関登録簿"
+              : "出入国在留管理庁 登録支援機関登録簿（Curation JSON）",
+          license: "政府標準利用規約 第2.0版（CC BY 4.0 互換）",
+          asOf: new Date().toISOString().slice(0, 10),
+        },
+      };
     },
-  );
+  });
 }
 
-/**
- * 業界名を法人番号検索用キーワードにマッピングする。
- * Map industry name to Corporate Number search keyword.
- * Memetakan nama industri ke kata kunci pencarian Nomor Badan Hukum.
- */
 function mapIndustryToSearchKeyword(industry: string): string {
   const mapping: Record<string, string> = {
     農業: "農業",
@@ -181,20 +179,24 @@ function mapIndustryToSearchKeyword(industry: string): string {
     外食業: "飲食",
     介護: "介護",
     ビルクリーニング: "清掃",
+    工業製品製造業: "製造",
+    "素形材・産業機械・電気電子情報関連製造業": "製造",
     建設: "建設",
     "造船・舶用工業": "造船",
     自動車整備: "自動車整備",
     航空: "航空",
     宿泊: "宿泊",
+    自動車運送業: "運送",
+    鉄道: "鉄道",
+    林業: "林業",
+    木材産業: "木材",
+    物流倉庫: "物流",
+    リネンサプライ: "リネン",
+    資源循環: "リサイクル",
   };
   return mapping[industry] ?? industry;
 }
 
-/**
- * ゲートウェイ結果から法人情報を抽出する。
- * Extract corporate items from gateway result.
- * Mengekstrak item perusahaan dari hasil gateway.
- */
 function extractCorporateItems(data: unknown): Record<string, unknown>[] {
   if (Array.isArray(data)) return data as Record<string, unknown>[];
   if (data && typeof data === "object") {
@@ -206,18 +208,11 @@ function extractCorporateItems(data: unknown): Record<string, unknown>[] {
   return [];
 }
 
-/**
- * 競合密度レベルを分類する。
- * Classify competitor density level.
- * Mengklasifikasikan tingkat kepadatan pesaing.
- */
 function classifyDensity(
   supportOrgsCount: number,
   dispatchCompaniesCount: number | null,
 ): "low" | "medium" | "high" | "saturated" {
   const totalKnown = supportOrgsCount + (dispatchCompaniesCount ?? 0);
-
-  if (totalKnown === 0) return "low";
   if (totalKnown < 10) return "low";
   if (totalKnown < 30) return "medium";
   if (totalKnown < 60) return "high";

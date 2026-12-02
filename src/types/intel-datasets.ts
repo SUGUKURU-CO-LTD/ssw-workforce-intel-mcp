@@ -259,6 +259,53 @@ export const SupportOrgRegistrySnapshotSchema = z.object({
 export type SupportOrgRegistrySnapshot = z.infer<typeof SupportOrgRegistrySnapshotSchema>;
 
 // ==========================================================================
+// 市町村別農業拠点 / Municipality Agricultural Hubs (MAFF 市町村別農業産出額)
+// ==========================================================================
+
+export const MunicipalityAgriHubSchema = z.object({
+  prefecture: z.string().min(1),
+  prefCode: z.string().min(2).max(2),
+  municipality: z.string().min(1),
+  municipalityCode: z.string().optional(),
+  outputMillionYen: z.number().nonnegative().describe("市町村別農業産出額（百万円）"),
+  nationalRank: z.number().int().positive().optional(),
+  dominantCrops: z.array(z.string()),
+  livestockShare: z.number().min(0).max(1).optional().describe("畜産・養鶏の通年比率 (0-1)"),
+  coreFarmersCount: z.number().int().nonnegative().optional(),
+  avgFarmerAge: z.number().nonnegative().optional(),
+  year: z.number().int(),
+});
+export type MunicipalityAgriHub = z.infer<typeof MunicipalityAgriHubSchema>;
+
+export const MunicipalityAgriHubSnapshotSchema = z.object({
+  metadata: DatasetMetadataSchema,
+  rows: z.array(MunicipalityAgriHubSchema),
+});
+export type MunicipalityAgriHubSnapshot = z.infer<typeof MunicipalityAgriHubSnapshotSchema>;
+
+// ==========================================================================
+// 地方出入国在留管理局別 在留審査処理期間 / ISA COE & Change Processing Days
+// ==========================================================================
+
+export const IsaCoeProcessingDaysSchema = z.object({
+  bureau: z.string().min(1).describe("地方出入国在留管理局名 / Regional ISA Bureau"),
+  coveredPrefectures: z.array(z.string().min(1)),
+  applicationType: z.enum(["coe_ssw1", "change_ssw1", "renewal_ssw1"]),
+  avgProcessingDays: z.number().nonnegative(),
+  minProcessingDays: z.number().nonnegative().optional(),
+  maxProcessingDays: z.number().nonnegative().optional(),
+  period: z.string().regex(/^\d{4}-\d{2}$/),
+  sourceUrl: z.string().url().optional(),
+});
+export type IsaCoeProcessingDays = z.infer<typeof IsaCoeProcessingDaysSchema>;
+
+export const IsaCoeProcessingSnapshotSchema = z.object({
+  metadata: DatasetMetadataSchema,
+  rows: z.array(IsaCoeProcessingDaysSchema),
+});
+export type IsaCoeProcessingSnapshot = z.infer<typeof IsaCoeProcessingSnapshotSchema>;
+
+// ==========================================================================
 // 統合データセット型 / Unified dataset type / Tipe dataset terpadu
 // ==========================================================================
 
@@ -274,4 +321,6 @@ export interface IntelDataLake {
   jobOpenings?: JobOpeningStatsSnapshot;
   production?: ProductionStatsSnapshot;
   supportOrgs?: SupportOrgRegistrySnapshot;
+  municipalityAgriHubs?: MunicipalityAgriHubSnapshot;
+  isaProcessingTimes?: IsaCoeProcessingSnapshot;
 }

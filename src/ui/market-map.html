@@ -1,174 +1,553 @@
 <!DOCTYPE html>
 <!--
-  Workforce Intel — 市場マップ (都道府県別 Gap Score ヒートマップ)
-  Workforce Intel — Market Map (Prefecture Gap Score Heatmap)
-  Workforce Intel — Peta Pasar (Heatmap Gap Score per Prefektur)
+  Workforce Intel — 市場マップ (47都道府県インラインSVGタイルマップ・CSP安全)
+  Workforce Intel — Market Map (Zero-Fetch 47-Prefecture Inline SVG Tile-Map)
+  Workforce Intel — Peta Pasar (Peta Ubin SVG 47 Prefektur Tanpa Fetch Eksternal)
 -->
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="light dark">
-  <title>Workforce Intel — 市場マップ</title>
-  <script type="importmap">
-  {
-    "imports": {
-      "@modelcontextprotocol/ext-apps": "https://cdn.jsdelivr.net/npm/@modelcontextprotocol/ext-apps@1.7.1/dist/src/app-with-deps.js"
-    }
-  }
-  </script>
+  <title>日本の外国人雇用・賃金と単価データ — 市場マップ</title>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     :root {
-      --bg: #fff;
-      --fg: #1a1a2e;
+      --bg-primary: var(--color-background-primary, #ffffff);
+      --bg-secondary: var(--color-background-secondary, #f8fafc);
+      --fg-primary: var(--color-text-primary, #1a1a2e);
+      --fg-secondary: var(--color-text-secondary, #475569);
+      --fg-muted: var(--color-text-tertiary, #6b7280);
+      --border-primary: var(--color-border-primary, #e5e7eb);
       --accent: #e76f51;
-      --muted: #6b7280;
-      --border: #e5e7eb;
       --gap-high: #e63946;
       --gap-mid: #f4a261;
       --gap-low: #2a9d8f;
-      font-family: system-ui, -apple-system, sans-serif;
+      --map-empty: #e2e8f0;
+      --map-stroke: #ffffff;
+      --shadow-panel: 0 4px 20px rgba(15, 23, 42, 0.14);
+      font-family: var(--font-sans, system-ui, -apple-system, sans-serif);
+      font-size: 13px;
     }
+
     @media (prefers-color-scheme: dark) {
-      :root { --bg: #0f172a; --fg: #e2e8f0; --border: #334155; }
+      :root:not([data-theme="light"]) {
+        --bg-primary: var(--color-background-primary, #0f172a);
+        --bg-secondary: var(--color-background-secondary, #1e293b);
+        --fg-primary: var(--color-text-primary, #e2e8f0);
+        --fg-secondary: var(--color-text-secondary, #cbd5e1);
+        --fg-muted: var(--color-text-tertiary, #94a3b8);
+        --border-primary: var(--color-border-primary, #334155);
+        --map-empty: #1e293b;
+        --map-stroke: #0f172a;
+        --shadow-panel: 0 6px 24px rgba(0, 0, 0, 0.45);
+      }
     }
-    body { background: var(--bg); color: var(--fg); min-height: 100vh; }
-    #container { display: flex; flex-direction: column; height: 100vh; }
-    #header { padding: 12px 16px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
-    #header h1 { font-size: 14px; font-weight: 600; }
-    #header .subtitle { font-size: 11px; color: var(--muted); }
-    #map-area { flex: 1; position: relative; overflow: hidden; }
-    #map-svg { width: 100%; height: 100%; }
-    .prefecture { stroke: var(--border); stroke-width: 0.5; cursor: pointer; transition: opacity 0.15s; }
-    .prefecture:hover { opacity: 0.8; stroke-width: 1.5; stroke: var(--fg); }
-    .prefecture.selected { stroke: var(--fg); stroke-width: 2; }
+
+    :root[data-theme="dark"], html.dark :root {
+      --bg-primary: var(--color-background-primary, #0f172a);
+      --bg-secondary: var(--color-background-secondary, #1e293b);
+      --fg-primary: var(--color-text-primary, #e2e8f0);
+      --fg-secondary: var(--color-text-secondary, #cbd5e1);
+      --fg-muted: var(--color-text-tertiary, #94a3b8);
+      --border-primary: var(--color-border-primary, #334155);
+      --map-empty: #1e293b;
+      --map-stroke: #0f172a;
+      --shadow-panel: 0 6px 24px rgba(0, 0, 0, 0.45);
+    }
+
+    body {
+      background: var(--bg-primary);
+      color: var(--fg-primary);
+      font-family: var(--font-sans, system-ui, -apple-system, sans-serif);
+      line-height: 1.4;
+    }
+    #container {
+      display: flex;
+      flex-direction: column;
+      min-height: 460px;
+      width: 100%;
+    }
+    #header {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border-primary);
+      background: var(--bg-secondary);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    #header h1 { font-size: 14px; font-weight: 700; color: var(--fg-primary); }
+    #header .subtitle { font-size: 11px; color: var(--fg-muted); }
+    #industry-badge {
+      background: var(--accent);
+      color: #ffffff;
+      padding: 2px 9px;
+      border-radius: 10px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    #map-area {
+      flex: 1;
+      min-height: 380px;
+      position: relative;
+      overflow: hidden;
+      background: var(--bg-primary);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    #map-svg { width: 100%; height: 100%; min-height: 380px; display: block; }
+    .prefecture { cursor: pointer; }
+    .prefecture rect {
+      stroke: var(--map-stroke);
+      stroke-width: 1.4;
+      transition: opacity 0.14s, stroke-width 0.14s;
+    }
+    .prefecture:hover rect,
+    .prefecture:focus-visible rect {
+      opacity: 0.85;
+      stroke: var(--fg-primary);
+      stroke-width: 2;
+    }
+    .prefecture.selected rect {
+      stroke: var(--fg-primary);
+      stroke-width: 2.5;
+    }
+    .prefecture text {
+      pointer-events: none;
+      font-weight: 600;
+      user-select: none;
+    }
     #tooltip {
-      position: absolute; pointer-events: none; background: rgba(15,23,42,0.9);
-      color: #f8fafc; border-radius: 6px; padding: 8px 12px; font-size: 12px;
-      max-width: 180px; display: none; z-index: 10; box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+      position: absolute;
+      pointer-events: none;
+      background: var(--bg-secondary);
+      color: var(--fg-primary);
+      border: 1px solid var(--border-primary);
+      border-radius: 8px;
+      padding: 8px 11px;
+      font-size: 12px;
+      max-width: 230px;
+      display: none;
+      z-index: 15;
+      box-shadow: var(--shadow-panel);
     }
-    #tooltip .name { font-weight: 600; margin-bottom: 4px; }
+    #tooltip .name { font-weight: 700; margin-bottom: 3px; color: var(--fg-primary); }
     #tooltip .score { color: var(--accent); font-size: 14px; font-weight: 700; }
+    #tooltip .extra { color: var(--fg-secondary); font-size: 11px; margin-top: 4px; }
     #legend {
-      position: absolute; bottom: 16px; right: 16px;
-      background: var(--bg); border: 1px solid var(--border);
-      border-radius: 8px; padding: 10px 14px; font-size: 11px;
+      position: absolute;
+      bottom: 12px;
+      right: 12px;
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-primary);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 11px;
+      box-shadow: var(--shadow-panel);
     }
-    #legend h3 { font-size: 11px; font-weight: 600; margin-bottom: 6px; color: var(--muted); }
-    #legend-bar { width: 120px; height: 8px; border-radius: 4px; margin-bottom: 4px; background: linear-gradient(to right, var(--gap-low), var(--gap-mid), var(--gap-high)); }
-    #legend-labels { display: flex; justify-content: space-between; }
-    #loading { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
-    .spinner { width: 32px; height: 32px; border: 3px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
+    #legend h3 { font-size: 10px; font-weight: 600; margin-bottom: 5px; color: var(--fg-muted); }
+    #legend-bar {
+      width: 110px;
+      height: 8px;
+      border-radius: 4px;
+      margin-bottom: 4px;
+      background: linear-gradient(to right, var(--gap-low), var(--gap-mid), var(--gap-high));
+    }
+    #legend-labels { display: flex; justify-content: space-between; color: var(--fg-secondary); font-size: 10px; }
+    #loading {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 16px;
+      text-align: center;
+      background: var(--bg-primary);
+      z-index: 25;
+    }
+    .spinner {
+      width: 28px;
+      height: 28px;
+      border: 3px solid var(--border-primary);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
     @keyframes spin { to { transform: rotate(360deg); } }
-    #error-msg { color: var(--accent); font-size: 13px; text-align: center; padding: 16px; display: none; }
-    #attribution { position: absolute; bottom: 8px; left: 16px; font-size: 10px; color: var(--muted); }
-    #industry-badge { background: var(--accent); color: #fff; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; }
-    /* Phase D-2: 案件作成パネル / Case create panel / Panel pembuatan kasus */
+    #error-msg {
+      color: var(--accent);
+      font-size: 12px;
+      text-align: center;
+      padding: 16px;
+      display: none;
+    }
+    #attribution {
+      padding: 6px 14px;
+      font-size: 10px;
+      color: var(--fg-muted);
+      border-top: 1px solid var(--border-primary);
+      background: var(--bg-secondary);
+      text-align: right;
+    }
     #case-panel {
-      position: absolute; top: 16px; left: 16px; z-index: 20;
-      background: var(--bg); border: 1px solid var(--border); border-radius: 10px;
-      padding: 14px 16px; min-width: 220px; max-width: 280px;
-      box-shadow: 0 4px 20px rgba(0,0,0,0.15); display: none;
-      animation: slideIn 0.18s ease-out;
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      z-index: 20;
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-primary);
+      border-radius: 10px;
+      padding: 12px 14px;
+      min-width: 210px;
+      max-width: 270px;
+      box-shadow: var(--shadow-panel);
+      display: none;
+      animation: slideIn 0.16s ease-out;
     }
-    @keyframes slideIn { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: translateY(0); } }
-    #case-panel h3 { font-size: 13px; font-weight: 700; margin-bottom: 6px; }
-    #case-panel .pref-name { color: var(--accent); font-size: 16px; font-weight: 700; margin-bottom: 4px; }
-    #case-panel .gap-info { font-size: 11px; color: var(--muted); margin-bottom: 10px; }
-    #case-panel-close { position: absolute; top: 8px; right: 10px; background: none; border: none; cursor: pointer; font-size: 16px; color: var(--muted); }
+    @keyframes slideIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: translateY(0); } }
+    #case-panel h3 { font-size: 12px; font-weight: 700; margin-bottom: 5px; padding-right: 18px; color: var(--fg-primary); }
+    #case-panel .pref-name { color: var(--accent); font-size: 15px; font-weight: 700; margin-bottom: 4px; }
+    #case-panel .gap-info { font-size: 11px; color: var(--fg-secondary); margin-bottom: 10px; }
+    #case-panel-close {
+      position: absolute;
+      top: 6px;
+      right: 8px;
+      background: none;
+      border: none;
+      cursor: pointer;
+      font-size: 16px;
+      color: var(--fg-muted);
+      line-height: 1;
+      padding: 2px 4px;
+    }
     #btn-create-case {
-      display: block; width: 100%; padding: 8px 0; background: var(--accent); color: #fff;
-      border: none; border-radius: 6px; font-size: 13px; font-weight: 600; cursor: pointer;
-      text-align: center; transition: opacity 0.15s;
+      display: block;
+      width: 100%;
+      padding: 7px 10px;
+      background: var(--accent);
+      color: #ffffff;
+      border: none;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: center;
+      transition: opacity 0.15s;
     }
-    #btn-create-case:hover { opacity: 0.85; }
-    #btn-create-case:disabled { opacity: 0.4; cursor: not-allowed; }
+    #btn-create-case:hover { opacity: 0.88; }
+    #btn-create-case:disabled { opacity: 0.45; cursor: not-allowed; }
+    #case-action-note {
+      font-size: 10px;
+      color: var(--fg-muted);
+      margin-top: 6px;
+      display: none;
+    }
+    @media (max-width: 560px) {
+      #map-area, #map-svg { min-height: 320px; }
+      #case-panel { max-width: calc(100% - 24px); }
+      #legend { bottom: 8px; right: 8px; padding: 6px 8px; }
+    }
   </style>
 </head>
 <body>
 <div id="container">
   <div id="header">
     <div>
-      <h1>Workforce Intel — 市場マップ</h1>
-      <div class="subtitle">空白地域 Gap Score ヒートマップ / Underserved Region Heatmap</div>
+      <h1>日本の外国人雇用・賃金と単価データ — 市場マップ</h1>
+      <div class="subtitle">Japan Foreign Workforce Wage &amp; Pricing Data — 空白地域 Gap Score ヒートマップ / Underserved Region Heatmap</div>
     </div>
     <span id="industry-badge">—</span>
   </div>
   <div id="map-area">
-    <svg id="map-svg"><title>市場マップ / Market Map</title></svg>
-    <div id="loading"><div class="spinner"></div><span style="font-size:13px;color:var(--muted)">データを読み込み中…（AI がツールを呼ぶと即時表示）</span></div>
+    <svg id="map-svg" role="img" aria-label="47都道府県 市場マップ"><title>市場マップ / Market Map</title></svg>
+    <div id="loading"><div class="spinner"></div><span style="font-size:12px;color:var(--fg-muted)">データを読み込み中…（AI がツールを呼ぶと即時表示）</span></div>
     <div id="error-msg"></div>
     <div id="tooltip">
       <div class="name" id="tt-name"></div>
-      <div>Gap Score: <span class="score" id="tt-score"></span></div>
-      <div id="tt-extra" style="color:var(--muted);font-size:11px;margin-top:4px"></div>
+      <div><span id="tt-metric-label">Gap Score</span>: <span class="score" id="tt-score"></span></div>
+      <div class="extra" id="tt-extra"></div>
     </div>
     <div id="legend">
-      <h3>Gap Score</h3>
+      <h3 id="legend-title">Gap Score</h3>
       <div id="legend-bar"></div>
       <div id="legend-labels"><span>低</span><span>高</span></div>
     </div>
-    <div id="attribution"></div>
-    <!-- Phase D-2: 案件作成パネル / Case create panel / Panel pembuatan kasus -->
     <div id="case-panel">
       <button type="button" id="case-panel-close" aria-label="閉じる">×</button>
-      <h3>📌 この地域で案件作成</h3>
+      <h3>📌 この地域で案件検討 / 相談</h3>
       <div class="pref-name" id="panel-pref-name">—</div>
       <div class="gap-info" id="panel-gap-info"></div>
-      <button type="button" id="btn-create-case">＋ 案件を作成 / Create Case</button>
+      <button type="button" id="btn-create-case">💬 会話に連携して案件検討</button>
+      <div id="case-action-note"></div>
     </div>
   </div>
+  <div id="attribution"></div>
 </div>
 <script type="module">
-// 市場マップ MCP App — D3 v7 + ext-apps App bridge
-// Market Map MCP App — D3 v7 + ext-apps App bridge
-// App Peta Pasar MCP — D3 v7 + ext-apps App bridge
-import { App, applyDocumentTheme, applyHostStyleVariables } from "@modelcontextprotocol/ext-apps";
+const SVG_NS = "http://www.w3.org/2000/svg";
 
-const D3_CDN = "https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js";
-const JAPAN_GEOJSON = "https://raw.githubusercontent.com/dataofjapan/land/master/japan.geojson";
+// 47-prefecture Japan Tile-Map / Cartogram (14 cols x 12 rows, zero external GeoJSON fetch)
+const JAPAN_TILE_GRID = [
+  { name: "北海道", short: "北海道", x: 12, y: 0, w: 2, h: 2 },
+  { name: "青森県", short: "青森", x: 12, y: 2, w: 2, h: 1 },
+  { name: "秋田県", short: "秋田", x: 12, y: 3, w: 1, h: 1 },
+  { name: "岩手県", short: "岩手", x: 13, y: 3, w: 1, h: 1 },
+  { name: "山形県", short: "山形", x: 12, y: 4, w: 1, h: 1 },
+  { name: "宮城県", short: "宮城", x: 13, y: 4, w: 1, h: 1 },
+  { name: "福島県", short: "福島", x: 12, y: 5, w: 2, h: 1 },
 
-// 都道府県コード → 日本語名のマッピング（fallback）
-// Prefecture code to Japanese name mapping (fallback)
-// Pemetaan kode prefektur ke nama Jepang (fallback)
-const PREF_NAME_MAP = {
-  "01":"北海道","02":"青森県","03":"岩手県","04":"宮城県","05":"秋田県","06":"山形県","07":"福島県",
-  "08":"茨城県","09":"栃木県","10":"群馬県","11":"埼玉県","12":"千葉県","13":"東京都","14":"神奈川県",
-  "15":"新潟県","16":"富山県","17":"石川県","18":"福井県","19":"山梨県","20":"長野県","21":"岐阜県",
-  "22":"静岡県","23":"愛知県","24":"三重県","25":"滋賀県","26":"京都府","27":"大阪府","28":"兵庫県",
-  "29":"奈良県","30":"和歌山県","31":"鳥取県","32":"島根県","33":"岡山県","34":"広島県","35":"山口県",
-  "36":"徳島県","37":"香川県","38":"愛媛県","39":"高知県","40":"福岡県","41":"佐賀県","42":"長崎県",
-  "43":"熊本県","44":"大分県","45":"宮崎県","46":"鹿児島県","47":"沖縄県"
-};
+  { name: "新潟県", short: "新潟", x: 11, y: 4, w: 1, h: 2 },
+  { name: "富山県", short: "富山", x: 10, y: 5, w: 1, h: 1 },
+  { name: "石川県", short: "石川", x: 9, y: 4, w: 1, h: 2 },
+  { name: "福井県", short: "福井", x: 8, y: 5, w: 1, h: 1 },
+
+  { name: "群馬県", short: "群馬", x: 11, y: 6, w: 1, h: 1 },
+  { name: "栃木県", short: "栃木", x: 12, y: 6, w: 1, h: 1 },
+  { name: "茨城県", short: "茨城", x: 13, y: 6, w: 1, h: 1 },
+  { name: "埼玉県", short: "埼玉", x: 12, y: 7, w: 1, h: 1 },
+  { name: "千葉県", short: "千葉", x: 13, y: 7, w: 1, h: 2 },
+  { name: "東京都", short: "東京", x: 12, y: 8, w: 1, h: 1 },
+  { name: "神奈川県", short: "神奈", x: 11, y: 8, w: 1, h: 1 },
+
+  { name: "山梨県", short: "山梨", x: 11, y: 7, w: 1, h: 1 },
+  { name: "長野県", short: "長野", x: 10, y: 6, w: 1, h: 2 },
+  { name: "岐阜県", short: "岐阜", x: 9, y: 6, w: 1, h: 1 },
+  { name: "静岡県", short: "静岡", x: 10, y: 8, w: 1, h: 1 },
+  { name: "愛知県", short: "愛知", x: 9, y: 7, w: 1, h: 1 },
+
+  { name: "滋賀県", short: "滋賀", x: 8, y: 6, w: 1, h: 1 },
+  { name: "京都府", short: "京都", x: 7, y: 6, w: 1, h: 1 },
+  { name: "大阪府", short: "大阪", x: 7, y: 7, w: 1, h: 1 },
+  { name: "兵庫県", short: "兵庫", x: 6, y: 6, w: 1, h: 2 },
+  { name: "奈良県", short: "奈良", x: 8, y: 7, w: 1, h: 1 },
+  { name: "三重県", short: "三重", x: 8, y: 8, w: 1, h: 1 },
+  { name: "和歌山県", short: "和歌", x: 7, y: 8, w: 1, h: 1 },
+
+  { name: "鳥取県", short: "鳥取", x: 5, y: 6, w: 1, h: 1 },
+  { name: "島根県", short: "島根", x: 4, y: 6, w: 1, h: 1 },
+  { name: "岡山県", short: "岡山", x: 5, y: 7, w: 1, h: 1 },
+  { name: "広島県", short: "広島", x: 4, y: 7, w: 1, h: 1 },
+  { name: "山口県", short: "山口", x: 3, y: 7, w: 1, h: 1 },
+
+  { name: "香川県", short: "香川", x: 5, y: 9, w: 1, h: 1 },
+  { name: "徳島県", short: "徳島", x: 5, y: 10, w: 1, h: 1 },
+  { name: "愛媛県", short: "愛媛", x: 4, y: 9, w: 1, h: 1 },
+  { name: "高知県", short: "高知", x: 4, y: 10, w: 1, h: 1 },
+
+  { name: "福岡県", short: "福岡", x: 2, y: 7, w: 1, h: 1 },
+  { name: "佐賀県", short: "佐賀", x: 1, y: 7, w: 1, h: 1 },
+  { name: "長崎県", short: "長崎", x: 0, y: 7, w: 1, h: 1 },
+  { name: "大分県", short: "大分", x: 2, y: 8, w: 1, h: 1 },
+  { name: "熊本県", short: "熊本", x: 1, y: 8, w: 1, h: 1 },
+  { name: "宮崎県", short: "宮崎", x: 2, y: 9, w: 1, h: 1 },
+  { name: "鹿児島県", short: "鹿児", x: 1, y: 9, w: 1, h: 1 },
+  { name: "沖縄県", short: "沖縄", x: 0, y: 11, w: 1, h: 1 },
+];
 
 let app;
-let d3;
-let geoData;
 let regionData = [];
+let statsByPref = new Map();
 let selectedIndustry = "";
-let selectedRegion = null; // 選択中の地域データ / Currently selected region data / Data wilayah yang dipilih
+let selectedRegion = null;
+let selectedPrefName = "";
 
-async function loadD3() {
-  // D3 を動的インポートで読み込む / Load D3 dynamically
-  return new Promise((resolve, reject) => {
-    const script = document.createElement("script");
-    script.src = D3_CDN;
-    script.onload = () => resolve(window.d3);
-    script.onerror = reject;
-    document.head.appendChild(script);
-  });
+function escapeHtml(s) {
+  return String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }
 
-async function loadGeoJSON() {
-  const resp = await fetch(JAPAN_GEOJSON);
-  if (!resp.ok) throw new Error(`GeoJSON fetch failed: ${resp.status}`);
-  return resp.json();
+function tryParseJson(text) {
+  if (typeof text !== "string") return null;
+  try { return JSON.parse(text); } catch { return null; }
+}
+
+function extractToolData(result) {
+  if (!result || result.isError) return null;
+  if (result.structuredContent && typeof result.structuredContent === "object") {
+    return result.structuredContent;
+  }
+  const textBlock = Array.isArray(result.content)
+    ? result.content.find(c => c && c.type === "text" && typeof c.text === "string")
+    : null;
+  return textBlock ? tryParseJson(textBlock.text) : null;
+}
+
+function getCssVar(name, fallback) {
+  const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  return v || fallback;
+}
+
+function parseColorRgb(colorStr) {
+  if (!colorStr) return [226, 232, 240];
+  const hex = colorStr.trim();
+  if (hex.startsWith("#")) {
+    const clean = hex.slice(1);
+    if (clean.length === 3) {
+      return [
+        parseInt(clean[0] + clean[0], 16),
+        parseInt(clean[1] + clean[1], 16),
+        parseInt(clean[2] + clean[2], 16),
+      ];
+    }
+    if (clean.length === 6) {
+      return [
+        parseInt(clean.slice(0, 2), 16),
+        parseInt(clean.slice(2, 4), 16),
+        parseInt(clean.slice(4, 6), 16),
+      ];
+    }
+  }
+  const m = colorStr.match(/rgba?\((\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+  if (m) return [Number(m[1]), Number(m[2]), Number(m[3])];
+  return [226, 232, 240];
+}
+
+function contrastTextColor(bgStr) {
+  const [r, g, b] = parseColorRgb(bgStr);
+  const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return lum > 0.58 ? "#0f172a" : "#ffffff";
+}
+
+function interpolateGapColor(score0to100) {
+  const t = Math.max(0, Math.min(1, (Number(score0to100) || 0) / 100));
+  if (t <= 0.5) {
+    const p = t * 2;
+    const r = Math.round(42 + (244 - 42) * p);
+    const g = Math.round(157 + (162 - 157) * p);
+    const b = Math.round(143 + (97 - 143) * p);
+    return `rgb(${r},${g},${b})`;
+  }
+  const p = (t - 0.5) * 2;
+  const r = Math.round(244 + (230 - 244) * p);
+  const g = Math.round(162 + (57 - 162) * p);
+  const b = Math.round(97 + (70 - 97) * p);
+  return `rgb(${r},${g},${b})`;
+}
+
+// ==== Inline MCP Apps Fallback Bridge ====
+function fallbackApplyDocumentTheme(theme) {
+  if (theme !== "light" && theme !== "dark") return;
+  document.documentElement.dataset.theme = theme;
+  document.documentElement.style.colorScheme = theme;
+}
+
+function fallbackApplyHostStyleVariables(vars) {
+  if (!vars || typeof vars !== "object") return;
+  for (const [k, v] of Object.entries(vars)) {
+    if (typeof v === "string") {
+      document.documentElement.style.setProperty(k.startsWith("--") ? k : `--${k}`, v);
+    }
+  }
+}
+
+class FallbackMcpApp {
+  constructor(appInfo) {
+    this._appInfo = appInfo;
+    this._nextId = 1;
+    this._pending = new Map();
+    this._hostContext = null;
+    this._hostCapabilities = null;
+    this.ontoolinput = null;
+    this.ontoolresult = null;
+    this.ontoolcancelled = null;
+    this.onhostcontextchanged = null;
+    this._onMessage = this._handleMessage.bind(this);
+  }
+  getHostContext() { return this._hostContext; }
+  getHostCapabilities() { return this._hostCapabilities; }
+  _post(msg) {
+    if (window.parent && window.parent !== window) window.parent.postMessage(msg, "*");
+  }
+  _request(method, params, timeoutMs = 15000) {
+    const id = this._nextId++;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => { this._pending.delete(id); reject(new Error("RPC timeout")); }, timeoutMs);
+      this._pending.set(id, { resolve, reject, timer });
+      this._post({ jsonrpc: "2.0", id, method, params });
+    });
+  }
+  _handleMessage(event) {
+    const msg = event.data;
+    if (!msg || typeof msg !== "object" || msg.jsonrpc !== "2.0") return;
+    if (msg.id !== undefined && (Object.prototype.hasOwnProperty.call(msg, "result") || Object.prototype.hasOwnProperty.call(msg, "error"))) {
+      const p = this._pending.get(msg.id);
+      if (p) {
+        this._pending.delete(msg.id);
+        clearTimeout(p.timer);
+        if (msg.error) p.reject(new Error(msg.error.message || "RPC error"));
+        else p.resolve(msg.result);
+      }
+      return;
+    }
+    if (msg.method === "ping" && msg.id !== undefined) { this._post({ jsonrpc: "2.0", id: msg.id, result: {} }); return; }
+    if (msg.method === "ui/notifications/tool-input") this.ontoolinput?.(msg.params || {});
+    else if (msg.method === "ui/notifications/tool-result") this.ontoolresult?.(msg.params || {});
+    else if (msg.method === "ui/notifications/tool-cancelled") this.ontoolcancelled?.(msg.params || {});
+    else if (msg.method === "ui/notifications/host-context-changed") {
+      this._hostContext = { ...(this._hostContext || {}), ...(msg.params || {}) };
+      this.onhostcontextchanged?.(msg.params || {});
+    }
+  }
+  async connect() {
+    if (!window.parent || window.parent === window) throw new Error("Standalone context");
+    window.addEventListener("message", this._onMessage);
+    const res = await this._request("ui/initialize", { appInfo: this._appInfo, appCapabilities: {}, protocolVersion: "2026-01-26" }, 5000);
+    this._hostCapabilities = res?.hostCapabilities || {};
+    this._hostContext = res?.hostContext || {};
+    this._post({ jsonrpc: "2.0", method: "ui/notifications/initialized" });
+    if (typeof ResizeObserver !== "undefined") {
+      let lastW = 0, lastH = 0, scheduled = false;
+      const send = () => {
+        scheduled = false;
+        const w = Math.ceil(window.innerWidth);
+        const h = Math.ceil(document.documentElement.getBoundingClientRect().height);
+        if (w !== lastW || h !== lastH) {
+          lastW = w; lastH = h;
+          this._post({ jsonrpc: "2.0", method: "ui/notifications/size-changed", params: { width: w, height: h } });
+        }
+      };
+      send();
+      const ro = new ResizeObserver(() => { if (!scheduled) { scheduled = true; requestAnimationFrame(send); } });
+      ro.observe(document.documentElement);
+      ro.observe(document.body);
+    }
+  }
+  callServerTool(params) { return this._request("tools/call", params, 30000); }
+  sendMessage(params) { return this._request("ui/message", params, 15000); }
+  updateModelContext(params) { return this._request("ui/update-model-context", params, 10000); }
+}
+
+async function createBridge() {
+  try {
+    const ext = await import("@modelcontextprotocol/ext-apps");
+    return {
+      app: new ext.App({ name: "ssw-workforce-market-map", version: "0.3.0" }),
+      applyTheme: ext.applyDocumentTheme,
+      applyVars: ext.applyHostStyleVariables,
+    };
+  } catch {
+    // Expected under strict CSP (csp: {}): zero-dependency inline JSON-RPC bridge
+    return {
+      app: new FallbackMcpApp({ name: "ssw-workforce-market-map", version: "0.3.0" }),
+      applyTheme: fallbackApplyDocumentTheme,
+      applyVars: fallbackApplyHostStyleVariables,
+    };
+  }
 }
 
 function showLoading(show) {
   document.getElementById("loading").style.display = show ? "flex" : "none";
 }
+
 function showError(msg) {
   const el = document.getElementById("error-msg");
   el.textContent = msg;
@@ -176,181 +555,376 @@ function showError(msg) {
   showLoading(false);
 }
 
+async function handlePrefectureSelect(prefName) {
+  if (!prefName) return;
+  selectedPrefName = prefName;
+  document.querySelectorAll(".prefecture").forEach(el => {
+    el.classList.toggle("selected", el.getAttribute("data-pref") === prefName);
+  });
+
+  const cachedRegion = regionData.find(r => r.prefecture === prefName);
+  selectedRegion = cachedRegion ?? { prefecture: prefName, gapScore: null };
+  showCasePanel(prefName, cachedRegion);
+
+  const caps = app?.getHostCapabilities?.();
+  if (selectedIndustry && (!caps || caps.serverTools !== false) && app?.callServerTool) {
+    try {
+      const res = await app.callServerTool({
+        name: "intel_find_underserved_regions",
+        arguments: { industry: selectedIndustry, prefecture: prefName },
+      });
+      const data = extractToolData(res);
+      const refreshed = Array.isArray(data?.regions)
+        ? data.regions.find(r => r.prefecture === prefName) || data.regions[0]
+        : null;
+      if (refreshed) {
+        const idx = regionData.findIndex(r => r.prefecture === refreshed.prefecture);
+        if (idx >= 0) regionData[idx] = refreshed;
+        else regionData = [...regionData, refreshed];
+        selectedRegion = refreshed;
+        showCasePanel(prefName, refreshed);
+        renderMap(regionData);
+      }
+    } catch {
+      // Keep panel open with cached data
+    }
+  }
+}
+
 function renderMap(regions) {
-  if (!d3 || !geoData) return;
   showLoading(false);
 
   const scoreByPref = {};
   for (const r of regions) {
-    scoreByPref[r.prefecture] = r;
+    if (r && r.prefecture) scoreByPref[r.prefecture] = r;
   }
+  const hasRegionScores = Object.keys(scoreByPref).length > 0;
+  const maxStatsCount = statsByPref.size > 0
+    ? Math.max(1, ...Array.from(statsByPref.values()).map(v => Number(v.count) || 0))
+    : 1;
 
-  const colorScale = d3.scaleLinear()
-    .domain([0, 50, 100])
-    .range(["#2a9d8f", "#f4a261", "#e63946"])
-    .clamp(true);
+  document.getElementById("legend-title").textContent =
+    hasRegionScores || statsByPref.size === 0 ? "Gap Score" : "SSW 在留者数";
 
-  const svg = d3.select("#map-svg");
-  svg.selectAll("*").remove();
-  const { width, height } = svg.node().getBoundingClientRect();
+  const emptyColor = getCssVar("--map-empty", "#e2e8f0");
+  const borderColor = getCssVar("--border-primary", "#cbd5e1");
 
-  const projection = d3.geoMercator().fitSize([width, height], geoData);
-  const path = d3.geoPath().projection(projection);
+  const mapArea = document.getElementById("map-area");
+  const rect = mapArea.getBoundingClientRect();
+  const width = Math.max(300, Math.floor(rect.width) || 560);
+  const height = Math.max(320, Math.floor(rect.height) || 400);
+
+  const svg = document.getElementById("map-svg");
+  while (svg.firstChild) svg.removeChild(svg.firstChild);
+
+  const titleEl = document.createElementNS(SVG_NS, "title");
+  titleEl.textContent = "市場マップ / 47都道府県 タイルマップ";
+  svg.appendChild(titleEl);
+
+  svg.setAttribute("width", String(width));
+  svg.setAttribute("height", String(height));
+  svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+
+  const cols = 14;
+  const rows = 12;
+  const padX = 18;
+  const padY = 16;
+  const gap = 3;
+  const cellSize = Math.max(18, Math.min(
+    Math.floor((width - padX * 2 - gap * (cols - 1)) / cols),
+    Math.floor((height - padY * 2 - gap * (rows - 1)) / rows),
+    40,
+  ));
+  const gridW = cols * cellSize + (cols - 1) * gap;
+  const gridH = rows * cellSize + (rows - 1) * gap;
+  const offsetX = Math.max(padX, Math.floor((width - gridW) / 2));
+  const offsetY = Math.max(padY, Math.floor((height - gridH) / 2));
+
+  // Subtle Okinawa inset divider line
+  const okiLine = document.createElementNS(SVG_NS, "path");
+  const okiX = offsetX + cellSize + gap * 2;
+  const okiY = offsetY + 10.6 * (cellSize + gap);
+  okiLine.setAttribute("d", `M ${offsetX} ${okiY} H ${okiX} V ${offsetY + gridH}`);
+  okiLine.setAttribute("fill", "none");
+  okiLine.setAttribute("stroke", borderColor);
+  okiLine.setAttribute("stroke-width", "1");
+  okiLine.setAttribute("stroke-dasharray", "3 3");
+  svg.appendChild(okiLine);
 
   const tooltip = document.getElementById("tooltip");
   const ttName = document.getElementById("tt-name");
+  const ttMetricLabel = document.getElementById("tt-metric-label");
   const ttScore = document.getElementById("tt-score");
   const ttExtra = document.getElementById("tt-extra");
 
-  svg.selectAll(".prefecture")
-    .data(geoData.features)
-    .join("path")
-    .attr("class", "prefecture")
-    .attr("d", path)
-    .attr("fill", d => {
-      const name = d.properties?.nam_ja || d.properties?.name || "";
-      const region = scoreByPref[name];
-      return region ? colorScale(region.gapScore) : "#cbd5e1";
-    })
-    .on("mousemove", (event, d) => {
-      const name = d.properties?.nam_ja || d.properties?.name || "";
-      const region = scoreByPref[name];
-      ttName.textContent = name || "—";
-      ttScore.textContent = region ? region.gapScore.toFixed(1) : "データなし";
-      ttExtra.textContent = region ? region.rationale : "";
+  for (const tile of JAPAN_TILE_GRID) {
+    const region = scoreByPref[tile.name];
+    const stat = statsByPref.get(tile.name);
+    let fillColor = emptyColor;
+    if (region) {
+      fillColor = interpolateGapColor(Number(region.gapScore) || 0);
+    } else if (!hasRegionScores && stat) {
+      const count = Number(stat.count) || 0;
+      fillColor = interpolateGapColor((count / maxStatsCount) * 100);
+    }
+
+    const tx = offsetX + tile.x * (cellSize + gap);
+    const ty = offsetY + tile.y * (cellSize + gap);
+    const tw = tile.w * cellSize + (tile.w - 1) * gap;
+    const th = tile.h * cellSize + (tile.h - 1) * gap;
+
+    const g = document.createElementNS(SVG_NS, "g");
+    g.setAttribute("class", `prefecture${tile.name === selectedPrefName ? " selected" : ""}`);
+    g.setAttribute("data-pref", tile.name);
+    g.setAttribute("tabindex", "0");
+    g.setAttribute("role", "button");
+    g.setAttribute("aria-label", `${tile.name}${region ? ` Gap Score ${Number(region.gapScore).toFixed(1)}` : ""}`);
+
+    const r = document.createElementNS(SVG_NS, "rect");
+    r.setAttribute("x", String(tx));
+    r.setAttribute("y", String(ty));
+    r.setAttribute("width", String(tw));
+    r.setAttribute("height", String(th));
+    r.setAttribute("rx", "5");
+    r.setAttribute("fill", fillColor);
+    g.appendChild(r);
+
+    const fontSize = Math.max(8.5, Math.min(11.5, Math.floor(cellSize * 0.34)));
+    const lbl = document.createElementNS(SVG_NS, "text");
+    lbl.setAttribute("x", String(tx + tw / 2));
+    lbl.setAttribute("y", String(ty + th / 2));
+    lbl.setAttribute("dy", region || stat ? "-0.15em" : "0.35em");
+    lbl.setAttribute("text-anchor", "middle");
+    lbl.setAttribute("font-size", String(fontSize));
+    lbl.setAttribute("fill", contrastTextColor(fillColor));
+    lbl.textContent = tile.short;
+    g.appendChild(lbl);
+
+    if (region || stat) {
+      const sub = document.createElementNS(SVG_NS, "text");
+      sub.setAttribute("x", String(tx + tw / 2));
+      sub.setAttribute("y", String(ty + th / 2 + fontSize * 0.92));
+      sub.setAttribute("text-anchor", "middle");
+      sub.setAttribute("font-size", String(Math.max(7.5, fontSize - 2)));
+      sub.setAttribute("opacity", "0.92");
+      sub.setAttribute("fill", contrastTextColor(fillColor));
+      sub.textContent = region
+        ? Number(region.gapScore).toFixed(0)
+        : Number(stat.count).toLocaleString("ja-JP");
+      g.appendChild(sub);
+    }
+
+    const showTip = (clientX, clientY) => {
+      ttName.textContent = tile.name;
+      if (region) {
+        ttMetricLabel.textContent = "Gap Score";
+        ttScore.textContent = Number(region.gapScore).toFixed(1);
+        const statText = stat ? ` / SSW: ${Number(stat.count).toLocaleString("ja-JP")}人` : "";
+        ttExtra.textContent = `${region.rationale || ""}${statText}`;
+      } else if (stat) {
+        ttMetricLabel.textContent = "SSW 在留者数";
+        ttScore.textContent = `${Number(stat.count).toLocaleString("ja-JP")}人`;
+        ttExtra.textContent = stat.industry ? `分野: ${stat.industry}` : "";
+      } else {
+        ttMetricLabel.textContent = "Gap Score";
+        ttScore.textContent = "データなし";
+        ttExtra.textContent = "";
+      }
+
       tooltip.style.display = "block";
-      tooltip.style.left = `${event.offsetX + 12}px`;
-      tooltip.style.top = `${event.offsetY - 8}px`;
-    })
-    .on("mouseleave", () => { tooltip.style.display = "none"; })
-    .on("click", async (event, d) => {
-      const prefName = d.properties?.nam_ja || d.properties?.name || "";
-      if (!prefName || !selectedIndustry) return;
-      d3.selectAll(".prefecture").classed("selected", false);
-      d3.select(event.currentTarget).classed("selected", true);
+      const areaRect = mapArea.getBoundingClientRect();
+      const ttRect = tooltip.getBoundingClientRect();
+      const relX = clientX - areaRect.left;
+      const relY = clientY - areaRect.top;
+      const left = Math.min(Math.max(8, relX + 12), Math.max(8, areaRect.width - ttRect.width - 8));
+      const top = Math.min(Math.max(8, relY - 8), Math.max(8, areaRect.height - ttRect.height - 8));
+      tooltip.style.left = `${left}px`;
+      tooltip.style.top = `${top}px`;
+    };
 
-      // Phase D-2: 案件作成パネルを表示 / Show case create panel / Tampilkan panel pembuatan kasus
-      const region = regionData.find(r => r.prefecture === prefName);
-      selectedRegion = region ?? { prefecture: prefName, gapScore: null };
-      showCasePanel(prefName, region);
-
-      try {
-        // 都道府県クリックで intel_find_underserved_regions を呼び出す
-        // Call intel_find_underserved_regions on prefecture click
-        // Panggil intel_find_underserved_regions saat klik prefektur
-        await app.callServerTool({
-          name: "intel_find_underserved_regions",
-          arguments: { industry: selectedIndustry, prefecture: prefName },
-        });
-      } catch (e) {
+    g.addEventListener("mousemove", (e) => showTip(e.clientX, e.clientY));
+    g.addEventListener("mouseleave", () => { tooltip.style.display = "none"; });
+    g.addEventListener("click", () => handlePrefectureSelect(tile.name));
+    g.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        handlePrefectureSelect(tile.name);
       }
     });
-}
 
-async function init() {
-  try {
-    [d3, geoData] = await Promise.all([loadD3(), loadGeoJSON()]);
-  } catch (e) {
-    showError("地図データの読み込みに失敗しました。/ Failed to load map data.");
-    return;
+    svg.appendChild(g);
   }
-
-  // App bridge 初期化 / Initialize App bridge
-  app = new App({ name: "ssw-workforce-market-map", version: "0.1.0" });
-
-  app.onhostcontextchanged = (ctx) => {
-    if (ctx.theme) applyDocumentTheme(ctx.theme);
-    if (ctx.styles?.variables) applyHostStyleVariables(ctx.styles.variables);
-  };
-
-  app.ontoolresult = (result) => {
-    if (result.isError) {
-      showError("ツール実行エラー / Tool execution error");
-      return;
-    }
-    const data = result.structuredContent ?? (result.content?.[0]?.type === "text" ? JSON.parse(result.content[0].text) : null);
-    if (!data) return;
-
-    if (data.regions) {
-      // find_underserved_regions の結果
-      regionData = data.regions;
-      renderMap(regionData);
-      if (data.attribution) {
-        document.getElementById("attribution").textContent =
-          `出典: ${data.attribution.source}${data.attribution.asOf ? ` (${data.attribution.asOf})` : ""}`;
-      }
-    } else if (data.rows) {
-      // get_ssw_stats の結果（参考表示）
-      renderMap([]);
-    }
-  };
-
-  app.ontoolinput = (params) => {
-    const args = params.arguments;
-    if (args?.industry) {
-      selectedIndustry = String(args.industry);
-      document.getElementById("industry-badge").textContent = selectedIndustry;
-    }
-  };
-
-  await app.connect().catch(e => {
-    showLoading(false);
-    renderMap([]);
-  });
-
-  const ctx = app.getHostContext();
-  if (ctx?.theme) applyDocumentTheme(ctx.theme);
-  if (ctx?.styles?.variables) applyHostStyleVariables(ctx.styles.variables);
 }
 
-// ==========================================================================
-// Phase D-2: 案件作成パネル
-// Phase D-2: Case create panel
-// Phase D-2: Panel pembuatan kasus
-// ==========================================================================
+function updateActionCapabilities() {
+  const btn = document.getElementById("btn-create-case");
+  const note = document.getElementById("case-action-note");
+  const caps = app?.getHostCapabilities?.() || {};
+  const canSend = Boolean(caps.message || caps.updateModelContext);
+  if (!canSend && app) {
+    btn.disabled = true;
+    note.textContent = "このビュー（グローバル等）では会話への送信機能が利用できません。";
+    note.style.display = "block";
+  } else {
+    btn.disabled = false;
+    note.style.display = "none";
+  }
+}
+
 function showCasePanel(prefName, region) {
   const panel = document.getElementById("case-panel");
   document.getElementById("panel-pref-name").textContent = prefName;
-  document.getElementById("panel-gap-info").textContent = region
-    ? `Gap Score: ${region.gapScore.toFixed(1)} / 労働ギャップ: ${region.laborGap?.toFixed(0) ?? "—"}`
-    : "データなし";
+  const stat = statsByPref.get(prefName);
+  const parts = [];
+  if (region && region.gapScore != null) {
+    parts.push(`Gap Score: ${Number(region.gapScore).toFixed(1)}`);
+    if (region.laborGap != null) parts.push(`労働ギャップ: ${Number(region.laborGap).toFixed(0)}`);
+  }
+  if (stat) parts.push(`SSW: ${Number(stat.count).toLocaleString("ja-JP")}人`);
+  document.getElementById("panel-gap-info").textContent = parts.length ? parts.join(" / ") : "詳細データなし";
+  updateActionCapabilities();
   panel.style.display = "block";
 }
 
 function hideCasePanel() {
   document.getElementById("case-panel").style.display = "none";
   selectedRegion = null;
+  selectedPrefName = "";
+  document.querySelectorAll(".prefecture.selected").forEach(el => el.classList.remove("selected"));
+}
+
+async function init() {
+  const bridge = await createBridge();
+  app = bridge.app;
+
+  const applyThemeAndVars = (ctx) => {
+    if (!ctx) return;
+    if (ctx.theme) bridge.applyTheme(ctx.theme);
+    if (ctx.styles?.variables) bridge.applyVars(ctx.styles.variables);
+    renderMap(regionData);
+  };
+
+  app.onhostcontextchanged = (ctx) => applyThemeAndVars(ctx);
+
+  app.ontoolresult = (result) => {
+    if (result?.isError) {
+      showError("ツール実行エラー / Tool execution error");
+      return;
+    }
+    const data = extractToolData(result);
+    if (!data) return;
+
+    if (Array.isArray(data.regions)) {
+      regionData = data.regions;
+      if (!selectedIndustry && data.attribution?.note && data.attribution.note.length <= 24) {
+        selectedIndustry = String(data.attribution.note);
+        document.getElementById("industry-badge").textContent = selectedIndustry;
+      }
+      renderMap(regionData);
+      if (data.attribution) {
+        document.getElementById("attribution").textContent =
+          `出典: ${data.attribution.source}${data.attribution.asOf ? ` (${data.attribution.asOf})` : ""}`;
+      }
+    } else if (Array.isArray(data.rows)) {
+      for (const r of data.rows) {
+        if (r && r.prefecture && r.count != null) {
+          statsByPref.set(r.prefecture, r);
+        }
+      }
+      if (data.rows[0]?.industry && !selectedIndustry) {
+        selectedIndustry = String(data.rows[0].industry);
+        document.getElementById("industry-badge").textContent = selectedIndustry;
+      }
+      renderMap(regionData);
+    }
+  };
+
+  app.ontoolinput = (params) => {
+    const args = params?.arguments;
+    if (args?.industry) {
+      selectedIndustry = String(args.industry);
+      document.getElementById("industry-badge").textContent = selectedIndustry;
+    }
+  };
+
+  try {
+    await app.connect();
+    applyThemeAndVars(app.getHostContext());
+    updateActionCapabilities();
+  } catch {
+    showLoading(false);
+    renderMap(regionData);
+  }
 }
 
 document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("case-panel-close").addEventListener("click", hideCasePanel);
 
   document.getElementById("btn-create-case").addEventListener("click", async () => {
-    if (!selectedRegion || !selectedIndustry) return;
+    if (!selectedRegion) return;
+    const caps = app?.getHostCapabilities?.() || {};
+    if (!caps.message && !caps.updateModelContext) return;
+
     const btn = document.getElementById("btn-create-case");
+    const note = document.getElementById("case-action-note");
     btn.disabled = true;
-    btn.textContent = "作成中...";
+    btn.textContent = "送信中...";
+
+    const industryLabel = selectedIndustry || "未指定";
+    const pref = selectedRegion.prefecture;
+    const scoreStr = selectedRegion.gapScore != null ? Number(selectedRegion.gapScore).toFixed(1) : "—";
+    const laborStr = selectedRegion.laborGap != null ? Number(selectedRegion.laborGap).toFixed(0) : "—";
+    const contextText = [
+      `[Market Map Selection]`,
+      `Prefecture: ${pref}`,
+      `Industry: ${industryLabel}`,
+      `Gap Score: ${scoreStr}`,
+      `Labor Gap: ${laborStr}`,
+      selectedRegion.rationale ? `Rationale: ${selectedRegion.rationale}` : "",
+    ].filter(Boolean).join("\n");
 
     try {
-      // MCP App → standard-mcp-server の case_create ツールを呼び出す
-      // Call standard-mcp-server's case_create tool from MCP App
-      // Panggil tool case_create standard-mcp-server dari MCP App
-      await app.callServerTool({
-        name: "case_create",
-        arguments: {
-          industry: selectedIndustry,
-          target_prefecture: selectedRegion.prefecture,
-          intel_gap_score: selectedRegion.gapScore,
-          intel_source: "ssw-workforce-intel-mcp/market-map",
-        },
-      });
-      btn.textContent = "✓ 作成しました";
-      setTimeout(() => { btn.disabled = false; btn.textContent = "＋ 案件を作成 / Create Case"; }, 2000);
+      if (caps.updateModelContext) {
+        await app.updateModelContext({
+          content: [{ type: "text", text: contextText }],
+        });
+      }
+      if (caps.message) {
+        const msgRes = await app.sendMessage({
+          role: "user",
+          content: [{
+            type: "text",
+            text: `${pref}の${industryLabel}分野（Gap Score: ${scoreStr}）について、支部展開・支援案件の検討を進めてください。`,
+          }],
+        });
+        if (msgRes?.isError) throw new Error("ホストがメッセージ送信を拒否しました");
+      }
+      btn.textContent = "✓ 会話へ送信しました";
+      note.textContent = caps.message
+        ? "選択地域を会話に送信しました。"
+        : "選択地域のコンテキストを次のメッセージに添付しました。";
+      note.style.display = "block";
+      setTimeout(() => {
+        btn.disabled = false;
+        btn.textContent = "💬 会話に連携して案件検討";
+      }, 2000);
     } catch (e) {
       btn.disabled = false;
-      btn.textContent = "＋ 案件を作成 / Create Case";
+      btn.textContent = "💬 会話に連携して案件検討";
+      note.textContent = `送信エラー: ${escapeHtml(e?.message || "利用不可")}`;
+      note.style.display = "block";
     }
   });
+
+  const mapArea = document.getElementById("map-area");
+  if (typeof ResizeObserver !== "undefined" && mapArea) {
+    let rafId = 0;
+    const ro = new ResizeObserver(() => {
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => renderMap(regionData));
+    });
+    ro.observe(mapArea);
+  }
 });
 
 init();

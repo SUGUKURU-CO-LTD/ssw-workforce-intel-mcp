@@ -21,10 +21,97 @@ import { logger } from "./logging/pino-logger.js";
 const SESSION_TTL_MS = 4 * 60 * 60 * 1000;
 const REAPER_INTERVAL_MS = 5 * 60 * 1000;
 
+const DEFAULT_ALLOWED_ORIGINS = [
+  "https://claude.ai",
+  "https://claude.com",
+  "https://chatgpt.com",
+  "https://chat.openai.com",
+  "https://platform.openai.com",
+  "https://gemini.google.com",
+] as const;
+
+const LOCAL_ORIGIN_REGEX = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i;
+
+const DEFAULT_RATE_LIMIT_WINDOW_MS = 60_000;
+const DEFAULT_RATE_LIMIT_MAX = 120;
+const MAX_TRACKED_IPS = 10_000;
+
 const mcpTransports = new Map<string, WebStandardStreamableHTTPServerTransport>();
 const lastUsedTimestamps = new Map<string, number>();
 const activeStreamCounts = new Map<string, number>();
+const ipRequestTimestamps = new Map<string, number[]>();
 let reaperInterval: ReturnType<typeof setInterval> | null = null;
+
+function getConfiguredAllowedOrigins(): string[] {
+  const fromEnv = (process.env.ALLOWED_ORIGINS ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return [
+    ...new Set([
+      ...DEFAULT_ALLOWED_ORIGINS,
+      "http://localhost",
+      "http://127.0.0.1",
+      "https://localhost",
+      "https://127.0.0.1",
+      ...fromEnv,
+    ]),
+  ];
+}
+
+export function isAllowedOrigin(origin: string): boolean {
+  if (LOCAL_ORIGIN_REGEX.test(origin)) return true;
+  return getConfiguredAllowedOrigins().includes(origin);
+}
+
+function getClientIp(c: Context): string {
+  const xff = c.req.header("x-forwarded-for");
+  if (xff) {
+    const first = xff.split(",")[0]?.trim();
+    if (first) return first;
+  }
+  return c.req.header("x-real-ip")?.trim() || "unknown";
+}
+
+function checkRateLimit(ip: string): { allowed: boolean; retryAfterSec?: number } {
+  const maxRaw = process.env.MCP_RATE_LIMIT_MAX;
+  const windowRaw = process.env.MCP_RATE_LIMIT_WINDOW_MS;
+  const maxRequests = maxRaw !== undefined ? Number.parseInt(maxRaw, 10) : DEFAULT_RATE_LIMIT_MAX;
+  const windowMs =
+    windowRaw !== undefined ? Number.parseInt(windowRaw, 10) : DEFAULT_RATE_LIMIT_WINDOW_MS;
+
+  if (!Number.isFinite(maxRequests) || maxRequests <= 0 || !Number.isFinite(windowMs) || windowMs <= 0) {
+    return { allowed: true };
+  }
+
+  const now = Date.now();
+  const cutoff = now - windowMs;
+
+  if (ipRequestTimestamps.size > MAX_TRACKED_IPS) {
+    for (const [trackedIp, stamps] of ipRequestTimestamps.entries()) {
+      const fresh = stamps.filter((t) => t > cutoff);
+      if (fresh.length === 0) {
+        ipRequestTimestamps.delete(trackedIp);
+      } else {
+        ipRequestTimestamps.set(trackedIp, fresh);
+      }
+    }
+  }
+
+  const existing = ipRequestTimestamps.get(ip) ?? [];
+  const active = existing.filter((t) => t > cutoff);
+
+  if (active.length >= maxRequests) {
+    const oldest = active[0] ?? now;
+    const retryAfterSec = Math.max(1, Math.ceil((oldest + windowMs - now) / 1000));
+    ipRequestTimestamps.set(ip, active);
+    return { allowed: false, retryAfterSec };
+  }
+
+  active.push(now);
+  ipRequestTimestamps.set(ip, active);
+  return { allowed: true };
+}
 
 function incrementActiveStream(sessionId: string): void {
   activeStreamCounts.set(sessionId, (activeStreamCounts.get(sessionId) ?? 0) + 1);
@@ -47,9 +134,10 @@ function decrementActiveStream(sessionId: string): void {
  *
  * @param createServer - McpServer インスタンスを生成するファクトリ
  */
-export function createMcpSessionTransport(
+export async function createMcpSessionTransport(
   createServer: () => McpServer,
-): WebStandardStreamableHTTPServerTransport {
+  _extraOrigins?: string[],
+): Promise<WebStandardStreamableHTTPServerTransport> {
   const mcpServer = createServer();
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: () => randomUUID(),
@@ -64,15 +152,44 @@ export function createMcpSessionTransport(
       activeStreamCounts.delete(sessionId);
       logger.info({ sessionId }, "Intel MCP session closed");
     },
-    allowedOrigins: ["https://claude.ai", "https://chatgpt.com", "https://gemini.google.com"],
-    enableDnsRebindingProtection: true,
   });
-  mcpServer
-    .connect(transport as unknown as Parameters<typeof mcpServer.connect>[0])
-    .catch((err) => {
-      logger.error({ err }, "Intel MCP server connect failed");
-    });
+  try {
+    await mcpServer.connect(transport as unknown as Parameters<typeof mcpServer.connect>[0]);
+  } catch (err) {
+    logger.error({ err }, "Intel MCP server connect failed");
+    throw err;
+  }
   return transport;
+}
+
+const CORS_ALLOW_METHODS = "GET, POST, DELETE, OPTIONS";
+const CORS_ALLOW_HEADERS =
+  "Content-Type, Accept, Authorization, Mcp-Session-Id, MCP-Protocol-Version, Last-Event-ID";
+const CORS_EXPOSE_HEADERS = "Mcp-Session-Id";
+const CORS_MAX_AGE = "86400";
+
+function appendVaryOrigin(headers: Headers): void {
+  const existingVary = headers.get("Vary");
+  if (!existingVary) {
+    headers.set("Vary", "Origin");
+  } else if (!existingVary.toLowerCase().includes("origin")) {
+    headers.set("Vary", `${existingVary}, Origin`);
+  }
+}
+
+function withCorsHeaders(response: Response, origin: string | undefined): Response {
+  if (!origin || !isAllowedOrigin(origin)) {
+    return response;
+  }
+  const headers = new Headers(response.headers);
+  headers.set("Access-Control-Allow-Origin", origin);
+  headers.set("Access-Control-Expose-Headers", CORS_EXPOSE_HEADERS);
+  appendVaryOrigin(headers);
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
 }
 
 /**
@@ -96,26 +213,69 @@ export async function handleMcpRequest(
   c: Context,
   createServer: () => McpServer,
 ): Promise<Response> {
+  const origin = c.req.header("origin");
+  if (origin && !isAllowedOrigin(origin)) {
+    return jsonRpcError(403, -32000, `Invalid Origin header: ${origin}`);
+  }
+
+  if (c.req.method === "OPTIONS") {
+    const headers = new Headers({
+      "Access-Control-Allow-Methods": CORS_ALLOW_METHODS,
+      "Access-Control-Allow-Headers": CORS_ALLOW_HEADERS,
+      "Access-Control-Expose-Headers": CORS_EXPOSE_HEADERS,
+      "Access-Control-Max-Age": CORS_MAX_AGE,
+    });
+    if (origin) {
+      headers.set("Access-Control-Allow-Origin", origin);
+      appendVaryOrigin(headers);
+    }
+    return new Response(null, { status: 204, headers });
+  }
+
+  const rateLimit = checkRateLimit(getClientIp(c));
+  if (!rateLimit.allowed) {
+    return withCorsHeaders(
+      new Response(
+        JSON.stringify({ jsonrpc: "2.0", error: { code: -32000, message: "Rate limit exceeded" }, id: null }),
+        {
+          status: 429,
+          headers: {
+            "content-type": "application/json",
+            "retry-after": String(rateLimit.retryAfterSec ?? 60),
+          },
+        },
+      ),
+      origin,
+    );
+  }
+
   const sessionId = c.req.header("mcp-session-id");
 
   if (sessionId) {
     const existingTransport = mcpTransports.get(sessionId);
     if (!existingTransport) {
-      return jsonRpcError(404, -32001, "MCP session not found");
+      return withCorsHeaders(jsonRpcError(404, -32001, "MCP session not found"), origin);
     }
     lastUsedTimestamps.set(sessionId, Date.now());
 
     if (c.req.method === "GET") {
-      return handleLongLivedRequest(sessionId, existingTransport, c.req.raw);
+      return withCorsHeaders(
+        await handleLongLivedRequest(sessionId, existingTransport, c.req.raw),
+        origin,
+      );
     }
-    return existingTransport.handleRequest(c.req.raw);
+    return withCorsHeaders(await existingTransport.handleRequest(c.req.raw), origin);
   }
 
   if (c.req.method === "POST" && (await isInitializeRequest(c.req.raw))) {
-    return createMcpSessionTransport(createServer).handleRequest(c.req.raw);
+    const transport = await createMcpSessionTransport(createServer);
+    return withCorsHeaders(await transport.handleRequest(c.req.raw), origin);
   }
 
-  return jsonRpcError(400, -32000, "Mcp-Session-Id header is required after initialization");
+  return withCorsHeaders(
+    jsonRpcError(400, -32000, "Mcp-Session-Id header is required after initialization"),
+    origin,
+  );
 }
 
 /**
@@ -246,6 +406,7 @@ export function __clearSessions(): void {
   mcpTransports.clear();
   lastUsedTimestamps.clear();
   activeStreamCounts.clear();
+  ipRequestTimestamps.clear();
 }
 
 /**
@@ -299,6 +460,7 @@ export function startSessionReaper(): ReturnType<typeof setInterval> {
       logger.info({ evicted: expired.length }, "Intel MCP session reaper completed");
     }
   }, REAPER_INTERVAL_MS);
+  reaperInterval.unref();
 
   return reaperInterval;
 }

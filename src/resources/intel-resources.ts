@@ -1,10 +1,21 @@
-import { SSW_INDUSTRIES, SSW_PRIORITY_INDUSTRIES } from "../core/index.js";
+import {
+  type IntelEngine,
+  SSW_INDUSTRIES,
+  SSW_PRIORITY_INDUSTRIES,
+  SSW_QUOTA_CABINET_DECISION_DATE,
+  SSW_QUOTA_PERIOD,
+  SSW_TOTAL_FIVE_YEAR_QUOTA,
+} from "../core/index.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { ResourceTemplate } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { MinimumWageBundledCsvFetcher } from "../adapters/minimum-wage-bundled-csv-fetcher.js";
+import { getRegionalImmigrationBureau } from "../adapters/municipality-agri-fetcher.js";
+import { freshnessTracker } from "../freshness-tracker.js";
+import {
+  loadAgriCensus2025,
+  loadPrefecturePopulationMap,
+} from "../tools/official-data-cache.js";
 
-// 都道府県コード → 名前マッピング（JIS X 0401）
-// Prefecture code → name mapping (JIS X 0401)
-// Pemetaan kode prefektur → nama (JIS X 0401)
 const PREFECTURE_CODES: readonly { code: string; name: string }[] = [
   { code: "01", name: "北海道" },
   { code: "02", name: "青森県" },
@@ -55,24 +66,27 @@ const PREFECTURE_CODES: readonly { code: string; name: string }[] = [
   { code: "47", name: "沖縄県" },
 ];
 
+function safeGetMinWage(prefecture: string) {
+  try {
+    const fetcher = new MinimumWageBundledCsvFetcher();
+    return fetcher.getByPrefecture(prefecture)[0] ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Intel Resource Templates と Completion ハンドラを登録する。
- * Register Intel Resource Templates and Completion handlers.
- * Mendaftarkan Resource Templates dan handler Completion Intel.
+ * Intel Resource Templates + ライブ/キャッシュ済みサマリー JSON リソースを登録する。
  */
-export function registerIntelResources(server: McpServer): void {
-  // ------------------------------------------------------------------
-  // 都道府県別 SSW サマリー — Resource Template
-  // Per-prefecture SSW summary — Resource Template
-  // Ringkasan SSW per prefektur — Resource Template
-  // ------------------------------------------------------------------
+export function registerIntelResources(server: McpServer, engine?: IntelEngine): void {
+  // 1. 都道府県別 SSW・センサス・最賃・入管局サマリー — Resource Template
   server.registerResource(
     "intel-workforce-prefecture",
     new ResourceTemplate("intel://workforce/prefecture/{prefCode}", {
       list: () => ({
         resources: PREFECTURE_CODES.map(({ code, name }) => ({
           uri: `intel://workforce/prefecture/${code}`,
-          name: `${name} — SSW 市場サマリー / SSW Market Summary / Ringkasan Pasar SSW`,
+          name: `${name} — SSW・農業センサス・最賃・入管審査サマリー`,
           mimeType: "application/json",
         })),
       }),
@@ -82,12 +96,10 @@ export function registerIntelResources(server: McpServer): void {
     }),
     {
       description:
-        "都道府県コードに対応する SSW 市場サマリーを返す。" +
-        " Returns SSW market summary for the given prefecture code." +
-        " Mengembalikan ringkasan pasar SSW untuk kode prefektur yang diberikan.",
+        "都道府県コードに対応するライブ/キャッシュ済み SSW 在留者数・登録支援機関数・2025年農林業センサス・FY2026最低賃金・管轄入管局サマリー JSON を返す。",
       mimeType: "application/json",
     },
-    (_uri, variables) => {
+    async (_uri, variables) => {
       const prefCode = variables.prefCode as string;
       const pref = PREFECTURE_CODES.find((p) => p.code === prefCode);
       const uri = `intel://workforce/prefecture/${prefCode}`;
@@ -102,6 +114,28 @@ export function registerIntelResources(server: McpServer): void {
           ],
         };
       }
+
+      const census = loadAgriCensus2025();
+      const censusPref = census?.byPrefecture.get(pref.name) ?? null;
+      const population = loadPrefecturePopulationMap().get(pref.name)?.population ?? null;
+      const minWage = safeGetMinWage(pref.name);
+      const bureau = getRegionalImmigrationBureau(pref.name);
+
+      let sswAgriCount: number | null = null;
+      let supportOrgsCount: number | null = null;
+      if (engine) {
+        try {
+          const [ssw, comp] = await Promise.all([
+            engine.getSswStats({ industry: "農業", prefecture: pref.name }),
+            engine.getCompetitionDensity({ industry: "農業", prefecture: pref.name }),
+          ]);
+          sswAgriCount = ssw.rows.reduce((s, r) => s + r.count, 0);
+          supportOrgsCount = comp.rows.find((r) => r.prefecture === pref.name)?.supportOrgsCount ?? null;
+        } catch {
+          // Graceful fallback to static datasets
+        }
+      }
+
       return {
         contents: [
           {
@@ -111,16 +145,28 @@ export function registerIntelResources(server: McpServer): void {
               {
                 prefCode,
                 prefName: pref.name,
-                message:
-                  `intel_get_ssw_stats ツールに prefecture="${pref.name}" を指定して詳細データを取得してください。` +
-                  ` / Call intel_get_ssw_stats with prefecture="${pref.name}" to get detailed data.`,
-                availableTools: [
-                  "intel_get_ssw_stats",
-                  "intel_find_underserved_regions",
-                  "intel_compare_prefectures",
-                  "intel_get_competition_density",
-                  "intel_get_wage_by_industry",
-                ],
+                population2025: population,
+                sswAgricultureCount: sswAgriCount,
+                supportOrgsCount,
+                agriCensus2025: censusPref
+                  ? {
+                      coreAgriWorkers2025: censusPref.coreAgriWorkers2025,
+                      coreAgriWorkersChangePct: censusPref.coreAgriWorkersChangePct,
+                      averageAgeCoreAgri: censusPref.averageAgeCoreAgri,
+                      age65PlusRate: censusPref.age65PlusRate,
+                      managementEntities2025: censusPref.managementEntities2025,
+                    }
+                  : null,
+                minimumWageFy2026: minWage,
+                regionalImmigrationBureau: {
+                  bureau: bureau.bureau,
+                  officialName: bureau.officialName,
+                  coeAvgDays: bureau.coeAvgDays,
+                  statusChangeAvgDays: bureau.statusChangeAvgDays,
+                  febAprPeakBufferDays: bureau.febAprPeakBufferDays,
+                },
+                freshness: freshnessTracker.getAllStatuses(),
+                generatedAt: new Date().toISOString(),
               },
               null,
               2,
@@ -131,11 +177,7 @@ export function registerIntelResources(server: McpServer): void {
     },
   );
 
-  // ------------------------------------------------------------------
-  // 業界別メタデータ — Resource Template
-  // Per-industry metadata — Resource Template
-  // Metadata per industri — Resource Template
-  // ------------------------------------------------------------------
+  // 2. 業界別メタデータ + ライブ/キャッシュ枠消化状況 — Resource Template
   server.registerResource(
     "intel-workforce-industry",
     new ResourceTemplate("intel://workforce/industry/{industryCode}", {
@@ -152,12 +194,10 @@ export function registerIntelResources(server: McpServer): void {
     }),
     {
       description:
-        "業界コードに対応する SSW 分野メタデータを返す。★ は優先分野。" +
-        " Returns SSW industry metadata for the given industry code. ★ marks priority industries." +
-        " Mengembalikan metadata industri SSW untuk kode industri yang diberikan. ★ menandai industri prioritas.",
+        "業界コード（全19分野）に対応する SSW 分野メタデータ・2026年1月23日閣議決定枠・ライブ枠消化状況を返す。",
       mimeType: "application/json",
     },
-    (_uri, variables) => {
+    async (_uri, variables) => {
       const industryCode = variables.industryCode as string;
       const industry = SSW_INDUSTRIES.find((ind) => ind.estatCode === industryCode);
       const uri = `intel://workforce/industry/${industryCode}`;
@@ -172,6 +212,20 @@ export function registerIntelResources(server: McpServer): void {
           ],
         };
       }
+
+      let quotaStatusRow = null;
+      if (engine) {
+        try {
+          const qs = await engine.getQuotaStatus({
+            industry: industry.nameJa,
+            includeNew2024: true,
+          });
+          quotaStatusRow = qs.rows[0] ?? null;
+        } catch {
+          // Graceful fallback
+        }
+      }
+
       return {
         contents: [
           {
@@ -180,17 +234,65 @@ export function registerIntelResources(server: McpServer): void {
             text: JSON.stringify(
               {
                 ...industry,
+                cabinetDecisionDate: SSW_QUOTA_CABINET_DECISION_DATE,
+                quotaPeriod: SSW_QUOTA_PERIOD,
+                totalFiveYearQuotaAll19Fields: SSW_TOTAL_FIVE_YEAR_QUOTA,
+                liveQuotaStatus: quotaStatusRow,
                 priorityIndustries: SSW_PRIORITY_INDUSTRIES.map((p) => p.nameJa),
-                availableTools: [
-                  "intel_get_ssw_stats",
-                  "intel_find_underserved_regions",
-                  "intel_get_industry_growth",
-                  "intel_get_wage_by_visa_status",
-                  "intel_get_wage_by_industry",
-                  "intel_get_wage_by_industry_tenure",
-                  "intel_recommend_target_regions",
-                  "intel_get_competition_density",
-                ],
+                freshness: freshnessTracker.getAllStatuses(),
+                generatedAt: new Date().toISOString(),
+              },
+              null,
+              2,
+            ),
+          },
+        ],
+      };
+    },
+  );
+
+  // 3. 全体サマリーリソース（鮮度・19分野枠・2025センサス全国要約）
+  server.registerResource(
+    "intel-workforce-summary",
+    "intel://workforce/summary",
+    {
+      mimeType: "application/json",
+      description:
+        "Workforce Intel 全体のデータ鮮度・2026年1月23日閣議決定（19分野・805,700人）・2025年農林業センサス全国サマリー JSON。",
+    },
+    async () => {
+      const census = loadAgriCensus2025();
+      let quotaSummary = null;
+      if (engine) {
+        try {
+          const qs = await engine.getQuotaStatus({ includeNew2024: true });
+          quotaSummary = {
+            totalQuota: qs.totalQuota,
+            totalCurrent: qs.totalCurrent,
+            totalUtilizationRate: qs.totalUtilizationRate,
+            industryCount: qs.rows.length,
+            asOf: qs.asOf,
+          };
+        } catch {
+          // Fallback to static quota total
+        }
+      }
+
+      return {
+        contents: [
+          {
+            uri: "intel://workforce/summary",
+            mimeType: "application/json",
+            text: JSON.stringify(
+              {
+                cabinetDecisionDate: SSW_QUOTA_CABINET_DECISION_DATE,
+                quotaPeriod: SSW_QUOTA_PERIOD,
+                totalFiveYearQuota: SSW_TOTAL_FIVE_YEAR_QUOTA,
+                industriesCount: SSW_INDUSTRIES.length,
+                liveQuotaSummary: quotaSummary,
+                agriCensus2025National: census?.national ?? null,
+                freshness: freshnessTracker.getAllStatuses(),
+                generatedAt: new Date().toISOString(),
               },
               null,
               2,

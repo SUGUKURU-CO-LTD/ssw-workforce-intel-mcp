@@ -1,6 +1,6 @@
 # SSW Workforce Intelligence MCP Server
 
-A Model Context Protocol (MCP) server providing comprehensive workforce and labor market analysis for Specified Skilled Workers (SSW / 特定技能) in Japan. It aggregates and cross-analyzes public census databases (e-Stat, Ministry of Justice, MAFF, MHLW) with local scoring models.
+A Model Context Protocol (MCP) server providing comprehensive workforce market intelligence and operational planning for Specified Skilled Workers (SSW / 特定技能) in Japan — updated with **2026 official datasets** (ISA 2026-06-30, Cabinet Decision 2026-01-23 19 fields, MAFF 2025 Agricultural Census & 2024 Production Stats, MHLW FY2026 Minimum Wages & 2025 Wage Survey, ISA Sep 2026 COE Processing Times, JFT-Basic/ASAT, and KP2MI/SISKOP2MI).
 
 [日本語](#日本語) | [English](#english) | [Bahasa Indonesia](#bahasa-indonesia)
 
@@ -9,77 +9,106 @@ A Model Context Protocol (MCP) server providing comprehensive workforce and labo
 ## English
 
 ### Features
-- **Regional & Industry Analysis**: Retrieve detailed counts of active SSW residents by prefecture and industry.
-- **Labor Supply & Demand Gap**: Calculate gap scores between agricultural/industrial output and active support organizations.
-- **Competitive Landscape**: Check the density of support organizations per prefecture and locate underserved markets.
-- **Wage Insights**: Access historical wage progression, industry-specific wages, and local minimum wage premiums.
-- **Interactive UI (MCP Apps)**: Built-in rich dashboards including Market Map, Gap Bar Chart, and Command Center.
+- **29 Unconditionally Registered MCP Tools** (wrapped via unified `registerStandardTool` with `title`, `inputSchema`, `outputSchema`, `annotations`, Zod validation, and recursive Zero-PII guard).
+- **2026 Official Data Foundation**:
+  - **ISA (2026-06-30)**: 444,256 total SSW residents (SSW1: 425,961, SSW2: 18,295; Agriculture SSW1: 44,050; Indonesia share: 25.2%).
+  - **Cabinet Decision (2026-01-23)**: FY2024–2028 cap across **19 fields / 805,700 total** (Agriculture: 73,300; new 2026 fields: 物流倉庫, リネンサプライ, 資源循環).
+  - **MAFF 2025 Agricultural Census & 2024 Output**: 1,036,228 core farmers (-24.0%, avg age 67.7, 65+ ratio 69.6%) + 47-prefecture & 29-municipality output hubs.
+  - **MHLW FY2026 Minimum Wages & 2025 Wage Survey**: 47 prefectures (national weighted avg 1,177 JPY/h) + 令和7年 SSW scheduled monthly wage (221,400 JPY).
+  - **ISA Registry & COE Processing Times**: 11,900 active registered support orgs + regional bureau COE/change averages & Feb–Apr `+15d` peak buffer.
+- **Sugukuru Operational Suite (4 v2 Tools)**:
+  - `intel_simulate_dispatch_unit_economics`: Unit economics, 休業手当 (Labor Standards Act Art. 12/26), Worker Dispatch Act Art. 23(5) disclosed margin, billing rate solver `B*`, FY2026 minimum wage compliance, and Farmer ROI.
+  - `intel_generate_sales_pitch_pack`: Citation-backed JSON & Markdown sales pitch deck for farm owners, agri corps, and JA unions.
+  - `intel_optimize_dispatch_relay`: 12-month crop × climate relay optimizer, saved 休業手当 estimator, 65–70% base / 30–35% relay portfolio balance, and `dispatch_change` 14-day filing deadlines.
+  - `intel_plan_recruitment_leadtime`: Reverse-schedule planner across `lombok_lpk` (165–245d), `domestic_transfer` (75–95d, work prohibited before approval), and `internal_relay` (7–14d, `dispatch_change` within 14d after startDate).
+- **Zero-PII Cross-MCP Prompts (6 Prompts)**: `workforce_briefing`, `recruitment_strategy`, `compare_industries`, `weekly_sales_pipeline_review`, `zero_standby_relay_ops`, and `executive_branch_and_lpk_review`.
+- **Interactive MCP App UIs**: `market-map.html`, `gap-dashboard.html`, `stats-table.html`, and `intel-command.html`.
 
-### Quick Start
-```bash
+### All 29 Tools
+
+| Category | Tools |
+|---|---|
+| Demographics & Quotas | `intel_get_ssw_stats`, `intel_get_quota_status`, `intel_get_industry_growth`, `intel_get_regional_dashboard`, `intel_compare_prefectures`, `intel_compare_kyushu_prefectures` |
+| Supply & Demand | `intel_find_underserved_regions`, `intel_recommend_target_regions`, `intel_forecast_ssw_demand`, `intel_get_indonesian_supply`, `intel_get_sending_org_capacity` |
+| Competition & Branch Scoring | `intel_get_competition_density`, `intel_find_branch_candidates`, `intel_find_branch_candidates_v2`, `intel_competitor_intel` |
+| Wages, Output & Subsidies | `intel_get_wage_by_visa_status`, `intel_get_wage_by_industry`, `intel_get_wage_by_industry_tenure`, `intel_get_agricultural_output`, `intel_get_minimum_wage_premium`, `intel_find_subsidies_for_employer`, `intel_find_business_opportunities`, `intel_get_decision_brief`, `intel_validate_hypothesis`, `intel_generate_insight_article` |
+| Sugukuru Operations (v2) | `intel_simulate_dispatch_unit_economics`, `intel_generate_sales_pitch_pack`, `intel_optimize_dispatch_relay`, `intel_plan_recruitment_leadtime` |
+
+### Quick Start (Windows PowerShell & macOS/Linux)
+```powershell
 # Install dependencies
-pnpm install
+npx -y pnpm install
 
-# Build
-pnpm run build
+# Validate 16 bundled official datasets
+npx -y pnpm run ingest:validate
 
-# Start Hono server (port 8081)
-pnpm run start
+# Typecheck & test
+npx -y pnpm run typecheck
+npx -y pnpm run test
+
+# Build & start Hono server (port 8081)
+npx -y pnpm run build
+npx -y pnpm run start
 ```
 
+### Zero-PII Cross-MCP Usage
+When combining internal CRM/ATS/ERP MCPs (e.g., `sugukuru-data`) with `ssw-workforce-intel-mcp`:
+- **Never** pass personal names, passport numbers, residence card IDs, MyNumber, 16-digit Indonesian NIK, phone numbers, or email addresses.
+- Aggregate internal records into anonymous counts (`standbyHeadcount`, `activeSiteCohorts[].staffCount`, `openDealDemands[].requestedCount`, `prefecture`, `municipality`, `cropTypes`, `hourlyRateYen`).
+- All 29 tools enforce recursive `containsPiiInValue()` inspection and reject PII inputs with `isError: true`.
+
 ### Environment Variables
-- `ESTAT_APP_ID`: e-Stat API Application ID (optional, falls back to local CSVs if omitted).
-- `PORT`: Server port (default: 8081).
-- `SLACK_WEBHOOK_URL`: Optional Slack webhook for error alerts.
+- `ESTAT_APP_ID`: e-Stat API Application ID (optional; falls back to 2026-06 bundled CSVs with `degraded: true` metadata).
+- `PUBLIC_MCP_JP_GATEWAY_URL`: Optional gateway URL for J-Grants / JP Bids / NTA Corporate Number API.
+- `PORT`: Server port (default: `8081`).
+- `INTEL_MCP_BEARER_TOKEN`: Optional Bearer token for `/mcp` HTTP endpoints.
+- `ALLOWED_ORIGINS`: Comma-separated allowed CORS origins (default allows `localhost` / `127.0.0.1`).
+- `SLACK_WEBHOOK_URL`: Optional Slack webhook for fetch-failure alerts.
 
 ---
 
 ## 日本語
 
-特定技能（SSW）在留外国人の労働力市場分析を提供する Model Context Protocol (MCP) サーバーです。出入国在留管理庁、農林水産省、厚生労働省などの公的統計（e-Stat）データを統合・分析し、地域・分野別の需給ギャップ、支援機関の競合密度、賃金水準の予測値などを提供します。
+日本の特定技能（SSW）労働市場分析およびスグクル農業派遣オペレーションを支援する Model Context Protocol (MCP) サーバー（**全29ツール・2026年最新公式統計対応**）です。
 
-### 特長
-- **地域・分野統計**: 都道府県別・特定技能分野別の在留者数を取得。
-- **需給ギャップ分析**: 地域の生産力と外国人受入状況から手薄なエリア（ギャップ）を可視化。
-- **競合分析**: 都道府県ごとの登録支援機関数と在留外国人数の比率から、市場の競合密度を計算。
-- **賃金インサイト**: 在留資格別・産業別の平均賃金推移、地域最低賃金との比較プレミアムの算出。
-- **インタラクティブUI (MCP Apps)**: D3.jsによる市場マップ、ギャップチャート、戦略司令塔ダッシュボードを内蔵。
+### 主な特長
+- **2026年最新公式データ統合**:
+  - **出入国在留管理庁（2026年6月末）**: 特定技能合計 444,256人（1号 425,961人・2号 18,295人、農業1号 44,050人、インドネシア比率 25.2%）。
+  - **令和8年1月23日閣議決定**: 令和6〜10年度 **19分野・合計805,700人枠**（農業 73,300人、新設: 物流倉庫・リネンサプライ・資源循環）。
+  - **農林水産省 2025年農林業センサス & 令和6年農業産出額**: 基幹的農業従事者 1,036,228人（-24.0%・平均67.7歳・65歳以上69.6%）＋47都道府県・主要市町村別産出額。
+  - **厚生労働省 令和8年度（FY2026）地域別最低賃金 & 令和7年賃金構造基本統計調査**: 全国加重平均1,177円＋特定技能月給 221,400円。
+  - **入管庁 審査処理期間（2026年9月）・登録支援機関登録簿（11,900機関）・KP2MI / JFT-Basic / ASAT 公式試験結果**。
+- **スグクル実務直結 4 新ツール**:
+  1. `intel_simulate_dispatch_unit_economics`: 稼働率・労基法休業手当・派遣法第23条第5項マージン率・目標利益率請求単価 B*・最賃遵守・農家ROIを一括試算。
+  2. `intel_generate_sales_pitch_pack`: 2025センサス・市町村産出額・農業派遣特例（3点セット/協議会/月1回巡回代行）・KP2MIロンボク・FY2026補助金（社労士法注記付）入りの提案JSON & Markdownデッキ生成。
+  3. `intel_optimize_dispatch_relay`: 通年型65–70%×季節型30–35%の12か月労働強度マトリクスで待機ゼロ化リレーと `dispatch_change`（異動日から14日以内随時届出）を算出。
+  4. `intel_plan_recruitment_leadtime`: ロンボクLPK（165〜245日）・国内転職（75〜95日・許可前就労不可）・社内リレー（7〜14日・開始後14日以内届出）を地方入管局COE日数＋2〜4月+15日バッファで逆算。
+- **Zero-PII Cross-MCP 運用**: 全29ツールが `containsPiiInValue()` による再帰的個人情報チェック（パスポート・在留カード・マイナンバー・16桁NIK・電話・メール拒否）を標準搭載。
 
-### 起動方法
-```bash
-# 依存関係のインストール
-pnpm install
-
-# ビルド
-pnpm run build
-
-# Honoサーバー起動 (ポート8081)
-pnpm run start
+### 起動・検証コマンド（Windows 対応）
+```powershell
+npx -y pnpm install
+npx -y pnpm run ingest:validate
+npx -y pnpm run typecheck
+npx -y pnpm run test
+npx -y pnpm run build
+npx -y pnpm run start
 ```
 
 ---
 
 ## Bahasa Indonesia
 
-Server Model Context Protocol (MCP) yang menyediakan analisis komprehensif pasar tenaga kerja untuk Pekerja Terampil Khusus (SSW / Tokutei Ginou) di Jepang. Server ini menggabungkan dan menganalisis statistik publik (e-Stat, Imigrasi Jepang, MAFF, MHLW) dengan model penilaian lokal.
+Server Model Context Protocol (MCP) untuk analisis pasar tenaga kerja Pekerja Terampil Khusus (SSW / Tokutei Ginou) Jepang dan operasional penempatan sektor pertanian Sugukuru (**29 tool**, data resmi 2026: ISA 2026-06-30, Keputusan Kabinet 2026-01-23 19 bidang / kuota 805.700, Sensus Pertanian MAFF 2025, Upah Minimum FY2026 MHLW, KP2MI/SISKOP2MI, JFT-Basic & ASAT).
 
-### Fitur Utama
-- **Analisis Wilayah & Industri**: Mendapatkan jumlah penduduk SSW aktif per prefektur dan bidang industri.
-- **Kesenjangan Pasokan & Permintaan**: Menghitung skor kesenjangan antara output produksi dan organisasi pendukung aktif.
-- **Analisis Kepadatan Kompetisi**: Memeriksa kepadatan organisasi pendukung terdaftar per prefektur.
-- **Informasi Upah**: Akses tren upah historis pekerja asing dan premium terhadap Upah Minimum Regional (UMR).
-- **UI Interaktif (MCP Apps)**: Dashboard visual D3.js terintegrasi seperti Peta Pasar, Grafik Batang, dan Pusat Komando.
-
-### Cara Menjalankan
-```bash
-# Instalasi dependensi
-pnpm install
-
-# Bangun proyek
-pnpm run build
-
-# Jalankan server Hono (port 8081)
-pnpm run start
+### Perintah Cepat (Windows & Linux/macOS)
+```powershell
+npx -y pnpm install
+npx -y pnpm run ingest:validate
+npx -y pnpm run typecheck
+npx -y pnpm run test
+npx -y pnpm run build
+npx -y pnpm run start
 ```
 
 ---

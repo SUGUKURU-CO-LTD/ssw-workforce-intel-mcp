@@ -1,5 +1,57 @@
 import type { SswStatsRow, UnderservedRegion } from "../types/intel.js";
 import type { LaborStats, SupportOrgStats } from "./data-fetcher.js";
+import { getPrefecturePopulation } from "./prefectures.js";
+
+/** 非農業分野の総就業者に対する標準産業シェア（industryWorkers 未指定時の推計用） */
+const NON_AGRI_WORKFORCE_SHARE: Record<string, number> = {
+  介護: 0.08,
+  ビルクリーニング: 0.03,
+  工業製品製造業: 0.15,
+  建設: 0.08,
+  "造船・舶用工業": 0.01,
+  自動車整備: 0.02,
+  航空: 0.01,
+  宿泊: 0.03,
+  漁業: 0.01,
+  飲食料品製造業: 0.05,
+  外食業: 0.06,
+  自動車運送業: 0.04,
+  鉄道: 0.01,
+  林業: 0.01,
+  木材産業: 0.01,
+  物流倉庫: 0.04,
+  リネンサプライ: 0.01,
+  資源循環: 0.01,
+};
+
+function resolveRelevantWorkers(labor: LaborStats, industry?: string): number {
+  if (labor.industryWorkers !== undefined) {
+    return labor.industryWorkers;
+  }
+  if (!industry || industry === "農業") {
+    return labor.agriculturalWorkers;
+  }
+  const share = NON_AGRI_WORKFORCE_SHARE[industry] ?? 0.05;
+  return Math.round(labor.totalWorkers * share);
+}
+
+/**
+ * 人口10万人あたりの登録支援機関数（線形密度）を算出する。
+ * Computes linear registered support organization density per 100k population.
+ */
+export function computeSupportOrgDensity(
+  support: SupportOrgStats | undefined,
+  prefecture: string,
+): number {
+  if (!support || support.registeredOrgCount <= 0) return 0;
+  const derivedPopulation =
+    support.population ??
+    (support.populationPerOrg > 0
+      ? support.registeredOrgCount * support.populationPerOrg
+      : getPrefecturePopulation(prefecture));
+  if (derivedPopulation <= 0) return 0;
+  return support.registeredOrgCount / Math.max(0.1, derivedPopulation / 100_000);
+}
 
 /**
  * 労働力 × 外国人依存度 × 支援機関密度のクロス分析を行う純粋関数。
@@ -10,6 +62,7 @@ export function calculateGap(
   laborStats: LaborStats[],
   sswStats: SswStatsRow[],
   supportOrgStats: SupportOrgStats[],
+  options?: { industry?: string },
 ): UnderservedRegion[] {
   const sswByPrefecture = new Map<string, number>();
   for (const row of sswStats) {
@@ -28,16 +81,15 @@ export function calculateGap(
     const sswCount = sswByPrefecture.get(labor.prefecture) ?? 0;
     const support = supportByPrefecture.get(labor.prefecture);
 
+    const relevantWorkers = resolveRelevantWorkers(labor, options?.industry);
     const laborGap =
       labor.totalWorkers > 0
-        ? Math.max(0, labor.agriculturalWorkers * labor.ageOver60Rate - sswCount)
+        ? Math.max(0, relevantWorkers * labor.ageOver60Rate - sswCount)
         : 0;
 
     const foreignDependencyRate = labor.totalWorkers > 0 ? sswCount / labor.totalWorkers : 0;
 
-    const supportOrgDensity = support
-      ? support.registeredOrgCount / Math.max(1, support.populationPerOrg / 10000)
-      : 0;
+    const supportOrgDensity = computeSupportOrgDensity(support, labor.prefecture);
 
     const gapScore = computeGapScore(
       laborGap,
@@ -75,7 +127,8 @@ function computeGapScore(
   const laborGapNorm = Math.min(laborGap / 5000, 1) * 40;
   const agingFactor = Math.min(ageOver60Rate, 1) * 25;
   const lowDependencyFactor = Math.max(0, 1 - foreignDependencyRate * 10) * 20;
-  const lowSupportFactor = Math.max(0, 1 - supportOrgDensity) * 15;
+  // 人口10万人あたり10機関以上で充足(0点)、0機関で最大不足(15点)
+  const lowSupportFactor = Math.max(0, 1 - supportOrgDensity / 10) * 15;
 
   return Math.min(
     100,
@@ -100,7 +153,7 @@ function buildRationale(
   if (foreignDependencyRate < 0.05) {
     parts.push("外国人依存度が低く参入余地あり");
   }
-  if (supportOrgDensity < 0.5) {
+  if (supportOrgDensity < 5) {
     parts.push("支援機関密度が低い");
   }
 

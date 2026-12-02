@@ -12,13 +12,15 @@
     "package.json"
   ],
   "scripts": {
-    "build": "tsc -b && cp -r src/ui dist/ui && cp -r src/data dist/data || true",
+    "build": "tsc -b && node -e \"import('node:fs').then(fs=>{fs.cpSync('src/ui','dist/ui',{recursive:true});fs.cpSync('src/data','dist/data',{recursive:true});if(fs.existsSync('docs/submission/assets'))fs.cpSync('docs/submission/assets','dist/data/submission',{recursive:true});})\"",
     "dev": "tsx watch src/index.ts",
     "start": "node dist/index.js",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "typecheck": "tsc --noEmit",
-    "clean": "rm -rf dist"
+    "clean": "node -e \"import('node:fs').then(fs=>fs.rmSync('dist',{recursive:true,force:true}))\"",
+    "ingest:validate": "tsx scripts/ingest-official-data.ts --validate-only",
+    "release:check": "tsx scripts/verify-public-release.ts"
   },
   "dependencies": {
     "@hono/node-server": "^2.0.1",

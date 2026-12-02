@@ -1,62 +1,158 @@
 <!DOCTYPE html>
 <!--
-  Workforce Intel — 統計テーブル (フィルタ可能)
-  Workforce Intel — Statistics Table (Filterable)
-  Workforce Intel — Tabel Statistik (Dapat Difilter)
+  Workforce Intel — 統計テーブル (フィルタ可能・CSP安全・インラインRPCフォールバック対応)
+  Workforce Intel — Statistics Table (Filterable, CSP-safe with inline JSON-RPC fallback)
+  Workforce Intel — Tabel Statistik (Dapat Difilter, Aman CSP dengan fallback JSON-RPC)
 -->
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="light dark">
-  <title>Workforce Intel — 統計テーブル</title>
-  <script type="importmap">
-  {
-    "imports": {
-      "@modelcontextprotocol/ext-apps": "https://cdn.jsdelivr.net/npm/@modelcontextprotocol/ext-apps@1.7.1/dist/src/app-with-deps.js"
-    }
-  }
-  </script>
+  <title>日本の外国人雇用・賃金と単価データ — 統計テーブル</title>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     :root {
-      --bg: #fff; --fg: #1a1a2e; --accent: #e76f51;
-      --muted: #6b7280; --border: #e5e7eb; --row-alt: #f8fafc;
-      font-family: system-ui, -apple-system, sans-serif; font-size: 13px;
+      --bg-primary: var(--color-background-primary, #ffffff);
+      --bg-secondary: var(--color-background-secondary, #f8fafc);
+      --fg-primary: var(--color-text-primary, #1a1a2e);
+      --fg-secondary: var(--color-text-secondary, #475569);
+      --fg-muted: var(--color-text-tertiary, #6b7280);
+      --border-primary: var(--color-border-primary, #e5e7eb);
+      --accent: #e76f51;
+      --row-hover: rgba(231, 111, 81, 0.08);
+      --badge-bg: rgba(231, 111, 81, 0.14);
+      font-family: var(--font-sans, system-ui, -apple-system, sans-serif);
+      font-size: 13px;
     }
+
     @media (prefers-color-scheme: dark) {
-      :root { --bg: #0f172a; --fg: #e2e8f0; --border: #334155; --row-alt: #1e293b; }
+      :root:not([data-theme="light"]) {
+        --bg-primary: var(--color-background-primary, #0f172a);
+        --bg-secondary: var(--color-background-secondary, #1e293b);
+        --fg-primary: var(--color-text-primary, #e2e8f0);
+        --fg-secondary: var(--color-text-secondary, #cbd5e1);
+        --fg-muted: var(--color-text-tertiary, #94a3b8);
+        --border-primary: var(--color-border-primary, #334155);
+        --row-hover: rgba(231, 111, 81, 0.14);
+      }
     }
-    body { background: var(--bg); color: var(--fg); }
-    #container { display: flex; flex-direction: column; min-height: 100vh; }
-    #toolbar { padding: 10px 14px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-    #toolbar h1 { font-size: 13px; font-weight: 700; white-space: nowrap; }
-    #search { flex: 1; min-width: 140px; border: 1px solid var(--border); border-radius: 6px; padding: 5px 10px; background: var(--bg); color: var(--fg); font-size: 12px; }
-    #search:focus { outline: 2px solid var(--accent); }
-    #row-count { font-size: 11px; color: var(--muted); white-space: nowrap; }
-    #table-wrapper { flex: 1; overflow: auto; }
-    table { width: 100%; border-collapse: collapse; }
-    thead { position: sticky; top: 0; background: var(--bg); z-index: 1; }
-    th { padding: 8px 12px; text-align: left; font-size: 11px; font-weight: 600; color: var(--muted); border-bottom: 2px solid var(--border); cursor: pointer; user-select: none; white-space: nowrap; }
-    th:hover { color: var(--fg); }
-    th .sort-icon { margin-left: 4px; opacity: 0.5; }
+
+    :root[data-theme="dark"], html.dark :root {
+      --bg-primary: var(--color-background-primary, #0f172a);
+      --bg-secondary: var(--color-background-secondary, #1e293b);
+      --fg-primary: var(--color-text-primary, #e2e8f0);
+      --fg-secondary: var(--color-text-secondary, #cbd5e1);
+      --fg-muted: var(--color-text-tertiary, #94a3b8);
+      --border-primary: var(--color-border-primary, #334155);
+      --row-hover: rgba(231, 111, 81, 0.14);
+    }
+
+    body {
+      background: var(--bg-primary);
+      color: var(--fg-primary);
+      font-family: var(--font-sans, system-ui, -apple-system, sans-serif);
+      line-height: 1.4;
+    }
+    #container {
+      display: flex;
+      flex-direction: column;
+      min-height: 100%;
+      width: 100%;
+    }
+    #toolbar {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border-primary);
+      background: var(--bg-secondary);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    #toolbar h1 { font-size: 13px; font-weight: 700; white-space: nowrap; color: var(--fg-primary); }
+    #search {
+      flex: 1;
+      min-width: 150px;
+      border: 1px solid var(--border-primary);
+      border-radius: 6px;
+      padding: 5px 10px;
+      background: var(--bg-primary);
+      color: var(--fg-primary);
+      font-size: 12px;
+    }
+    #search:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+    #row-count { font-size: 11px; color: var(--fg-muted); white-space: nowrap; }
+    #table-wrapper {
+      flex: 1;
+      overflow-x: auto;
+      overflow-y: auto;
+      max-height: 620px;
+    }
+    table { width: 100%; border-collapse: collapse; min-width: 360px; }
+    thead { position: sticky; top: 0; background: var(--bg-primary); z-index: 1; }
+    th {
+      padding: 8px 12px;
+      text-align: left;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--fg-secondary);
+      border-bottom: 2px solid var(--border-primary);
+      cursor: pointer;
+      user-select: none;
+      white-space: nowrap;
+    }
+    th:hover { color: var(--fg-primary); }
+    th .sort-icon { margin-left: 4px; opacity: 0.45; display: inline-block; width: 1em; text-align: center; }
     th.sorted .sort-icon { opacity: 1; color: var(--accent); }
-    td { padding: 7px 12px; border-bottom: 1px solid var(--border); }
-    tr:nth-child(even) td { background: var(--row-alt); }
-    tr:hover td { background: rgba(231,111,81,0.08); }
+    th.count-cell { text-align: right; }
+    td { padding: 7px 12px; border-bottom: 1px solid var(--border-primary); color: var(--fg-primary); }
+    tr:nth-child(even) td { background: var(--bg-secondary); }
+    tr:hover td { background: var(--row-hover); }
     .count-cell { text-align: right; font-variant-numeric: tabular-nums; }
-    .industry-badge { background: rgba(231,111,81,0.15); color: var(--accent); padding: 1px 6px; border-radius: 10px; font-size: 11px; font-weight: 600; }
-    #no-data { text-align: center; padding: 40px; color: var(--muted); display: none; }
-    #loading { text-align: center; padding: 40px; color: var(--muted); }
-    .spinner { display: inline-block; width: 20px; height: 20px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; vertical-align: middle; margin-right: 8px; }
+    .industry-badge {
+      background: var(--badge-bg);
+      color: var(--accent);
+      padding: 2px 7px;
+      border-radius: 10px;
+      font-size: 11px;
+      font-weight: 600;
+      display: inline-block;
+    }
+    #no-data { text-align: center; padding: 32px 16px; color: var(--fg-muted); display: none; line-height: 1.6; }
+    #loading { text-align: center; padding: 32px 16px; color: var(--fg-muted); }
+    .spinner {
+      display: inline-block;
+      width: 18px;
+      height: 18px;
+      border: 2px solid var(--border-primary);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      vertical-align: middle;
+      margin-right: 8px;
+    }
     @keyframes spin { to { transform: rotate(360deg); } }
-    #attribution { padding: 8px 14px; font-size: 10px; color: var(--muted); border-top: 1px solid var(--border); text-align: right; }
+    #attribution {
+      padding: 8px 14px;
+      font-size: 10px;
+      color: var(--fg-muted);
+      border-top: 1px solid var(--border-primary);
+      background: var(--bg-secondary);
+      text-align: right;
+      word-break: break-word;
+    }
+    @media (max-width: 520px) {
+      th, td { padding: 6px 8px; font-size: 12px; }
+    }
   </style>
 </head>
 <body>
 <div id="container">
   <div id="toolbar">
-    <h1>SSW 在留者統計テーブル</h1>
+    <div>
+      <h1>日本の外国人雇用・賃金と単価データ — SSW 在留者統計テーブル</h1>
+      <div style="font-size:11px;color:var(--fg-muted)">Japan Foreign Workforce Wage &amp; Pricing Data — 47都道府県・特定技能19分野</div>
+    </div>
     <input id="search" type="search" placeholder="都道府県・分野で絞り込み…" aria-label="フィルタ">
     <span id="row-count"></span>
   </div>
@@ -64,20 +160,16 @@
     <div id="loading"><span class="spinner"></span>データを待機中…（AI がツールを呼ぶと即時表示）</div>
     <div id="no-data">
       データがありません。<br>
-      AI（Claude / ChatGPT など）に<br>
-      <strong>「特定技能の農業分野の在留者統計を教えて」</strong><br>
-      と話しかけて <code>intel_get_ssw_stats</code> ツールを実行してください。<br>
-      ツール結果がここにタイミングよく表示されます。
-      <!-- English: No data. Ask AI to run the tool with e.g. "Show SSW stats for agriculture". Result will appear at the right timing. -->
-      <!-- Bahasa: Tidak ada data. Minta AI menjalankan tool, misal "Tampilkan statistik SSW pertanian". Hasil akan muncul tepat waktu. -->
+      AI に <strong>「特定技能の農業分野の在留者統計を教えて」</strong> と話しかけて
+      <code>intel_get_ssw_stats</code> ツールを実行してください。
     </div>
     <table id="stats-table" style="display:none">
       <thead>
         <tr>
-          <th data-col="prefecture">都道府県<span class="sort-icon">↕</span></th>
-          <th data-col="industry">分野<span class="sort-icon">↕</span></th>
-          <th data-col="count" class="count-cell">在留者数<span class="sort-icon">↕</span></th>
-          <th data-col="asOf">基準日<span class="sort-icon">↕</span></th>
+          <th data-col="prefecture" class="sorted" aria-sort="ascending">都道府県<span class="sort-icon">↑</span></th>
+          <th data-col="industry" aria-sort="none">分野<span class="sort-icon">↕</span></th>
+          <th data-col="count" class="count-cell" aria-sort="none">在留者数<span class="sort-icon">↕</span></th>
+          <th data-col="asOf" aria-sort="none">基準日<span class="sort-icon">↕</span></th>
         </tr>
       </thead>
       <tbody id="table-body"></tbody>
@@ -86,11 +178,7 @@
   <div id="attribution"></div>
 </div>
 <script type="module">
-// 統計テーブル MCP App — Pure Vanilla JS + ext-apps App bridge
-// Statistics Table MCP App — Pure Vanilla JS + ext-apps App bridge
-// App Tabel Statistik MCP — Pure Vanilla JS + ext-apps App bridge
-import { App, applyDocumentTheme, applyHostStyleVariables } from "@modelcontextprotocol/ext-apps";
-
+// 統計テーブル MCP App — ext-apps + zero-dependency inline JSON-RPC postMessage fallback
 let allRows = [];
 let sortCol = "prefecture";
 let sortDir = 1;
@@ -104,30 +192,58 @@ const rowCountEl = document.getElementById("row-count");
 const attributionEl = document.getElementById("attribution");
 
 function escapeHtml(s) {
-  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function tryParseJson(text) {
+  if (typeof text !== "string") return null;
+  try { return JSON.parse(text); } catch { return null; }
+}
+
+function extractToolData(result) {
+  if (!result || result.isError) return null;
+  if (result.structuredContent && typeof result.structuredContent === "object") {
+    return result.structuredContent;
+  }
+  const textBlock = Array.isArray(result.content)
+    ? result.content.find(c => c && c.type === "text" && typeof c.text === "string")
+    : null;
+  return textBlock ? tryParseJson(textBlock.text) : null;
 }
 
 function renderTable() {
-  const q = searchInput.value.toLowerCase();
+  const q = searchInput.value.trim().toLowerCase();
   const rows = allRows.filter(r =>
-    (!q || r.prefecture.toLowerCase().includes(q) || r.industry.toLowerCase().includes(q))
+    !q ||
+    String(r.prefecture ?? "").toLowerCase().includes(q) ||
+    String(r.industry ?? "").toLowerCase().includes(q) ||
+    String(r.asOf ?? "").toLowerCase().includes(q)
   );
 
-  // ソート / Sort
   rows.sort((a, b) => {
-    const av = a[sortCol], bv = b[sortCol];
-    if (typeof av === "number") return (av - bv) * sortDir;
-    return String(av).localeCompare(String(bv), "ja") * sortDir;
+    const av = a[sortCol];
+    const bv = b[sortCol];
+    if (typeof av === "number" && typeof bv === "number") return (av - bv) * sortDir;
+    return String(av ?? "").localeCompare(String(bv ?? ""), "ja") * sortDir;
   });
 
-  tableBody.innerHTML = rows.map(r => `
-    <tr>
-      <td>${escapeHtml(r.prefecture)}</td>
-      <td><span class="industry-badge">${escapeHtml(r.industry)}</span></td>
-      <td class="count-cell">${Number(r.count).toLocaleString("ja-JP")}</td>
-      <td>${escapeHtml(r.asOf)}</td>
-    </tr>
-  `).join("");
+  tableBody.innerHTML = rows.map(r => {
+    const countNum = Number(r.count);
+    const countText = Number.isFinite(countNum) ? countNum.toLocaleString("ja-JP") : "—";
+    return `
+      <tr>
+        <td>${escapeHtml(r.prefecture)}</td>
+        <td><span class="industry-badge">${escapeHtml(r.industry)}</span></td>
+        <td class="count-cell">${escapeHtml(countText)}</td>
+        <td>${escapeHtml(r.asOf)}</td>
+      </tr>
+    `;
+  }).join("");
 
   rowCountEl.textContent = rows.length === allRows.length
     ? `${rows.length} 件`
@@ -136,7 +252,9 @@ function renderTable() {
 
 function showData(rows, attribution) {
   loadingEl.style.display = "none";
-  if (!rows || rows.length === 0) {
+  if (!Array.isArray(rows) || rows.length === 0) {
+    allRows = [];
+    rowCountEl.textContent = "0 件";
     noDataEl.style.display = "block";
     statsTable.style.display = "none";
     return;
@@ -147,60 +265,220 @@ function showData(rows, attribution) {
   renderTable();
 
   if (attribution) {
-    attributionEl.textContent = `出典: ${attribution.source}${attribution.asOf ? ` (${attribution.asOf})` : ""}${attribution.license ? ` / ${attribution.license}` : ""}`;
+    const parts = [`出典: ${attribution.source || "—"}`];
+    if (attribution.asOf) parts.push(`(${attribution.asOf})`);
+    if (attribution.license) parts.push(`/ ${attribution.license}`);
+    attributionEl.textContent = parts.join(" ");
   }
 }
 
-// ソートヘッダクリック / Sort header click handler
+function updateSortIndicators() {
+  document.querySelectorAll("th[data-col]").forEach(h => {
+    const icon = h.querySelector(".sort-icon");
+    if (h.dataset.col === sortCol) {
+      h.classList.add("sorted");
+      h.setAttribute("aria-sort", sortDir === 1 ? "ascending" : "descending");
+      if (icon) icon.textContent = sortDir === 1 ? "↑" : "↓";
+    } else {
+      h.classList.remove("sorted");
+      h.setAttribute("aria-sort", "none");
+      if (icon) icon.textContent = "↕";
+    }
+  });
+}
+
 document.querySelectorAll("th[data-col]").forEach(th => {
   th.addEventListener("click", () => {
     const col = th.dataset.col;
+    if (!col) return;
     if (sortCol === col) sortDir = -sortDir;
     else { sortCol = col; sortDir = 1; }
-    document.querySelectorAll("th").forEach(h => { h.classList.remove("sorted"); });
-    th.classList.add("sorted");
-    th.querySelector(".sort-icon").textContent = sortDir === 1 ? "↑" : "↓";
+    updateSortIndicators();
     renderTable();
   });
 });
 
 searchInput.addEventListener("input", renderTable);
 
-// App bridge 初期化 / Initialize App bridge
-const app = new App({ name: "ssw-workforce-stats-table", version: "0.1.0" });
+// ==== Zero-dependency inline MCP Apps JSON-RPC postMessage fallback ====
+function fallbackApplyDocumentTheme(theme) {
+  if (theme !== "light" && theme !== "dark") return;
+  document.documentElement.dataset.theme = theme;
+  document.documentElement.style.colorScheme = theme;
+}
 
-app.onhostcontextchanged = (ctx) => {
-  if (ctx.theme) applyDocumentTheme(ctx.theme);
-  if (ctx.styles?.variables) applyHostStyleVariables(ctx.styles.variables);
-};
-
-app.ontoolresult = (result) => {
-  if (result.isError) {
-    loadingEl.style.display = "none";
-    noDataEl.innerHTML = "ツール実行エラーが発生しました。<br>AI にツールの入力を確認するよう依頼してください。";
-    noDataEl.style.display = "block";
-    return;
+function fallbackApplyHostStyleVariables(vars) {
+  if (!vars || typeof vars !== "object") return;
+  for (const [k, v] of Object.entries(vars)) {
+    if (typeof v === "string") {
+      document.documentElement.style.setProperty(k.startsWith("--") ? k : `--${k}`, v);
+    }
   }
-  const data = result.structuredContent ?? (result.content?.[0]?.type === "text" ? (() => { try { return JSON.parse(result.content[0].text); } catch { return null; } })() : null);
-  if (!data) return;
-  if (data.rows) showData(data.rows, data.attribution);
-};
+}
 
-app.ontoolinput = () => {
-  loadingEl.style.display = "block";
-  loadingEl.innerHTML = '<span class="spinner"></span>データ取得中…（ツール結果を待機）';
-  statsTable.style.display = "none";
-  noDataEl.style.display = "none";
-};
+class FallbackMcpApp {
+  constructor(appInfo) {
+    this._appInfo = appInfo;
+    this._nextId = 1;
+    this._pending = new Map();
+    this._hostContext = null;
+    this._hostCapabilities = null;
+    this.ontoolinput = null;
+    this.ontoolresult = null;
+    this.ontoolcancelled = null;
+    this.onhostcontextchanged = null;
+    this._onMessage = this._handleMessage.bind(this);
+  }
+  getHostContext() { return this._hostContext; }
+  getHostCapabilities() { return this._hostCapabilities; }
+  _post(msg) {
+    if (window.parent && window.parent !== window) {
+      window.parent.postMessage(msg, "*");
+    }
+  }
+  _request(method, params, timeoutMs = 5000) {
+    const id = this._nextId++;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this._pending.delete(id);
+        reject(new Error(`RPC timeout: ${method}`));
+      }, timeoutMs);
+      this._pending.set(id, { resolve, reject, timer });
+      this._post({ jsonrpc: "2.0", id, method, params });
+    });
+  }
+  _handleMessage(event) {
+    const msg = event.data;
+    if (!msg || typeof msg !== "object" || msg.jsonrpc !== "2.0") return;
 
-await app.connect().catch(_e => {
-  loadingEl.style.display = "none";
-  noDataEl.style.display = "block";
-});
+    if (msg.id !== undefined && (Object.prototype.hasOwnProperty.call(msg, "result") || Object.prototype.hasOwnProperty.call(msg, "error"))) {
+      const p = this._pending.get(msg.id);
+      if (p) {
+        this._pending.delete(msg.id);
+        clearTimeout(p.timer);
+        if (msg.error) p.reject(new Error(msg.error.message || "RPC error"));
+        else p.resolve(msg.result);
+      }
+      return;
+    }
 
-const ctx = app.getHostContext();
-if (ctx?.theme) applyDocumentTheme(ctx.theme);
-if (ctx?.styles?.variables) applyHostStyleVariables(ctx.styles.variables);
+    if (msg.method === "ping" && msg.id !== undefined) {
+      this._post({ jsonrpc: "2.0", id: msg.id, result: {} });
+      return;
+    }
+    if (msg.method === "ui/notifications/tool-input") {
+      this.ontoolinput?.(msg.params || {});
+    } else if (msg.method === "ui/notifications/tool-result") {
+      this.ontoolresult?.(msg.params || {});
+    } else if (msg.method === "ui/notifications/tool-cancelled") {
+      this.ontoolcancelled?.(msg.params || {});
+    } else if (msg.method === "ui/notifications/host-context-changed") {
+      this._hostContext = { ...(this._hostContext || {}), ...(msg.params || {}) };
+      this.onhostcontextchanged?.(msg.params || {});
+    }
+  }
+  async connect() {
+    if (!window.parent || window.parent === window) {
+      throw new Error("Standalone browser context");
+    }
+    window.addEventListener("message", this._onMessage);
+    const res = await this._request("ui/initialize", {
+      appInfo: this._appInfo,
+      appCapabilities: {},
+      protocolVersion: "2026-01-26",
+    });
+    this._hostCapabilities = res?.hostCapabilities || {};
+    this._hostContext = res?.hostContext || {};
+    this._post({ jsonrpc: "2.0", method: "ui/notifications/initialized" });
+    this._setupResize();
+  }
+  _setupResize() {
+    if (typeof ResizeObserver === "undefined") return;
+    let lastW = 0, lastH = 0, scheduled = false;
+    const send = () => {
+      scheduled = false;
+      const w = Math.ceil(window.innerWidth);
+      const h = Math.ceil(document.documentElement.getBoundingClientRect().height);
+      if (w !== lastW || h !== lastH) {
+        lastW = w;
+        lastH = h;
+        this._post({
+          jsonrpc: "2.0",
+          method: "ui/notifications/size-changed",
+          params: { width: w, height: h },
+        });
+      }
+    };
+    send();
+    const ro = new ResizeObserver(() => {
+      if (!scheduled) { scheduled = true; requestAnimationFrame(send); }
+    });
+    ro.observe(document.documentElement);
+    ro.observe(document.body);
+  }
+}
+
+async function createBridge() {
+  try {
+    const ext = await import("@modelcontextprotocol/ext-apps");
+    return {
+      app: new ext.App({ name: "ssw-workforce-stats-table", version: "0.2.0" }),
+      applyTheme: ext.applyDocumentTheme,
+      applyVars: ext.applyHostStyleVariables,
+    };
+  } catch {
+    // Expected under strict CSP (e.g. csp: {}) or offline mode: use inline JSON-RPC bridge
+    return {
+      app: new FallbackMcpApp({ name: "ssw-workforce-stats-table", version: "0.2.0" }),
+      applyTheme: fallbackApplyDocumentTheme,
+      applyVars: fallbackApplyHostStyleVariables,
+    };
+  }
+}
+
+async function init() {
+  const bridge = await createBridge();
+  const app = bridge.app;
+
+  app.onhostcontextchanged = (ctx) => {
+    if (ctx?.theme) bridge.applyTheme(ctx.theme);
+    if (ctx?.styles?.variables) bridge.applyVars(ctx.styles.variables);
+  };
+
+  app.ontoolresult = (result) => {
+    if (result?.isError) {
+      loadingEl.style.display = "none";
+      noDataEl.textContent = "ツール実行エラーが発生しました。入力を確認して再実行してください。";
+      noDataEl.style.display = "block";
+      statsTable.style.display = "none";
+      return;
+    }
+    const data = extractToolData(result);
+    if (!data) return;
+    if (Array.isArray(data.rows)) {
+      showData(data.rows, data.attribution);
+    }
+  };
+
+  app.ontoolinput = () => {
+    loadingEl.style.display = "block";
+    loadingEl.innerHTML = '<span class="spinner"></span>データ取得中…（ツール結果を待機）';
+    statsTable.style.display = "none";
+    noDataEl.style.display = "none";
+  };
+
+  try {
+    await app.connect();
+    const ctx = app.getHostContext();
+    if (ctx?.theme) bridge.applyTheme(ctx.theme);
+    if (ctx?.styles?.variables) bridge.applyVars(ctx.styles.variables);
+  } catch {
+    loadingEl.style.display = "none";
+    noDataEl.style.display = "block";
+  }
+}
+
+init();
 </script>
 </body>
 </html>

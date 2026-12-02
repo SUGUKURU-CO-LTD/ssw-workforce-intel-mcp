@@ -11,28 +11,45 @@ import type { EStatResponse } from "../../src/utils/index.js";
 import { describe, expect, it } from "vitest";
 import {
   ESTAT_INDUSTRY_CODE_MAP,
+  ESTAT_INDUSTRY_CODE_MAP_V2,
   ESTAT_PREF_CODE_MAP,
   EStatSswFetcher,
 } from "../../src/adapters/estat-ssw-fetcher.js";
 import { HistoricalSswCsvFetcher } from "../../src/adapters/historical-ssw-csv-fetcher.js";
 
-function mockEStatResponse(values: Array<{ $: Record<string, string> }>): EStatResponse {
+function mockEStatResponse(values: Array<Record<string, string>>): EStatResponse {
   return {
     GET_STATS_DATA: {
       RESULT: { STATUS: 0 },
       STATISTICAL_DATA: {
-        DATA_INF: { VALUE: values.map((v) => ({ $: v.$ })) },
+        DATA_INF: { VALUE: values as EStatResponse["GET_STATS_DATA"]["STATISTICAL_DATA"] extends { DATA_INF?: { VALUE?: infer V } } ? V : never },
       },
     },
   };
 }
 
 function createFetcherWithMockResponse(response: EStatResponse): EStatSswFetcher {
-  const mockFetch = async () =>
-    new Response(JSON.stringify(response), {
+  const mockFetch = async (input: string | URL | Request) => {
+    const url = String(input);
+    if (url.includes("getStatsList")) {
+      return new Response(
+        JSON.stringify({
+          GET_STATS_LIST: {
+            RESULT: { STATUS: 0 },
+            DATALIST_INF: {
+              NUMBER: 1,
+              TABLE_INF: [{ "@id": "0003448237", TITLE: "在留外国人統計 特定技能" }],
+            },
+          },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    }
+    return new Response(JSON.stringify(response), {
       status: 200,
       headers: { "content-type": "application/json" },
     });
+  };
   return new EStatSswFetcher({
     appId: "test-app-id",
     fetchFn: mockFetch as unknown as typeof fetch,
@@ -42,8 +59,8 @@ function createFetcherWithMockResponse(response: EStatResponse): EStatSswFetcher
 describe("EStatSswFetcher", () => {
   it("e-Stat レスポンスを SswStatsRow[] に正規化する", async () => {
     const response = mockEStatResponse([
-      { $: { "@area": "46000", "@cat02": "001", $: "2,400", "@time": "2026-03-31" } },
-      { $: { "@area": "08000", "@cat02": "001", $: "1,800", "@time": "2026-03-31" } },
+      { "@area": "46000", "@cat02": "001", $: "2,400", "@time": "2026-03-31" },
+      { "@area": "08000", "@cat02": "001", $: "1,800", "@time": "2026-03-31" },
     ]);
     const fetcher = createFetcherWithMockResponse(response);
     const rows = await fetcher.fetchSswStats({ industry: "農業" });
@@ -63,8 +80,8 @@ describe("EStatSswFetcher", () => {
 
   it("prefecture フィルタが適用される", async () => {
     const response = mockEStatResponse([
-      { $: { "@area": "46000", "@cat02": "001", $: "2400", "@time": "2026-03-31" } },
-      { $: { "@area": "08000", "@cat02": "001", $: "1800", "@time": "2026-03-31" } },
+      { "@area": "46000", "@cat02": "001", $: "2400", "@time": "2026-03-31" },
+      { "@area": "08000", "@cat02": "001", $: "1800", "@time": "2026-03-31" },
     ]);
     const fetcher = createFetcherWithMockResponse(response);
     const rows = await fetcher.fetchSswStats({ industry: "農業", prefecture: "鹿児島県" });
@@ -75,7 +92,7 @@ describe("EStatSswFetcher", () => {
 
   it("カンマ付き数値を正しくパースする", async () => {
     const response = mockEStatResponse([
-      { $: { "@area": "13000", "@cat02": "005", $: "12,345", "@time": "2026-03-31" } },
+      { "@area": "13000", "@cat02": "005", $: "12,345", "@time": "2026-03-31" },
     ]);
     const fetcher = createFetcherWithMockResponse(response);
     const rows = await fetcher.fetchSswStats({ industry: "介護" });
@@ -85,7 +102,7 @@ describe("EStatSswFetcher", () => {
 
   it("@time から asOf を抽出する", async () => {
     const response = mockEStatResponse([
-      { $: { "@area": "01000", "@cat02": "001", $: "100", "@time": "2026-06-30T00:00:00" } },
+      { "@area": "01000", "@cat02": "001", $: "100", "@time": "2026-06-30T00:00:00" },
     ]);
     const fetcher = createFetcherWithMockResponse(response);
     const rows = await fetcher.fetchSswStats({ industry: "農業" });
@@ -111,10 +128,14 @@ describe("EStatSswFetcher", () => {
     expect(ESTAT_PREF_CODE_MAP["13000"]).toBe("東京都");
   });
 
-  it("ESTAT_INDUSTRY_CODE_MAP は 16 分野を網羅する", () => {
+  it("ESTAT_INDUSTRY_CODE_MAP は 16 分野、V2 マップは 2026年1月23日閣議決定の 19 分野を網羅する", () => {
     expect(Object.keys(ESTAT_INDUSTRY_CODE_MAP)).toHaveLength(16);
     expect(ESTAT_INDUSTRY_CODE_MAP["001"]).toBe("農業");
     expect(ESTAT_INDUSTRY_CODE_MAP["005"]).toBe("介護");
+    expect(Object.keys(ESTAT_INDUSTRY_CODE_MAP_V2)).toHaveLength(19);
+    expect(ESTAT_INDUSTRY_CODE_MAP_V2["007"]).toBe("工業製品製造業");
+    expect(ESTAT_INDUSTRY_CODE_MAP_V2["017"]).toBe("物流倉庫");
+    expect(ESTAT_INDUSTRY_CODE_MAP_V2["019"]).toBe("資源循環");
   });
 });
 
@@ -140,8 +161,8 @@ const HISTORICAL_CSV = `year,industry,count,asOf
 describe("EStatSswFetcher.fetchSswStatsTimeSeries", () => {
   it("API が複数年度を返した場合は API データを優先する / Prefer live API data when 2+ distinct years", async () => {
     const response = mockEStatResponse([
-      { $: { "@area": "00000", "@cat02": "005", $: "16081", "@time": "2022000000" } },
-      { $: { "@area": "00000", "@cat02": "005", $: "28440", "@time": "2023000000" } },
+      { "@area": "00000", "@cat02": "005", $: "16081", "@time": "2022000000" },
+      { "@area": "00000", "@cat02": "005", $: "28440", "@time": "2023000000" },
     ]);
     const mockFetch = async () =>
       new Response(JSON.stringify(response), {
@@ -150,6 +171,7 @@ describe("EStatSswFetcher.fetchSswStatsTimeSeries", () => {
       });
     const fetcher = new EStatSswFetcher({
       appId: "test-app-id",
+      statsDataId: "0003448237",
       fetchFn: mockFetch as unknown as typeof fetch,
       historicalFallback: new HistoricalSswCsvFetcher({
         csvPath: writeHistoricalCsv(HISTORICAL_CSV),
@@ -167,7 +189,7 @@ describe("EStatSswFetcher.fetchSswStatsTimeSeries", () => {
 
   it("API が単一スナップショットしか返さない場合は CSV にフォールバック / Fall back to CSV when API returns < 2 years", async () => {
     const response = mockEStatResponse([
-      { $: { "@area": "00000", "@cat02": "005", $: "44367", "@time": "2024000000" } },
+      { "@area": "00000", "@cat02": "005", $: "44367", "@time": "2024000000" },
     ]);
     const mockFetch = async () =>
       new Response(JSON.stringify(response), {

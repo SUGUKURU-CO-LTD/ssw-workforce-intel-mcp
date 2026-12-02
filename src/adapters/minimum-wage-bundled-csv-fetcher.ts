@@ -1,34 +1,25 @@
 /**
  * 都道府県別最低賃金の bundled CSV を読み込む fetcher。
- * Fetcher that loads bundled CSV for minimum wage by prefecture.
- * Fetcher yang memuat CSV bundel upah minimum per prefektur.
- *
- * 厚生労働省「地域別最低賃金の全国一覧」を CSV 化したものを読み込む。
- * Loads CSV derived from MHLW "Regional Minimum Wages — National List".
- * Memuat CSV dari MHLW "Upah Minimum Regional — Daftar Nasional".
+ * Fetcher that loads bundled CSV for minimum wage by prefecture (MHLW 令和8年度 / FY2026).
  */
 
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { freshnessTracker } from "../freshness-tracker.js";
 
 /**
  * 最低賃金の行データ。
  * Minimum wage row data.
- * Data baris upah minimum.
  */
 export interface MinimumWageRow {
   prefecture: string;
   minimumWageYen: number;
   effectiveFrom: string;
+  fiscalYear: number;
 }
 
 const CSV_RELATIVE_PATH = "../../data/minimum-wage-by-prefecture.csv";
 
-/**
- * CSV のコメント行・空行・ヘッダー行を除去してセル配列を返す。
- * Drop comment/blank/header lines and return cell arrays.
- * Buang baris komentar/kosong/header dan kembalikan array sel.
- */
 function parseCsvLines(content: string, headerPrefix: string): string[][] {
   const rows: string[][] = [];
   for (const raw of content.split(/\r?\n/)) {
@@ -40,11 +31,6 @@ function parseCsvLines(content: string, headerPrefix: string): string[][] {
   return rows;
 }
 
-/**
- * 都道府県別最低賃金の bundled CSV を読み込む fetcher。
- * Bundled CSV fetcher for minimum wage by prefecture.
- * Fetcher CSV bundel upah minimum per prefektur.
- */
 export class MinimumWageBundledCsvFetcher {
   private readonly rows: MinimumWageRow[];
 
@@ -60,8 +46,11 @@ export class MinimumWageBundledCsvFetcher {
       const prefecture = cells[0] ?? "";
       const minimumWageYen = Number.parseInt(cells[1] ?? "", 10);
       const effectiveFrom = cells[2] ?? "";
+      const parsedFy = cells[3] ? Number.parseInt(cells[3], 10) : Number.NaN;
+      const inferredFy = effectiveFrom.startsWith("2026") ? 2026 : Number.parseInt(effectiveFrom.slice(0, 4), 10) || 2026;
+      const fiscalYear = Number.isNaN(parsedFy) ? inferredFy : parsedFy;
       if (!prefecture || Number.isNaN(minimumWageYen)) continue;
-      this.rows.push({ prefecture, minimumWageYen, effectiveFrom });
+      this.rows.push({ prefecture, minimumWageYen, effectiveFrom, fiscalYear });
     }
 
     if (this.rows.length === 0) {
@@ -69,32 +58,20 @@ export class MinimumWageBundledCsvFetcher {
         "最低賃金 CSV が空です。 / Minimum wage CSV is empty. / CSV upah minimum kosong.",
       );
     }
+    freshnessTracker.recordFetch("mhlwMinimumWage");
   }
 
-  /**
-   * 都道府県名で最低賃金を検索する。省略時は全件返す。
-   * Look up minimum wage by prefecture. Returns all rows when omitted.
-   * Mencari upah minimum per prefektur. Mengembalikan semua baris jika dihilangkan.
-   */
   getByPrefecture(prefecture?: string): MinimumWageRow[] {
+    freshnessTracker.recordFetch("mhlwMinimumWage");
     if (!prefecture) return [...this.rows];
     return this.rows.filter((r) => r.prefecture === prefecture);
   }
 
-  /**
-   * 全47都道府県のマップを返す。
-   * Return a map of all 47 prefectures.
-   * Mengembalikan peta semua 47 prefektur.
-   */
   toMap(): Map<string, MinimumWageRow> {
+    freshnessTracker.recordFetch("mhlwMinimumWage");
     return new Map(this.rows.map((r) => [r.prefecture, r]));
   }
 
-  /**
-   * 全行数を返す。
-   * Return total row count.
-   * Mengembalikan jumlah total baris.
-   */
   get rowCount(): number {
     return this.rows.length;
   }

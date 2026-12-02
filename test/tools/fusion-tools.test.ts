@@ -373,7 +373,7 @@ describe("intel_competitor_intel", () => {
     };
 
     expect(result.structuredContent!.dispatchCompanies.count).toBeNull();
-    expect(result.structuredContent!.dispatchCompanies.methodology).toContain("Phase D");
+    expect(result.structuredContent!.dispatchCompanies.methodology).toContain("Public MCP JP Gateway");
     expect(result.structuredContent!.corporateNumbers).toEqual([]);
   });
 
@@ -396,7 +396,7 @@ describe("intel_competitor_intel", () => {
     };
 
     expect(result.structuredContent!.supportOrgs).toBeDefined();
-    expect(result.structuredContent!.supportOrgs.source).toBe("ISA registry");
+    expect(result.structuredContent!.supportOrgs.source).toBe("出入国在留管理庁 登録支援機関登録簿");
   });
 
   it("competitorDensityLevel が有効な値を返す", async () => {

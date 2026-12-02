@@ -129,27 +129,83 @@ function createEngineWithFetchers(rows: SswStatsRow[] = DEFAULT_ROWS): IntelEngi
     production: {
       fetch: async () => ({
         metadata: {
-          sourceId: "stub",
+          sourceId: "test-production",
           fetchedAt: new Date().toISOString(),
-          periodStart: "2025-01-01",
-          periodEnd: "2025-12-31",
-          snapshotVersion: "stub",
-          rowCount: 0,
+          periodStart: "2024-01-01",
+          periodEnd: "2024-12-31",
+          snapshotVersion: "2024",
+          rowCount: 2,
         },
-        rows: [],
+        rows: [
+          {
+            prefecture: "鹿児島県",
+            prefCode: "46",
+            industry: "農業",
+            metric: "農業産出額",
+            value: 525_300,
+            unit: "百万円",
+            year: 2024,
+          },
+          {
+            prefecture: "茨城県",
+            prefCode: "08",
+            industry: "農業",
+            metric: "農業産出額",
+            value: 511_100,
+            unit: "百万円",
+            year: 2024,
+          },
+          {
+            prefecture: "熊本県",
+            prefCode: "43",
+            industry: "農業",
+            metric: "農業産出額",
+            value: 369_200,
+            unit: "百万円",
+            year: 2024,
+          },
+        ],
       }),
     },
     supportOrgs: {
       fetch: async () => ({
         metadata: {
-          sourceId: "stub",
+          sourceId: "test-support-orgs",
           fetchedAt: new Date().toISOString(),
-          periodStart: "2025-01-01",
-          periodEnd: "2025-12-31",
-          snapshotVersion: "stub",
-          rowCount: 0,
+          periodStart: "2026-01-01",
+          periodEnd: "2026-09-30",
+          snapshotVersion: "2026-09",
+          rowCount: 3,
         },
-        rows: [],
+        rows: [
+          {
+            regNumber: "19登-000001",
+            orgName: "テスト支援機関鹿児島",
+            prefecture: "鹿児島県",
+            prefCode: "46",
+            supportedIndustries: ["農業"],
+            supportedLanguages: ["インドネシア語"],
+            isActive: true,
+          },
+          {
+            regNumber: "19登-000002",
+            orgName: "テスト支援機関茨城",
+            prefecture: "茨城県",
+            prefCode: "08",
+            supportedIndustries: ["農業"],
+            supportedLanguages: ["インドネシア語"],
+            isActive: true,
+          },
+          {
+            regNumber: "19登-000003",
+            orgName: "テスト支援機関熊本",
+            prefecture: "熊本県",
+            prefCode: "43",
+            supportedIndustries: ["農業"],
+            supportedLanguages: ["インドネシア語"],
+            isActive: true,
+          },
+        ],
       }),
     },
   };
@@ -231,7 +287,7 @@ describe("Phase A: confidence 経路", () => {
     expect(output.confidence.perField.currentCount).toBe("actual");
   });
 
-  it("forecast の confidence.perField.previousCount は未接続時 estimated", async () => {
+  it("forecast の confidence.perField.previousCount は未接続時 missing かつ合成0.85を使わない", async () => {
     const engine = createFakeEngine();
     const server = createFakeServer();
     registerForecastSswDemand(server as never, engine);
@@ -240,7 +296,9 @@ describe("Phase A: confidence 経路", () => {
       industry: "農業",
     });
     const output = JSON.parse((result as { content: { text: string }[] }).content[0].text);
-    expect(output.confidence.perField.previousCount).toBe("estimated");
+    expect(output.confidence.perField.previousCount).toBe("missing");
+    expect(output.forecasts).toEqual([]);
+    expect(output.degraded).toBe(true);
   });
 });
 

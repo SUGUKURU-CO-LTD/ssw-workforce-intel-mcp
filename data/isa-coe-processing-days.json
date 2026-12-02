@@ -1,0 +1,97 @@
+{
+  "asOf": "2026-09-30",
+  "source": {
+    "name": "出入国在留管理庁「在留審査処理期間（日数）令和8年9月許可分」",
+    "url": "https://www.moj.go.jp/isa/applications/resources/nyuukokukanri07_00140.html",
+    "pdfUrl": "https://www.moj.go.jp/isa/content/001474412.pdf",
+    "retrievedAt": "2026-12-01",
+    "note": "入管庁公表値（全国平均）は特定技能1号 認定58.2日・変更63.0日・更新39.7日、2号 認定56.7日・変更52.9日・更新41.7日。地方局別の数値は非公表のため、大都市局（東京・名古屋・大阪・福岡）の混雑補正および2〜4月繁忙期バッファ（+15日）は運用上の目安値として明示。"
+  },
+  "nationalBaseline": {
+    "ssw1": {
+      "coeDays": 58.2,
+      "statusChangeDays": 63.0,
+      "renewalDays": 39.7
+    },
+    "ssw2": {
+      "coeDays": 56.7,
+      "statusChangeDays": 52.9,
+      "renewalDays": 41.7
+    }
+  },
+  "febAprPeakBufferDays": 15,
+  "bureaus": [
+    {
+      "bureau": "東京",
+      "officialName": "東京出入国在留管理局",
+      "coeAvgDays": 68,
+      "statusChangeAvgDays": 72,
+      "renewalAvgDays": 45,
+      "isEstimatedRegionalAdjustment": true,
+      "jurisdictionPrefectures": ["茨城県", "栃木県", "群馬県", "埼玉県", "千葉県", "東京都", "神奈川県", "新潟県", "山梨県", "長野県"]
+    },
+    {
+      "bureau": "名古屋",
+      "officialName": "名古屋出入国在留管理局",
+      "coeAvgDays": 64,
+      "statusChangeAvgDays": 68,
+      "renewalAvgDays": 43,
+      "isEstimatedRegionalAdjustment": true,
+      "jurisdictionPrefectures": ["富山県", "石川県", "福井県", "岐阜県", "静岡県", "愛知県", "三重県"]
+    },
+    {
+      "bureau": "大阪",
+      "officialName": "大阪出入国在留管理局",
+      "coeAvgDays": 63,
+      "statusChangeAvgDays": 67,
+      "renewalAvgDays": 42,
+      "isEstimatedRegionalAdjustment": true,
+      "jurisdictionPrefectures": ["滋賀県", "京都府", "大阪府", "兵庫県", "奈良県", "和歌山県"]
+    },
+    {
+      "bureau": "福岡",
+      "officialName": "福岡出入国在留管理局",
+      "coeAvgDays": 58,
+      "statusChangeAvgDays": 63,
+      "renewalAvgDays": 40,
+      "isEstimatedRegionalAdjustment": true,
+      "jurisdictionPrefectures": ["福岡県", "佐賀県", "長崎県", "熊本県", "大分県", "宮崎県", "鹿児島県", "沖縄県"]
+    },
+    {
+      "bureau": "仙台",
+      "officialName": "仙台出入国在留管理局",
+      "coeAvgDays": 50,
+      "statusChangeAvgDays": 55,
+      "renewalAvgDays": 35,
+      "isEstimatedRegionalAdjustment": true,
+      "jurisdictionPrefectures": ["青森県", "岩手県", "宮城県", "秋田県", "山形県", "福島県"]
+    },
+    {
+      "bureau": "札幌",
+      "officialName": "札幌出入国在留管理局",
+      "coeAvgDays": 50,
+      "statusChangeAvgDays": 55,
+      "renewalAvgDays": 35,
+      "isEstimatedRegionalAdjustment": true,
+      "jurisdictionPrefectures": ["北海道"]
+    },
+    {
+      "bureau": "広島",
+      "officialName": "広島出入国在留管理局",
+      "coeAvgDays": 52,
+      "statusChangeAvgDays": 57,
+      "renewalAvgDays": 36,
+      "isEstimatedRegionalAdjustment": true,
+      "jurisdictionPrefectures": ["鳥取県", "島根県", "岡山県", "広島県", "山口県"]
+    },
+    {
+      "bureau": "高松",
+      "officialName": "高松出入国在留管理局",
+      "coeAvgDays": 48,
+      "statusChangeAvgDays": 53,
+      "renewalAvgDays": 34,
+      "isEstimatedRegionalAdjustment": true,
+      "jurisdictionPrefectures": ["徳島県", "香川県", "愛媛県", "高知県"]
+    }
+  ]
+}

@@ -142,7 +142,9 @@ export function detectSignals(data: {
 
   if (data.growthData) {
     for (const g of data.growthData) {
-      if (g.growthRate > 0.3) {
+      // 小標本バイアス（例: 1 -> 2 名で +100% 等）を防ぐため、基準母数 >= 20 を要求
+      // Minimum baseline denominator >= 20 guard to prevent small-sample spikes (e.g. 1 -> 2)
+      if (g.previousCount >= 20 && g.growthRate > 0.3) {
         signals.push({
           type: "rapid_growth_region",
           severity: g.growthRate > 0.5 ? "high" : "medium",
@@ -190,10 +192,15 @@ export function detectSignals(data: {
 // 需要予測 / Demand forecast / Perkiraan permintaan
 // ==========================================================================
 
+function addCalendarMonths(baseDate: Date, months: number): string {
+  const d = new Date(baseDate.getTime());
+  d.setUTCMonth(d.getUTCMonth() + months);
+  return d.toISOString().slice(0, 10);
+}
+
 /**
- * 線形外挿法による簡易需要予測。
- * Simple demand forecast using linear extrapolation.
- * Perkiraan permintaan sederhana menggunakan ekstrapolasi linier.
+ * 閣議決定枠上限を考慮したロジスティック減衰需要予測。
+ * Quota-damped logistic demand forecast preventing runaway linear overshoot.
  */
 export function forecastDemand(params: {
   industry: string;
@@ -209,11 +216,13 @@ export function forecastDemand(params: {
     currentCount,
     previousCount,
     fiveYearQuota,
-    monthsBetween = 6,
+    monthsBetween = 12,
   } = params;
 
-  const monthlyGrowth = (currentCount - previousCount) / monthsBetween;
-  const annualGrowthRate = (monthlyGrowth * 12) / Math.max(previousCount, 1);
+  const safeMonths = Math.max(1, monthsBetween);
+  const safeQuota = Math.max(fiveYearQuota, currentCount, 1);
+  const rawMonthlyDelta = (currentCount - previousCount) / safeMonths;
+  const annualGrowthRate = (rawMonthlyDelta * 12) / Math.max(previousCount, 1);
 
   const horizons: Array<{ label: "6m" | "12m" | "24m"; months: number }> = [
     { label: "6m", months: 6 },
@@ -221,37 +230,54 @@ export function forecastDemand(params: {
     { label: "24m", months: 24 },
   ];
 
+  const now = new Date();
   const forecasts: ForecastPoint[] = horizons.map(({ label, months }) => {
-    const predicted = Math.round(currentCount + monthlyGrowth * months);
-    const utilization = predicted / fiveYearQuota;
-    const uncertainty = 0.15 * (months / 6);
+    // 1か月刻みで残余受入枠比率 (1 - level / fiveYearQuota) を掛けてロジスティック減衰させる
+    let projected = currentCount;
+    for (let step = 1; step <= months; step++) {
+      if (rawMonthlyDelta >= 0) {
+        const headroomFactor = Math.max(0, 1 - projected / safeQuota);
+        projected = Math.min(safeQuota, projected + rawMonthlyDelta * headroomFactor);
+      } else {
+        projected = Math.max(0, projected + rawMonthlyDelta * Math.pow(0.95, step - 1));
+      }
+    }
+
+    const predicted = Math.max(0, Math.round(projected));
+    const utilization = fiveYearQuota > 0 ? Math.min(1, predicted / fiveYearQuota) : 0;
+
+    // ランダムウォーク拡散に準拠した √t 信頼区間（上限は fiveYearQuota でキャップ）
+    const relUncertainty = Math.min(0.45, 0.08 + 0.1 * Math.sqrt(months / safeMonths));
+    const lower = Math.max(0, Math.round(predicted * (1 - relUncertainty)));
+    const rawUpper = Math.round(predicted * (1 + relUncertainty));
+    const upper = fiveYearQuota > 0 ? Math.min(fiveYearQuota, rawUpper) : rawUpper;
+
     return {
-      targetDate: new Date(Date.now() + months * 30 * 24 * 60 * 60 * 1000)
-        .toISOString()
-        .slice(0, 10),
+      targetDate: addCalendarMonths(now, months),
       horizon: label,
-      predictedResidents: Math.max(0, predicted),
-      predictedQuotaUtilization: Math.min(1, utilization),
+      predictedResidents: predicted,
+      predictedQuotaUtilization: Number(utilization.toFixed(4)),
       predictedGap: Math.max(0, fiveYearQuota - predicted),
-      confidenceInterval: {
-        lower: Math.max(0, Math.round(predicted * (1 - uncertainty))),
-        upper: Math.round(predicted * (1 + uncertainty)),
-      },
+      confidenceInterval: { lower, upper: Math.max(lower, upper) },
     };
   });
 
   const confidence: DemandForecast["confidence"] =
-    monthsBetween >= 12 ? "medium" : monthsBetween >= 6 ? "low" : "low";
+    safeMonths >= 24 && currentCount >= 100
+      ? "high"
+      : safeMonths >= 12 && currentCount >= 20
+        ? "medium"
+        : "low";
 
   return {
     industry,
     prefecture,
     forecasts,
-    methodology: `線形外挿法（月間増加数 ${monthlyGrowth.toFixed(0)} 人を基に予測）。年率成長 ${(annualGrowthRate * 100).toFixed(1)}%。`,
+    methodology: `枠上限減衰ロジスティック予測（観測期間 ${safeMonths} か月、月間平均増減 ${rawMonthlyDelta.toFixed(1)} 人）。年率換算成長 ${(annualGrowthRate * 100).toFixed(1)}%。`,
     confidence,
     assumptions: [
-      "現在の月間増加ペースが継続すると仮定",
-      "政策変更・経済ショック・送出国事情の変化は考慮していない",
+      "残余受入枠に近づくにつれて増加ペースが減衰するロジスティック制約を適用",
+      "政策変更・経済ショック・送出国事情の急変は考慮していない",
       "季節変動は平滑化されている",
       "推定値であり、実測値ではない",
     ],

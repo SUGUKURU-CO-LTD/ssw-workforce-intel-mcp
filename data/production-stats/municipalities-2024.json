@@ -1,0 +1,534 @@
+{
+  "year": 2024,
+  "source": {
+    "name": "農林水産省「令和6年市町村別農業産出額（推計）」",
+    "url": "https://www.maff.go.jp/j/tokei/kouhyou/sityoson_sansyutu/index.html",
+    "statInfId": "000040477277",
+    "publishedAt": "2026-06-30",
+    "retrievedAt": "2026-12-01"
+  },
+  "municipalities": [
+    {
+      "municipality": "田原市",
+      "municipalityCode": "23231",
+      "prefecture": "愛知県",
+      "prefCode": "23",
+      "agriculturalOutputOkuYen": 933.6,
+      "livestockSharePct": 21.3,
+      "primaryCrops": [
+        "野菜",
+        "花き",
+        "豚",
+        "乳用牛"
+      ],
+      "seasonalityProfile": "year_round_greenhouse_upland",
+      "lat": 34.6688,
+      "lng": 137.2642,
+      "year": 2024
+    },
+    {
+      "municipality": "都城市",
+      "municipalityCode": "45202",
+      "prefecture": "宮崎県",
+      "prefCode": "45",
+      "agriculturalOutputOkuYen": 920.7,
+      "livestockSharePct": 80.4,
+      "primaryCrops": [
+        "豚",
+        "肉用牛",
+        "鶏",
+        "野菜"
+      ],
+      "seasonalityProfile": "year_round_livestock_base",
+      "lat": 31.7195,
+      "lng": 131.0617,
+      "year": 2024
+    },
+    {
+      "municipality": "新潟市",
+      "municipalityCode": "15100",
+      "prefecture": "新潟県",
+      "prefCode": "15",
+      "agriculturalOutputOkuYen": 710.1,
+      "livestockSharePct": 3.6,
+      "primaryCrops": [
+        "米",
+        "野菜",
+        "果実",
+        "花き"
+      ],
+      "seasonalityProfile": "spring_autumn_rice_horticulture",
+      "lat": 37.9162,
+      "lng": 139.0364,
+      "year": 2024
+    },
+    {
+      "municipality": "別海町",
+      "municipalityCode": "01691",
+      "prefecture": "北海道",
+      "prefCode": "01",
+      "agriculturalOutputOkuYen": 703,
+      "livestockSharePct": 99.4,
+      "primaryCrops": [
+        "乳用牛",
+        "肉用牛",
+        "野菜",
+        "麦類"
+      ],
+      "seasonalityProfile": "year_round_dairy_base",
+      "lat": 43.3938,
+      "lng": 145.1172,
+      "year": 2024
+    },
+    {
+      "municipality": "鉾田市",
+      "municipalityCode": "08234",
+      "prefecture": "茨城県",
+      "prefCode": "08",
+      "agriculturalOutputOkuYen": 663.8,
+      "livestockSharePct": 13.3,
+      "primaryCrops": [
+        "野菜",
+        "いも類",
+        "豚",
+        "米"
+      ],
+      "seasonalityProfile": "spring_autumn_peak_upland",
+      "lat": 36.1587,
+      "lng": 140.5164,
+      "year": 2024
+    },
+    {
+      "municipality": "弘前市",
+      "municipalityCode": "02202",
+      "prefecture": "青森県",
+      "prefCode": "02",
+      "agriculturalOutputOkuYen": 621.4,
+      "livestockSharePct": 0.4,
+      "primaryCrops": [
+        "果実",
+        "米",
+        "野菜",
+        "豆類"
+      ],
+      "seasonalityProfile": "summer_autumn_apple_orchard",
+      "lat": 40.6031,
+      "lng": 140.4641,
+      "year": 2024
+    },
+    {
+      "municipality": "浜松市",
+      "municipalityCode": "22130",
+      "prefecture": "静岡県",
+      "prefCode": "22",
+      "agriculturalOutputOkuYen": 592.5,
+      "livestockSharePct": 13.8,
+      "primaryCrops": [
+        "果実",
+        "野菜",
+        "花き",
+        "米"
+      ],
+      "seasonalityProfile": "year_round_greenhouse_orchard",
+      "lat": 34.7108,
+      "lng": 137.7261,
+      "year": 2024
+    },
+    {
+      "municipality": "前橋市",
+      "municipalityCode": "10201",
+      "prefecture": "群馬県",
+      "prefCode": "10",
+      "agriculturalOutputOkuYen": 577.1,
+      "livestockSharePct": 73,
+      "primaryCrops": [
+        "鶏",
+        "豚",
+        "野菜",
+        "乳用牛"
+      ],
+      "seasonalityProfile": "year_round_livestock_upland",
+      "lat": 36.3896,
+      "lng": 139.0634,
+      "year": 2024
+    },
+    {
+      "municipality": "熊本市",
+      "municipalityCode": "43100",
+      "prefecture": "熊本県",
+      "prefCode": "43",
+      "agriculturalOutputOkuYen": 572.7,
+      "livestockSharePct": 13.3,
+      "primaryCrops": [
+        "野菜",
+        "果実",
+        "米",
+        "豚"
+      ],
+      "seasonalityProfile": "winter_spring_greenhouse_peak",
+      "lat": 32.8031,
+      "lng": 130.708,
+      "year": 2024
+    },
+    {
+      "municipality": "鹿屋市",
+      "municipalityCode": "46203",
+      "prefecture": "鹿児島県",
+      "prefCode": "46",
+      "agriculturalOutputOkuYen": 568.7,
+      "livestockSharePct": 76.9,
+      "primaryCrops": [
+        "豚",
+        "肉用牛",
+        "鶏",
+        "野菜"
+      ],
+      "seasonalityProfile": "year_round_livestock_sweetpotato",
+      "lat": 31.3782,
+      "lng": 130.8522,
+      "year": 2024
+    },
+    {
+      "municipality": "曽於市",
+      "municipalityCode": "46217",
+      "prefecture": "鹿児島県",
+      "prefCode": "46",
+      "agriculturalOutputOkuYen": 547.6,
+      "livestockSharePct": 76.8,
+      "primaryCrops": [
+        "豚",
+        "肉用牛",
+        "鶏",
+        "野菜"
+      ],
+      "seasonalityProfile": "year_round_livestock_base",
+      "lat": 31.6536,
+      "lng": 131.0194,
+      "year": 2024
+    },
+    {
+      "municipality": "那須塩原市",
+      "municipalityCode": "09213",
+      "prefecture": "栃木県",
+      "prefCode": "09",
+      "agriculturalOutputOkuYen": 538.3,
+      "livestockSharePct": 75.6,
+      "primaryCrops": [
+        "乳用牛",
+        "鶏",
+        "豚",
+        "米"
+      ],
+      "seasonalityProfile": "year_round_dairy_livestock",
+      "lat": 36.9617,
+      "lng": 140.0461,
+      "year": 2024
+    },
+    {
+      "municipality": "旭市",
+      "municipalityCode": "12215",
+      "prefecture": "千葉県",
+      "prefCode": "12",
+      "agriculturalOutputOkuYen": 536.1,
+      "livestockSharePct": 48.4,
+      "primaryCrops": [
+        "野菜",
+        "豚",
+        "米",
+        "肉用牛"
+      ],
+      "seasonalityProfile": "year_round_livestock_greenhouse",
+      "lat": 35.7167,
+      "lng": 140.65,
+      "year": 2024
+    },
+    {
+      "municipality": "南九州市",
+      "municipalityCode": "46223",
+      "prefecture": "鹿児島県",
+      "prefCode": "46",
+      "agriculturalOutputOkuYen": 485.8,
+      "livestockSharePct": 43.8,
+      "primaryCrops": [
+        "鶏",
+        "野菜",
+        "工芸農作物",
+        "いも類"
+      ],
+      "seasonalityProfile": "year_round_tea_livestock_sweetpotato",
+      "lat": 31.3587,
+      "lng": 130.4282,
+      "year": 2024
+    },
+    {
+      "municipality": "小美玉市",
+      "municipalityCode": "08236",
+      "prefecture": "茨城県",
+      "prefCode": "08",
+      "agriculturalOutputOkuYen": 472.6,
+      "livestockSharePct": 65.5,
+      "primaryCrops": [
+        "鶏",
+        "野菜",
+        "乳用牛",
+        "花き"
+      ],
+      "seasonalityProfile": "year_round_poultry_dairy_upland",
+      "lat": 36.2393,
+      "lng": 140.3526,
+      "year": 2024
+    },
+    {
+      "municipality": "菊池市",
+      "municipalityCode": "43210",
+      "prefecture": "熊本県",
+      "prefCode": "43",
+      "agriculturalOutputOkuYen": 459.8,
+      "livestockSharePct": 75.3,
+      "primaryCrops": [
+        "豚",
+        "乳用牛",
+        "肉用牛",
+        "野菜"
+      ],
+      "seasonalityProfile": "year_round_livestock_upland",
+      "lat": 32.9794,
+      "lng": 130.8133,
+      "year": 2024
+    },
+    {
+      "municipality": "豊橋市",
+      "municipalityCode": "23201",
+      "prefecture": "愛知県",
+      "prefCode": "23",
+      "agriculturalOutputOkuYen": 437.4,
+      "livestockSharePct": 30.3,
+      "primaryCrops": [
+        "野菜",
+        "豚",
+        "鶏",
+        "米"
+      ],
+      "seasonalityProfile": "year_round_greenhouse_upland",
+      "lat": 34.7692,
+      "lng": 137.3915,
+      "year": 2024
+    },
+    {
+      "municipality": "八代市",
+      "municipalityCode": "43202",
+      "prefecture": "熊本県",
+      "prefCode": "43",
+      "agriculturalOutputOkuYen": 421.1,
+      "livestockSharePct": 1,
+      "primaryCrops": [
+        "野菜",
+        "米",
+        "果実",
+        "工芸農作物"
+      ],
+      "seasonalityProfile": "winter_spring_greenhouse_peak",
+      "lat": 32.5076,
+      "lng": 130.6017,
+      "year": 2024
+    },
+    {
+      "municipality": "久留米市",
+      "municipalityCode": "40203",
+      "prefecture": "福岡県",
+      "prefCode": "40",
+      "agriculturalOutputOkuYen": 366.5,
+      "livestockSharePct": 12,
+      "primaryCrops": [
+        "野菜",
+        "米",
+        "花き",
+        "果実"
+      ],
+      "seasonalityProfile": "year_round_horticulture",
+      "lat": 33.3192,
+      "lng": 130.5084,
+      "year": 2024
+    },
+    {
+      "municipality": "深谷市",
+      "municipalityCode": "11218",
+      "prefecture": "埼玉県",
+      "prefCode": "11",
+      "agriculturalOutputOkuYen": 360.2,
+      "livestockSharePct": 25.7,
+      "primaryCrops": [
+        "野菜",
+        "肉用牛",
+        "花き",
+        "鶏"
+      ],
+      "seasonalityProfile": "autumn_winter_upland_greenhouse",
+      "lat": 36.1975,
+      "lng": 139.2815,
+      "year": 2024
+    },
+    {
+      "municipality": "小林市",
+      "municipalityCode": "45205",
+      "prefecture": "宮崎県",
+      "prefCode": "45",
+      "agriculturalOutputOkuYen": 343.3,
+      "livestockSharePct": 68.1,
+      "primaryCrops": [
+        "肉用牛",
+        "鶏",
+        "野菜",
+        "豚"
+      ],
+      "seasonalityProfile": "year_round_livestock_base",
+      "lat": 31.9967,
+      "lng": 130.9726,
+      "year": 2024
+    },
+    {
+      "municipality": "帯広市",
+      "municipalityCode": "01207",
+      "prefecture": "北海道",
+      "prefCode": "01",
+      "agriculturalOutputOkuYen": 303.1,
+      "livestockSharePct": 32.8,
+      "primaryCrops": [
+        "野菜",
+        "乳用牛",
+        "いも類",
+        "肉用牛"
+      ],
+      "seasonalityProfile": "summer_autumn_peak_northern",
+      "lat": 42.9217,
+      "lng": 143.2131,
+      "year": 2024
+    },
+    {
+      "municipality": "南島原市",
+      "municipalityCode": "42214",
+      "prefecture": "長崎県",
+      "prefCode": "42",
+      "agriculturalOutputOkuYen": 289.1,
+      "livestockSharePct": 32,
+      "primaryCrops": [
+        "野菜",
+        "いも類",
+        "鶏",
+        "肉用牛"
+      ],
+      "seasonalityProfile": "double_crop_winter_spring",
+      "lat": 32.6598,
+      "lng": 130.2978,
+      "year": 2024
+    },
+    {
+      "municipality": "島原市",
+      "municipalityCode": "42203",
+      "prefecture": "長崎県",
+      "prefCode": "42",
+      "agriculturalOutputOkuYen": 262.1,
+      "livestockSharePct": 44.4,
+      "primaryCrops": [
+        "野菜",
+        "鶏",
+        "豚",
+        "肉用牛"
+      ],
+      "seasonalityProfile": "winter_spring_upland",
+      "lat": 32.788,
+      "lng": 130.3702,
+      "year": 2024
+    },
+    {
+      "municipality": "唐津市",
+      "municipalityCode": "41202",
+      "prefecture": "佐賀県",
+      "prefCode": "41",
+      "agriculturalOutputOkuYen": 261.7,
+      "livestockSharePct": 38.6,
+      "primaryCrops": [
+        "野菜",
+        "肉用牛",
+        "果実",
+        "米"
+      ],
+      "seasonalityProfile": "year_round_fruit_livestock",
+      "lat": 33.4498,
+      "lng": 129.9677,
+      "year": 2024
+    },
+    {
+      "municipality": "音更町",
+      "municipalityCode": "01631",
+      "prefecture": "北海道",
+      "prefCode": "01",
+      "agriculturalOutputOkuYen": 227.9,
+      "livestockSharePct": 32.1,
+      "primaryCrops": [
+        "乳用牛",
+        "野菜",
+        "豆類",
+        "工芸農作物"
+      ],
+      "seasonalityProfile": "summer_autumn_peak_northern",
+      "lat": 42.9942,
+      "lng": 143.1981,
+      "year": 2024
+    },
+    {
+      "municipality": "薩摩川内市",
+      "municipalityCode": "46215",
+      "prefecture": "鹿児島県",
+      "prefCode": "46",
+      "agriculturalOutputOkuYen": 184.6,
+      "livestockSharePct": 69.8,
+      "primaryCrops": [
+        "肉用牛",
+        "米",
+        "鶏",
+        "野菜"
+      ],
+      "seasonalityProfile": "year_round_livestock_upland",
+      "lat": 31.8135,
+      "lng": 130.304,
+      "year": 2024
+    },
+    {
+      "municipality": "朝倉市",
+      "municipalityCode": "40228",
+      "prefecture": "福岡県",
+      "prefCode": "40",
+      "agriculturalOutputOkuYen": 166.2,
+      "livestockSharePct": 23.9,
+      "primaryCrops": [
+        "野菜",
+        "米",
+        "果実",
+        "鶏"
+      ],
+      "seasonalityProfile": "summer_autumn_fruit_veg",
+      "lat": 33.4234,
+      "lng": 130.6656,
+      "year": 2024
+    },
+    {
+      "municipality": "宇佐市",
+      "municipalityCode": "44211",
+      "prefecture": "大分県",
+      "prefCode": "44",
+      "agriculturalOutputOkuYen": 143.4,
+      "livestockSharePct": 17.9,
+      "primaryCrops": [
+        "米",
+        "野菜",
+        "果実",
+        "肉用牛"
+      ],
+      "seasonalityProfile": "summer_autumn_upland",
+      "lat": 33.5323,
+      "lng": 131.3503,
+      "year": 2024
+    }
+  ]
+}

@@ -1,437 +1,439 @@
 {
-  "year": 2023,
+  "year": 2024,
   "rows": [
     {
       "prefecture": "北海道",
       "prefCode": "01",
       "industry": "農業",
       "metricType": "agriculture_output",
-      "value": 1347800,
+      "value": 1481700,
       "unit": "百万円",
-      "year": 2023
+      "year": 2024
     },
     {
       "prefecture": "青森県",
       "prefCode": "02",
       "industry": "農業",
       "metricType": "agriculture_output",
-      "value": 346600,
+      "value": 411900,
       "unit": "百万円",
-      "year": 2023
+      "year": 2024
     },
     {
       "prefecture": "岩手県",
       "prefCode": "03",
       "industry": "農業",
       "metricType": "agriculture_output",
-      "value": 290200,
+      "value": 326900,
       "unit": "百万円",
-      "year": 2023
+      "year": 2024
     },
     {
       "prefecture": "宮城県",
       "prefCode": "04",
       "industry": "農業",
       "metricType": "agriculture_output",
-      "value": 192400,
+      "value": 249400,
       "unit": "百万円",
-      "year": 2023
+      "year": 2024
     },
     {
       "prefecture": "秋田県",
       "prefCode": "05",
       "industry": "農業",
       "metricType": "agriculture_output",
-      "value": 177900,
+      "value": 257200,
       "unit": "百万円",
-      "year": 2023
+      "year": 2024
     },
     {
       "prefecture": "山形県",
       "prefCode": "06",
       "industry": "農業",
       "metricType": "agriculture_output",
-      "value": 244100,
+      "value": 302500,
       "unit": "百万円",
-      "year": 2023
+      "year": 2024
     },
     {
       "prefecture": "福島県",
       "prefCode": "07",
       "industry": "農業",
       "metricType": "agriculture_output",
-      "value": 216300,
+      "value": 287400,
       "unit": "百万円",
-      "year": 2023
+      "year": 2024
     },
     {
       "prefecture": "茨城県",
       "prefCode": "08",
       "industry": "農業",
       "metricType": "agriculture_output",
-      "value": 453600,
+      "value": 549400,
       "unit": "百万円",
-      "year": 2023
+      "year": 2024
     },
     {
       "prefecture": "栃木県",
       "prefCode": "09",
       "industry": "農業",
       "metricType": "agriculture_output",
-      "value": 295900,
+      "value": 344800,
       "unit": "百万円",
-      "year": 2023
+      "year": 2024
     },
     {
       "prefecture": "群馬県",
       "prefCode": "10",
       "industry": "農業",
       "metricType": "agriculture_output",
-      "value": 265500,
+      "value": 286800,
       "unit": "百万円",
-      "year": 2023
+      "year": 2024
     },
     {
       "prefecture": "埼玉県",
       "prefCode": "11",
       "industry": "農業",
       "metricType": "agriculture_output",
-      "value": 163600,
+      "value": 192900,
       "unit": "百万円",
-      "year": 2023
+      "year": 2024
     },
     {
       "prefecture": "千葉県",
       "prefCode": "12",
       "industry": "農業",
       "metricType": "agriculture_output",
-      "value": 402900,
+      "value": 453300,
       "unit": "百万円",
-      "year": 2023
+      "year": 2024
     },
     {
       "prefecture": "東京都",
       "prefCode": "13",
       "industry": "農業",
       "metricType": "agriculture_output",
-      "value": 22000,
+      "value": 22600,
       "unit": "百万円",
-      "year": 2023
+      "year": 2024
     },
     {
       "prefecture": "神奈川県",
       "prefCode": "14",
       "industry": "農業",
       "metricType": "agriculture_output",
-      "value": 68600,
+      "value": 74400,
       "unit": "百万円",
-      "year": 2023
+      "year": 2024
     },
     {
       "prefecture": "新潟県",
       "prefCode": "15",
       "industry": "農業",
       "metricType": "agriculture_output",
-      "value": 228100,
+      "value": 310300,
       "unit": "百万円",
-      "year": 2023
+      "year": 2024
     },
     {
       "prefecture": "富山県",
       "prefCode": "16",
       "industry": "農業",
       "metricType": "agriculture_output",
-      "value": 58800,
+      "value": 83200,
       "unit": "百万円",
-      "year": 2023
+      "year": 2024
     },
     {
       "prefecture": "石川県",
       "prefCode": "17",
       "industry": "農業",
       "metricType": "agriculture_output",
-      "value": 52100,
+      "value": 61700,
       "unit": "百万円",
-      "year": 2023
+      "year": 2024
     },
     {
       "prefecture": "福井県",
       "prefCode": "18",
       "industry": "農業",
       "metricType": "agriculture_output",
-      "value": 43300,
+      "value": 59300,
       "unit": "百万円",
-      "year": 2023
+      "year": 2024
     },
     {
       "prefecture": "山梨県",
       "prefCode": "19",
       "industry": "農業",
       "metricType": "agriculture_output",
-      "value": 119200,
+      "value": 129800,
       "unit": "百万円",
-      "year": 2023
+      "year": 2024
     },
     {
       "prefecture": "長野県",
       "prefCode": "20",
       "industry": "農業",
       "metricType": "agriculture_output",
-      "value": 289000,
+      "value": 320600,
       "unit": "百万円",
-      "year": 2023
+      "year": 2024
     },
     {
       "prefecture": "岐阜県",
       "prefCode": "21",
       "industry": "農業",
       "metricType": "agriculture_output",
-      "value": 126300,
+      "value": 137300,
       "unit": "百万円",
-      "year": 2023
+      "year": 2024
     },
     {
       "prefecture": "静岡県",
       "prefCode": "22",
       "industry": "農業",
       "metricType": "agriculture_output",
-      "value": 224500,
+      "value": 239600,
       "unit": "百万円",
-      "year": 2023
+      "year": 2024
     },
     {
       "prefecture": "愛知県",
       "prefCode": "23",
       "industry": "農業",
       "metricType": "agriculture_output",
-      "value": 320700,
+      "value": 355100,
       "unit": "百万円",
-      "year": 2023
+      "year": 2024
     },
     {
       "prefecture": "三重県",
       "prefCode": "24",
       "industry": "農業",
       "metricType": "agriculture_output",
-      "value": 121800,
+      "value": 129700,
       "unit": "百万円",
-      "year": 2023
+      "year": 2024
     },
     {
       "prefecture": "滋賀県",
       "prefCode": "25",
       "industry": "農業",
       "metricType": "agriculture_output",
-      "value": 61000,
+      "value": 84000,
       "unit": "百万円",
-      "year": 2023
+      "year": 2024
     },
     {
       "prefecture": "京都府",
       "prefCode": "26",
       "industry": "農業",
       "metricType": "agriculture_output",
-      "value": 76600,
+      "value": 85200,
       "unit": "百万円",
-      "year": 2023
+      "year": 2024
     },
     {
       "prefecture": "大阪府",
       "prefCode": "27",
       "industry": "農業",
       "metricType": "agriculture_output",
-      "value": 32000,
+      "value": 35700,
       "unit": "百万円",
-      "year": 2023
+      "year": 2024
     },
     {
       "prefecture": "兵庫県",
       "prefCode": "28",
       "industry": "農業",
       "metricType": "agriculture_output",
-      "value": 167700,
+      "value": 185000,
       "unit": "百万円",
-      "year": 2023
+      "year": 2024
     },
     {
       "prefecture": "奈良県",
       "prefCode": "29",
       "industry": "農業",
       "metricType": "agriculture_output",
-      "value": 41300,
+      "value": 47500,
       "unit": "百万円",
-      "year": 2023
+      "year": 2024
     },
     {
       "prefecture": "和歌山県",
       "prefCode": "30",
       "industry": "農業",
       "metricType": "agriculture_output",
-      "value": 112800,
+      "value": 128600,
       "unit": "百万円",
-      "year": 2023
+      "year": 2024
     },
     {
       "prefecture": "鳥取県",
       "prefCode": "31",
       "industry": "農業",
       "metricType": "agriculture_output",
-      "value": 76600,
+      "value": 86500,
       "unit": "百万円",
-      "year": 2023
+      "year": 2024
     },
     {
       "prefecture": "島根県",
       "prefCode": "32",
       "industry": "農業",
       "metricType": "agriculture_output",
-      "value": 67600,
+      "value": 77000,
       "unit": "百万円",
-      "year": 2023
+      "year": 2024
     },
     {
       "prefecture": "岡山県",
       "prefCode": "33",
       "industry": "農業",
       "metricType": "agriculture_output",
-      "value": 177200,
+      "value": 188700,
       "unit": "百万円",
-      "year": 2023
+      "year": 2024
     },
     {
       "prefecture": "広島県",
       "prefCode": "34",
       "industry": "農業",
       "metricType": "agriculture_output",
-      "value": 144800,
+      "value": 154000,
       "unit": "百万円",
-      "year": 2023
+      "year": 2024
     },
     {
       "prefecture": "山口県",
       "prefCode": "35",
       "industry": "農業",
       "metricType": "agriculture_output",
-      "value": 68900,
+      "value": 79700,
       "unit": "百万円",
-      "year": 2023
+      "year": 2024
     },
     {
       "prefecture": "徳島県",
       "prefCode": "36",
       "industry": "農業",
       "metricType": "agriculture_output",
-      "value": 98600,
+      "value": 109200,
       "unit": "百万円",
-      "year": 2023
+      "year": 2024
     },
     {
       "prefecture": "香川県",
       "prefCode": "37",
       "industry": "農業",
       "metricType": "agriculture_output",
-      "value": 97800,
+      "value": 99400,
       "unit": "百万円",
-      "year": 2023
+      "year": 2024
     },
     {
       "prefecture": "愛媛県",
       "prefCode": "38",
       "industry": "農業",
       "metricType": "agriculture_output",
-      "value": 129500,
+      "value": 133700,
       "unit": "百万円",
-      "year": 2023
+      "year": 2024
     },
     {
       "prefecture": "高知県",
       "prefCode": "39",
       "industry": "農業",
       "metricType": "agriculture_output",
-      "value": 112800,
+      "value": 122600,
       "unit": "百万円",
-      "year": 2023
+      "year": 2024
     },
     {
       "prefecture": "福岡県",
       "prefCode": "40",
       "industry": "農業",
       "metricType": "agriculture_output",
-      "value": 209600,
+      "value": 230100,
       "unit": "百万円",
-      "year": 2023
+      "year": 2024
     },
     {
       "prefecture": "佐賀県",
       "prefCode": "41",
       "industry": "農業",
       "metricType": "agriculture_output",
-      "value": 128400,
+      "value": 137200,
       "unit": "百万円",
-      "year": 2023
+      "year": 2024
     },
     {
       "prefecture": "長崎県",
       "prefCode": "42",
       "industry": "農業",
       "metricType": "agriculture_output",
-      "value": 159000,
+      "value": 174500,
       "unit": "百万円",
-      "year": 2023
+      "year": 2024
     },
     {
       "prefecture": "熊本県",
       "prefCode": "43",
       "industry": "農業",
       "metricType": "agriculture_output",
-      "value": 375700,
+      "value": 411600,
       "unit": "百万円",
-      "year": 2023
+      "year": 2024
     },
     {
       "prefecture": "大分県",
       "prefCode": "44",
       "industry": "農業",
       "metricType": "agriculture_output",
-      "value": 134200,
+      "value": 149800,
       "unit": "百万円",
-      "year": 2023
+      "year": 2024
     },
     {
       "prefecture": "宮崎県",
       "prefCode": "45",
       "industry": "農業",
       "metricType": "agriculture_output",
-      "value": 372000,
+      "value": 372500,
       "unit": "百万円",
-      "year": 2023
+      "year": 2024
     },
     {
       "prefecture": "鹿児島県",
       "prefCode": "46",
       "industry": "農業",
       "metricType": "agriculture_output",
-      "value": 543800,
+      "value": 568900,
       "unit": "百万円",
-      "year": 2023
+      "year": 2024
     },
     {
       "prefecture": "沖縄県",
       "prefCode": "47",
       "industry": "農業",
       "metricType": "agriculture_output",
-      "value": 87900,
+      "value": 90900,
       "unit": "百万円",
-      "year": 2023
+      "year": 2024
     }
   ],
   "source": {
-    "name": "生産農業所得統計 確報 令和5年生産農業所得統計 都道府県別推計統計表3 実額",
-    "url": "https://www.e-stat.go.jp/stat-search/file-download?statInfId=000040262917&fileKind=0",
-    "statInfId": "000040262917",
-    "publishedAt": "2025-05-23",
-    "retrievedAt": "2026-06-04",
+    "name": "生産農業所得統計 確報 令和6年（2024）都道府県別推計統計表3 実額",
+    "url": "https://www.e-stat.go.jp/stat-search/file-download?statInfId=000040426667&fileKind=0",
+    "statInfId": "000040426667",
+    "publishedAt": "2026-03-25",
+    "retrievedAt": "2026-12-01",
     "originalUnit": "億円",
-    "note": "e-Stat Excelの農業産出額（億円）を百万円へ換算（×100）。"
+    "nationalTotalOkuYen": 107801,
+    "prefectureSumOkuYen": 108200,
+    "note": "全国農業総産出額（全国推計）は10兆7,801億円、47都道府県実額合計は10兆8,200億円。e-Stat Excelの億円値を百万円へ換算（×100）。"
   }
 }

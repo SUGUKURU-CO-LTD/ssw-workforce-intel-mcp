@@ -1,0 +1,82 @@
+{
+  "periodStart": "2024-05-01",
+  "periodEnd": "2025-09-30",
+  "source": {
+    "name": "国際交流基金（JFT-Basic）実施結果 & 全国農業会議所（ASAT）特定技能評価試験実施状況報告書",
+    "urls": [
+      "https://www.jpf.go.jp/jft-basic/",
+      "https://www.moj.go.jp/isa/applications/ssw/nyuukokukanri07_00216.html",
+      "https://asat-nca.jp/"
+    ],
+    "retrievedAt": "2026-12-01",
+    "note": "JFT-Basic 2025年8〜9月結果（インドネシア 54.4% / 世界計 45.1%）および ASAT 1号（令和7年6月インドネシア会場 90.1%）・ASAT 2号水準（約30〜50%）を収録。"
+  },
+  "asatTier2Benchmark": {
+    "passRateRangeMin": 0.30,
+    "passRateRangeMax": 0.50,
+    "typicalPassRate2025": 0.37,
+    "note": "2号農業技能測定試験は実務経験（管理者2年又は通算3年以上）が必要で、2025年実施回では約36〜38%前後で推移。"
+  },
+  "rows": [
+    {
+      "industry": "全分野",
+      "examType": "japanese_jft",
+      "country": "インドネシア",
+      "venue": "ジャカルタ・スラバヤ・バンドン・ジョグジャカルタ・メダン・スマラン・デンパサール・マナド",
+      "period": "2025-08..2025-09",
+      "applicants": 15598,
+      "passers": 8490,
+      "passRate": 0.544
+    },
+    {
+      "industry": "全分野",
+      "examType": "japanese_jft",
+      "country": "全世界",
+      "venue": "国内外CBT会場",
+      "period": "2025-08..2025-09",
+      "applicants": 33590,
+      "passers": 15149,
+      "passRate": 0.451
+    },
+    {
+      "industry": "農業",
+      "examType": "skills",
+      "country": "インドネシア",
+      "venue": "インドネシア国内8都市（耕種・畜産計）",
+      "period": "2025-06",
+      "applicants": 1388,
+      "passers": 1250,
+      "passRate": 0.901
+    },
+    {
+      "industry": "農業（耕種）",
+      "examType": "skills",
+      "country": "インドネシア",
+      "venue": "インドネシア国内8都市",
+      "period": "2025-06",
+      "applicants": 1075,
+      "passers": 950,
+      "passRate": 0.884
+    },
+    {
+      "industry": "農業（畜産）",
+      "examType": "skills",
+      "country": "インドネシア",
+      "venue": "インドネシア国内8都市",
+      "period": "2025-06",
+      "applicants": 313,
+      "passers": 300,
+      "passRate": 0.958
+    },
+    {
+      "industry": "農業",
+      "examType": "skills",
+      "country": "インドネシア",
+      "venue": "インドネシア国内8都市（令和6年度通算）",
+      "period": "2024-05..2025-03",
+      "applicants": 1177,
+      "passers": 760,
+      "passRate": 0.646
+    }
+  ]
+}

@@ -1,30 +1,20 @@
 /**
  * 国籍別特定技能在留者統計 Fetcher。
- * e-Stat API から国籍次元付きの在留者統計を取得する。
- *
- * Nationality-specific SSW Resident Statistics Fetcher.
- * Retrieves resident statistics with nationality dimension from e-Stat API.
- *
- * Fetcher Statistik Penduduk SSW berdasarkan Kewarganegaraan.
- * Mengambil statistik penduduk dengan dimensi kewarganegaraan dari API e-Stat.
+ * e-Stat API（getStatsList による動的検索）から国籍次元付きの在留者統計を取得する。
  */
 
-import { EStatClient } from "../utils/index.js";
-import { ESTAT_INDUSTRY_CODE_MAP, ESTAT_PREF_CODE_MAP } from "./estat-ssw-fetcher.js";
+import { freshnessTracker } from "../freshness-tracker.js";
+import type { DatasetMetadata } from "../types/intel-datasets.js";
+import { EStatClient, parseEStatNumericValue } from "../utils/estat-client.js";
+import {
+  ESTAT_INDUSTRY_CODE_MAP,
+  ESTAT_INDUSTRY_CODE_MAP_V2,
+  ESTAT_PREF_CODE_MAP,
+} from "./estat-ssw-fetcher.js";
 
-// 国籍統計のソース識別子
-// Source identifier for nationality statistics
-// Identifier sumber untuk statistik kewarganegaraan
 const SOURCE_ID = "moj-ssw-residents-by-nationality";
+const ESTAT_NATIONALITY_SEARCH_WORD = "在留外国人統計 国籍 特定技能";
 
-// e-Stat テーブル ID（在留者数の国籍軸を含むテーブル）
-// e-Stat table ID (table with nationality axis for resident count)
-// ID tabel e-Stat (tabel dengan sumbu kewarganegaraan untuk jumlah penduduk)
-const ESTAT_NATIONALITY_STATS_ID = "0003448237";
-
-// 国籍コードマッピング（e-Stat コード → 国籍名）
-// Nationality code mapping (e-Stat code → nationality name)
-// Pemetaan kode kewarganegaraan (kode e-Stat → nama kewarganegaraan)
 export const ESTAT_NATIONALITY_CODE_MAP: Record<string, string> = {
   "100": "インドネシア",
   "101": "ベトナム",
@@ -41,9 +31,6 @@ export const ESTAT_NATIONALITY_CODE_MAP: Record<string, string> = {
   "199": "その他",
 };
 
-// 逆引きマップ: 国籍名 → e-Stat コード
-// Reverse map: nationality name → e-Stat code
-// Peta terbalik: nama kewarganegaraan → kode e-Stat
 const NATIONALITY_NAME_TO_CODE: Record<string, string> = Object.fromEntries(
   Object.entries(ESTAT_NATIONALITY_CODE_MAP).map(([code, name]) => [name, code]),
 );
@@ -57,42 +44,47 @@ export interface NationalityResidentRow {
   asOf: string;
 }
 
+export interface NationalitySnapshotMetadata extends DatasetMetadata {
+  isFallback?: boolean;
+  isSynthetic?: boolean;
+  fallbackReason?: string;
+}
+
 export interface NationalityResidentSnapshot {
-  metadata: {
-    sourceId: string;
-    fetchedAt: string;
-    periodStart: string;
-    periodEnd: string;
-    snapshotVersion: string;
-    rowCount: number;
-  };
+  metadata: NationalitySnapshotMetadata;
   rows: NationalityResidentRow[];
 }
 
-/**
- * 都道府県コード（5桁 e-Stat）→ 2桁コード変換。
- * Convert 5-digit e-Stat code to 2-digit prefecture code.
- * Konversi kode e-Stat 5 digit ke kode prefektur 2 digit.
- */
 function estatCodeToPrefCode(code: string): string {
   return code.slice(0, 2);
 }
 
 export class NationalityResidentFetcher {
   private readonly client: EStatClient;
+  private resolvedStatsDataId: string | null;
 
-  constructor(config: { appId: string; fetchFn?: typeof fetch }) {
+  constructor(config: { appId: string; statsDataId?: string; fetchFn?: typeof fetch }) {
     this.client = new EStatClient({
       appId: config.appId,
       fetchFn: config.fetchFn,
     });
+    this.resolvedStatsDataId = config.statsDataId ?? null;
   }
 
-  /**
-   * e-Stat から国籍別在留者統計を取得し、フィルタして返す。
-   * Fetch nationality-specific resident stats from e-Stat and return filtered results.
-   * Mengambil statistik penduduk berdasarkan kewarganegaraan dari e-Stat dan mengembalikan hasil yang difilter.
-   */
+  private async resolveStatsDataId(): Promise<string> {
+    if (this.resolvedStatsDataId) return this.resolvedStatsDataId;
+    const list = await this.client.getStatsList({
+      searchWord: ESTAT_NATIONALITY_SEARCH_WORD,
+      limit: 10,
+    });
+    const table = list.tables[0];
+    if (!table) {
+      throw new Error("No nationality SSW resident table found via e-Stat getStatsList");
+    }
+    this.resolvedStatsDataId = table.id;
+    return table.id;
+  }
+
   async fetch(params: {
     nationality?: string;
     industry?: string;
@@ -102,6 +94,7 @@ export class NationalityResidentFetcher {
     const today = now.slice(0, 10);
 
     try {
+      const statsDataId = await this.resolveStatsDataId();
       const queryParams: Record<string, string> = {};
       if (params.nationality) {
         const natCode = NATIONALITY_NAME_TO_CODE[params.nationality];
@@ -111,7 +104,7 @@ export class NationalityResidentFetcher {
       }
 
       const response = await this.client.getStatsData(
-        ESTAT_NATIONALITY_STATS_ID,
+        statsDataId,
         Object.keys(queryParams).length > 0 ? queryParams : undefined,
       );
       const values = response.GET_STATS_DATA.STATISTICAL_DATA?.DATA_INF?.VALUE ?? [];
@@ -119,19 +112,18 @@ export class NationalityResidentFetcher {
       const rows: NationalityResidentRow[] = [];
 
       for (const item of values) {
-        const attrs = item.$;
-        const prefCodeEstat = attrs["@area"] ?? attrs["@cat01"] ?? "";
-        const industryCode = attrs["@cat02"] ?? "";
-        const nationalityCode = attrs["@cat03"] ?? attrs["@cat04"] ?? "";
-        const valueStr = attrs.$ ?? attrs["@value"] ?? "0";
+        const prefCodeEstat = String(item["@area"] ?? item["@cat01"] ?? "");
+        const industryCode = String(item["@cat02"] ?? "");
+        const nationalityCode = String(item["@cat03"] ?? item["@cat04"] ?? "");
+        const count = parseEStatNumericValue(item.$);
+        const timeAttr = item["@time"] ? String(item["@time"]) : undefined;
 
         const prefName = ESTAT_PREF_CODE_MAP[prefCodeEstat] ?? "";
-        const industryName = ESTAT_INDUSTRY_CODE_MAP[industryCode] ?? "";
+        const industryName =
+          ESTAT_INDUSTRY_CODE_MAP_V2[industryCode] ?? ESTAT_INDUSTRY_CODE_MAP[industryCode] ?? "";
         const nationalityName = ESTAT_NATIONALITY_CODE_MAP[nationalityCode] ?? nationalityCode;
-        const count = Number.parseInt(valueStr.replace(/,/g, ""), 10);
 
-        if (!prefName || !industryName || Number.isNaN(count)) continue;
-
+        if (!prefName || !industryName || count === null) continue;
         if (params.industry && industryName !== params.industry) continue;
         if (params.prefecture && prefName !== params.prefecture) continue;
         if (params.nationality && nationalityName !== params.nationality) continue;
@@ -141,10 +133,12 @@ export class NationalityResidentFetcher {
           prefCode: estatCodeToPrefCode(prefCodeEstat),
           industry: industryName,
           nationality: nationalityName,
-          count,
-          asOf: attrs["@time"]?.slice(0, 10) ?? today,
+          count: Math.round(count),
+          asOf: timeAttr?.slice(0, 10) ?? today,
         });
       }
+
+      freshnessTracker.recordFetch("estatResident");
 
       return {
         metadata: {
@@ -154,13 +148,14 @@ export class NationalityResidentFetcher {
           periodEnd: today,
           snapshotVersion: today,
           rowCount: rows.length,
+          isFallback: false,
+          isSynthetic: false,
         },
         rows,
       };
-    } catch (_err) {
-      // エラー時は空のスナップショットを返す
-      // Return empty snapshot on error
-      // Mengembalikan snapshot kosong saat terjadi kesalahan
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err);
+      freshnessTracker.recordFetch("estatResidentFallback");
       return {
         metadata: {
           sourceId: SOURCE_ID,
@@ -169,6 +164,9 @@ export class NationalityResidentFetcher {
           periodEnd: today,
           snapshotVersion: `error-${today}`,
           rowCount: 0,
+          isFallback: true,
+          isSynthetic: false,
+          fallbackReason: reason,
         },
         rows: [],
       };

@@ -6,7 +6,7 @@
 
 import { type Span, SpanStatusCode, trace } from "@opentelemetry/api";
 
-const tracer = trace.getTracer("ssw-workforce-intel-mcp", "0.1.0");
+const tracer = trace.getTracer("ssw-workforce-intel-mcp", "1.0.0");
 
 /**
  * ツール実行をトレースするラッパー。

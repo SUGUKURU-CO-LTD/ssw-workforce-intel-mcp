@@ -1,0 +1,122 @@
+# Anthropic Claude Connectors Directory — Copy-Paste Submission Guide
+
+**Target Portal:** https://claude.ai/directory/manage  
+**Target Service Edition:** `MCP_EDITION=public` (`japan-foreign-workforce-data`)  
+**Display Name:** `日本の外国人雇用・賃金と単価データ` *(English Subtitle: `Japan Foreign Workforce Wage & Pricing Data`)*  
+**Version:** `1.0.0`
+
+---
+
+## 1. Pre-Submission Prerequisites
+
+1. Deploy the public edition to Cloud Run with `--min-instances=1` (prevents >10s cold starts during automated directory probes):
+   ```powershell
+   .\deploy\deploy-cloudrun.ps1 -ProjectId <YOUR_GCP_PROJECT_ID> -Target public
+   ```
+2. Verify all public endpoints respond `200 OK` within 2 seconds:
+   - `https://<CLOUD_RUN_URL>/health` (`edition: "public"`, `service: "japan-foreign-workforce-data"`, `mcpReady: true`)
+   - `https://<CLOUD_RUN_URL>/.well-known/mcp.json`
+   - `https://<CLOUD_RUN_URL>/privacy`
+   - `https://<CLOUD_RUN_URL>/terms`
+3. Confirm `bash scripts/leak-scan.sh --public-strict` and `npx -y pnpm run release:check` pass with exit code `0`.
+
+---
+
+## 2. Step-by-Step Submission Workflow (`claude.ai/directory/manage`)
+
+1. Sign in to **https://claude.ai/directory/manage** with the publisher organization account.
+2. Click **Create / Submit Connector** and select **Remote MCP Server (Streamable HTTP)**.
+3. Paste the **Metadata (Japanese-First + `[EN]`)** from Section 3 below.
+4. Configure **Connection & Authentication**:
+   - **MCP Server URL:** `https://<CLOUD_RUN_URL>/mcp`
+   - **Authentication Type:** `None` (Public Read-Only — no OAuth / no Bearer token required in `public` edition)
+   - **CORS / Origin:** Already configured on `/mcp` for `https://claude.ai` and `https://claude.com` (including `OPTIONS` preflight and `Mcp-Session-Id` header exposure).
+5. Enter **Policy & Legal URLs**:
+   - **Privacy Policy URL:** `https://<CLOUD_RUN_URL>/privacy` (canonical source: `PRIVACY.md`)
+   - **Terms of Service URL:** `https://<CLOUD_RUN_URL>/terms`
+   - **Source Repository URL:** `https://github.com/sugukurukabe/ssw-workforce-intel-mcp`
+   - **License:** `Apache-2.0`
+6. Upload **5 Screenshots** matching the Section 4 specifications (`>= 1000px` wide, no OS window borders).
+7. Paste the **3 Showcase Prompts** from Section 5.
+8. Verify tool discovery in the preview inspector: confirm all **29 tools** appear with `readOnlyHint: true`, `destructiveHint: false`, and all **5 MCP App UIs** render without external network requests (`csp: {}`).
+9. Submit for Anthropic directory review.
+
+---
+
+## 3. Copy-Paste Connector Metadata
+
+### Basic Identity
+- **Connector Name:** `日本の外国人雇用・賃金と単価データ`
+- **English Subtitle (for Reviewer Reference):** `Japan Foreign Workforce Wage & Pricing Data`
+- **Slug / Service Name:** `japan-foreign-workforce-data`
+- **Primary Category:** `Data & Analytics`
+- **Secondary Category:** `Government & Public Data`
+- **Authentication:** `None (Public Read-Only)`
+
+### Short Summary / One-Liner (120 chars — fits BOTH OpenAI `<=160` & Claude `<=200`)
+
+```text
+全国47都道府県・特定技能19分野の外国人雇用統計、令和8年度最低賃金・賃金相場、派遣単価・法定マージン試算データ。[EN] Japan foreign workforce stats, FY2026 wages & pricing data.
+```
+
+### Full Description (Copy-Paste — Japanese First + English Reviewer Overview)
+
+```text
+日本の外国人雇用・賃金と単価データ（Japan Foreign Workforce Wage & Pricing Data）は、日本全国47都道府県・特定技能19分野の労働市場統計、令和8年度（FY2026）地域別最低賃金コンプライアンス、およびサービス料金・派遣単価の法定マージン試算を提供する読み取り専用 MCP サーバー＆MCP Apps スイートです。
+
+主な機能（全29ツール・5つの自己完結型 MCP App UI）:
+• サービス料金・法定マージン試算: 1名あたり月次収支、労基法第12条・第26条の休業手当、労働者派遣法第23条第5項の開示マージン率、目標純利益率からの推奨請求単価 B*、受入企業ROIを算出。
+• 令和8年度 最低賃金＆公的賃金ベンチマーク: 全47都道府県の令和8年度地域別最低賃金と令和7年賃金構造基本統計調査（特定技能平均 221,400円/月）を比較し、最賃違反リスク（minWageViolation）を自動判定。
+• 特定技能19分野 受入枠・需給分析: 令和8年1月23日閣議決定（19分野・合計805,700人）と出入国在留管理庁 2026年6月末在留者統計、2025年農林業センサス、令和6年農業産出額、登録支援機関（約11,900機関）、KP2MI / JFT-Basic / ASAT 供給指標を統合分析。
+• 採用・在留申請リードタイム逆算: 地方入管局別COE処理日数と2〜4月繁忙期バッファを加味し、海外教育機関・国内転職・リレー配置の工程表を算出。
+• 5つの完全ゼロ外部通信 UI（csp: {}）: 料金シミュレーター、47都道府県カルトグラム市場マップ、ギャップ比較ダッシュボード、ソート対応統計テーブル、戦略司令塔ダッシュボード（ライト/ダークテーマ自動追従）。
+
+プライバシー・安全性:
+• 全29ツールが読み取り専用（readOnlyHint: true, destructiveHint: false）。
+• PII非収集・非保存、4時間揮発性セッション、ローカル NFKC PII ガードによる個人情報入力の自動拒否を実装。
+
+--- [English Overview for Reviewers & Global Users] ---
+
+Japan Foreign Workforce Wage & Pricing Data is a read-only MCP server and interactive MCP Apps suite for analyzing Japan's Specified Skilled Worker (SSW) labor market, FY2026 statutory minimum wage compliance, and service/dispatch pricing economics across all 47 prefectures and 19 official SSW fields.
+
+Key Capabilities (29 Read-Only Tools & 5 Zero-CSP MCP App UIs):
+• Pricing & Statutory Margin Benchmarking: Simulate per-worker monthly unit economics, Labor Standards Act Art. 12/26 standby allowances, Worker Dispatch Act Art. 23(5) disclosed margin rates, target net-margin billing rate (B*), and client ROI.
+• FY2026 Minimum Wage & Wage Benchmarks: Cross-check FY2026 (Reiwa 8) regional minimum wages across all 47 prefectures against MHLW Basic Survey on Wage Structure data (through 2025, SSW avg 221,400 JPY/mo) with explicit minWageViolation flags.
+• 19-Field SSW Quota & Supply Intelligence: Track FY2024–2028 five-year acceptance targets (Jan 23, 2026 Cabinet Decision: 805,700 total across 19 fields) vs. ISA 2026-06-30 resident statistics, 2025 MAFF Agricultural Census, 2024 Agricultural Output, 11,900+ Registered Support Organizations, and KP2MI / JFT-Basic / ASAT supply trends.
+• Reverse-Schedule Recruitment Planning: Calculate milestone schedules across overseas LPK training, domestic visa transfer (no pre-approval work), and seasonal relay tracks using regional ISA bureau COE processing times.
+• 5 Self-Contained MCP App UIs (csp: {}): Pricing Simulator, 47-Prefecture Japan Cartogram Market Map, Gap Comparison Dashboard, Interactive Statistics Table, and Strategy Command Dashboard — 100% inline SVG/HTML with light & dark host theming and zero external network calls.
+
+Privacy & Safety:
+• Strictly read-only (readOnlyHint: true, destructiveHint: false on all 29 tools).
+• Zero PII collection, zero tracking, 4-hour ephemeral in-memory sessions, and a local NFKC PII guard that rejects passport, residence card, MyNumber, NIK, phone, and email inputs before execution.
+```
+
+---
+
+## 4. Screenshot Specifications (5 Images, >= 1000px Wide)
+
+Capture each screenshot at `>= 1000px` horizontal width, cropped strictly to the MCP client / MCP App rendered canvas (no OS title bars or desktop chrome):
+
+| # | UI Resource URI | Triggering Tool & Sample Input | Visual Elements to Capture |
+|---|---|---|---|
+| 1 | `ui://ssw-workforce-intel-mcp/pricing-simulator.html` | `intel_simulate_dispatch_unit_economics` (`prefecture: "茨城県"`, `hourlyRateYen: 1250`, `targetNetMarginRate: 0.18`) | FY2026 minimum wage compliance badge, wage benchmark comparison bar, stacked monthly cost breakdown, and Art. 23(5) disclosed margin rate card |
+| 2 | `ui://ssw-workforce-intel-mcp/market-map.html` | `intel_find_underserved_regions` (`industry: "農業"`) | Interactive 47-prefecture inline SVG Japan tile-map/cartogram with gap-score color scale and selected prefecture detail pane |
+| 3 | `ui://ssw-workforce-intel-mcp/gap-dashboard.html` | `intel_compare_prefectures` (`prefectures: ["茨城県","北海道","熊本県","長野県","千葉県"]`, `industry: "農業"`) | Ranked horizontal SVG bar chart comparing gap scores, SSW counts, and support org density |
+| 4 | `ui://ssw-workforce-intel-mcp/intel-command.html` | `intel_find_branch_candidates_v2` (`industry: "農業"`, `topN: 10`) | 19-industry selector, KPI summary cards, 47-prefecture cartogram, and multi-axis branch ranking list |
+| 5 | `ui://ssw-workforce-intel-mcp/stats-table.html` | `intel_get_ssw_stats` (`industry: "農業"`) | Sortable 47-prefecture data table with official ISA 2026-06-30 counts and attribution footer |
+
+---
+
+## 5. Showcase Prompts (3 Copy-Paste Examples — Japanese + English Translation Notes)
+
+### Showcase Prompt 1 — 単価試算・令和8年度最低賃金判定 (Pricing & FY2026 Minimum Wage Benchmarking)
+- **JA (Primary):** `茨城県で時給1,250円・年間待機10日・目標純利益率18%の条件で農業派遣の単価と収支をシミュレーションしてください。令和8年度最低賃金との比較、労働者派遣法第23条第5項の開示マージン率、推奨請求単価も表示してください。`
+- **EN Translation Note:** `Benchmark agricultural dispatch pricing in Ibaraki Prefecture at a 1,250 JPY/h worker wage targeting an 18% net margin with 10 standby days/year. Show the FY2026 minimum wage compliance check, Worker Dispatch Act Art. 23(5) margin rate, and recommended billing rate.`
+
+### Showcase Prompt 2 — 空白地域・特定技能19分野受入枠分析 (Underserved Regions & 19-Field Quota Headroom)
+- **JA (Primary):** `特定技能全19分野の受入れ見込み数と残余枠を比較したうえで、農業分野で人手不足ギャップが大きく登録支援機関が手薄な上位5都道府県をマップ付きで分析してください。`
+- **EN Translation Note:** `Compare the FY2024–2028 SSW acceptance quotas across all 19 industries, then identify the top 5 underserved prefectures for Agriculture where labor gaps are high and Registered Support Organizations are scarce.`
+
+### Showcase Prompt 3 — 採用リードタイム逆算・待機ゼロ計画 (Recruitment Lead-Time & Zero-Standby Planning)
+- **JA (Primary):** `北海道で2027年7月1日稼働開始を目標に特定技能（農業）5名（日本語N5・ASAT未合格）を確保したいです。地方入管局のCOE審査期間を踏まえて各調達トラックの逆算スケジュールを作成してください。`
+- **EN Translation Note:** `We need 5 SSW agriculture workers starting 2027-07-01 in Hokkaido (starting at N5 Japanese, ASAT not yet passed). Reverse-schedule all recruitment tracks using regional ISA COE times and compare overseas training vs. domestic visa transfer.`

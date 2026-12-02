@@ -1,46 +1,77 @@
 /**
  * intel_find_subsidies_for_employer ツール。
- * 派遣先農家が活用できる補助金を J-Grants 経由で検索する。
- *
- * intel_find_subsidies_for_employer tool.
- * Finds subsidies available for employer farms via J-Grants.
- *
- * Tool intel_find_subsidies_for_employer.
- * Mencari subsidi yang tersedia untuk pertanian pemberi kerja melalui J-Grants.
+ * J-Grants ライブ検索 + 令和8年度（FY2026）農水省・厚労省公式補助金リファレンスカタログを統合し、
+ * 社会保険労務士法・公募要領確認の法令遵守注記を付与する。
  */
 
 import type { IntelEngine } from "../core/index.js";
 import type { GatewayCallResult, PublicMcpJpClient } from "../utils/index.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { withToolSpan } from "../observability.js";
+import { ConfidenceSchema, IntelAttributionSchema } from "../types/intel.js";
+import {
+  FY2026_OFFICIAL_SUBSIDY_CATALOG,
+  FY2026_SUBSIDY_DISCLAIMER,
+} from "./official-data-cache.js";
+import { registerStandardTool } from "./register-standard-tool.js";
 
-const INPUT_SCHEMA = {
-  prefecture: z
-    .string()
-    .optional()
-    .describe(
-      "都道府県名（省略時は全国） / Prefecture name (all if omitted) / Nama prefektur (semua jika dihilangkan)",
-    ),
-  industry: z
-    .string()
-    .default("農業")
-    .describe(
-      "対象産業（デフォルト: 農業） / Target industry (default: agriculture) / Industri target (default: pertanian)",
-    ),
-  includeClosedSubsidies: z
-    .boolean()
-    .default(false)
-    .describe(
-      "受付終了の補助金も含めるか / Include closed subsidies / Sertakan subsidi yang sudah ditutup",
-    ),
-};
+const INPUT_SCHEMA = z
+  .object({
+    prefecture: z
+      .string()
+      .optional()
+      .describe("都道府県名（省略時は全国） / Prefecture name (all if omitted)"),
+    industry: z
+      .string()
+      .default("農業")
+      .describe("対象産業（デフォルト: 農業） / Target industry (default: agriculture)"),
+    includeClosedSubsidies: z
+      .boolean()
+      .default(false)
+      .describe("受付終了の補助金も含めるか / Include closed subsidies"),
+  })
+  .strict();
 
-/**
- * ゲートウェイ結果からアイテム配列を抽出する。
- * Extract items array from gateway result.
- * Mengekstrak array item dari hasil gateway.
- */
+const CATALOG_ITEM_SCHEMA = z.object({
+  id: z.string(),
+  title: z.string(),
+  ministry: z.string(),
+  fiscalYear: z.string(),
+  status: z.string(),
+  maxAmount: z.string(),
+  eligibilitySummary: z.string(),
+  requirementsAndNotes: z.string(),
+  officialUrl: z.string(),
+  industries: z.array(z.string()),
+});
+
+const OUTPUT_SCHEMA = z.object({
+  subsidies: z.array(
+    z.object({
+      title: z.string(),
+      status: z.string(),
+      deadline: z.string().nullable(),
+      maxAmount: z.string().nullable(),
+      relevanceScore: z.number(),
+      relevanceReason: z.string(),
+    }),
+  ),
+  officialReferenceCatalog: z.array(CATALOG_ITEM_SCHEMA),
+  disclaimer: z.string(),
+  totalFound: z.number().int().optional(),
+  searchContext: z
+    .object({
+      prefecture: z.string(),
+      industry: z.string(),
+      searchTerms: z.array(z.string()),
+    })
+    .optional(),
+  degraded: z.boolean(),
+  degradedReasons: z.array(z.string()),
+  attribution: IntelAttributionSchema,
+  confidence: ConfidenceSchema.optional(),
+});
+
 function extractItems(result: GatewayCallResult): Record<string, unknown>[] {
   const data = result.data;
   if (Array.isArray(data)) return data as Record<string, unknown>[];
@@ -69,181 +100,190 @@ const INDUSTRY_KEYWORDS: Record<string, string[]> = {
   外食業: ["外食", "飲食", "食品"],
   建設: ["建設", "建築", "土木"],
   宿泊: ["宿泊", "ホテル", "旅館", "観光"],
+  工業製品製造業: ["製造", "工場", "設備投資"],
+  物流倉庫: ["物流", "倉庫", "省力化"],
 };
 
-/**
- * intel_find_subsidies_for_employer ツールを登録する。
- * Register the intel_find_subsidies_for_employer tool.
- * Mendaftarkan tool intel_find_subsidies_for_employer.
- */
+function getCuratedCatalogForIndustry(industry: string) {
+  const matched = FY2026_OFFICIAL_SUBSIDY_CATALOG.filter((item) =>
+    item.industries.includes(industry),
+  );
+  return (matched.length > 0 ? matched : FY2026_OFFICIAL_SUBSIDY_CATALOG).map((item) => ({
+    ...item,
+    industries: [...item.industries],
+  }));
+}
+
 export function registerFindSubsidiesForEmployer(
-  server: Pick<McpServer, "tool">,
+  server: Pick<McpServer, "registerTool">,
   _engine: IntelEngine,
   gatewayClient?: PublicMcpJpClient | null,
 ): void {
-  server.tool(
-    "intel_find_subsidies_for_employer",
-    "派遣先農家が活用できる補助金を J-Grants 経由で検索し、スグクルの提案資料に「使える補助金リスト」を自動生成する。" +
-      " Finds subsidies for employer farms via J-Grants to auto-generate a 'usable subsidies list' for Sugukuru proposals." +
-      " Mencari subsidi untuk pertanian pemberi kerja melalui J-Grants untuk menghasilkan 'daftar subsidi' otomatis untuk proposal Sugukuru.",
-    INPUT_SCHEMA,
-    async (args: Record<string, unknown>) => {
-      const prefecture = args.prefecture as string | undefined;
-      const industry = (args.industry as string) ?? "農業";
-      const includeClosedSubsidies = (args.includeClosedSubsidies as boolean) ?? false;
+  registerStandardTool(server, {
+    name: "intel_find_subsidies_for_employer",
+    title: "受入農家・企業向け補助金検索（FY2026対応）",
+    description:
+      "派遣先農家・企業が活用できる補助金を J-Grants 経由で検索し、ゲートウェイ未接続時でも令和8年度（FY2026）農水省・厚労省公式リファレンスカタログと法令遵守注記を提供する。",
+    inputSchema: INPUT_SCHEMA,
+    outputSchema: OUTPUT_SCHEMA,
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true },
+    spanName: "find_subsidies_for_employer",
+    spanAttributes: (args) => ({
+      prefecture: args.prefecture ?? "all",
+      industry: args.industry,
+    }),
+    handler: async (args) => {
+      const { prefecture, industry, includeClosedSubsidies } = args;
+      const officialReferenceCatalog = getCuratedCatalogForIndustry(industry);
 
-      return withToolSpan(
-        "find_subsidies_for_employer",
-        { prefecture: prefecture ?? "all", industry },
-        async () => {
-          if (!gatewayClient) {
-            return {
-              content: [
-                {
-                  type: "text" as const,
-                  text: JSON.stringify(
-                    {
-                      subsidies: [],
-                      degraded: true,
-                      degradedReasons: [
-                        "Public MCP JP Gateway が未接続です。PUBLIC_MCP_JP_GATEWAY_URL を設定してください。" +
-                          " / Gateway not connected. Set PUBLIC_MCP_JP_GATEWAY_URL." +
-                          " / Gateway tidak terhubung. Atur PUBLIC_MCP_JP_GATEWAY_URL.",
-                      ],
-                      attribution: {
-                        source: "Workforce Intel (degraded)",
-                        license: "N/A",
-                      },
-                    },
-                    null,
-                    2,
-                  ),
-                },
-              ],
-            };
-          }
-
-          const keywords = INDUSTRY_KEYWORDS[industry] ?? [industry];
-          const searchTerms = [
-            `${industry} 外国人材`,
-            `${industry} 人材確保`,
-            ...keywords.slice(0, 2).map((kw) => `${kw} 補助金`),
-          ];
-
-          const allItems: Record<string, unknown>[] = [];
-          let gatewayAttribution: { source: string; license: string } | undefined;
-
-          for (const keyword of searchTerms) {
-            const result = await gatewayClient.searchSubsidies({
-              keyword,
-              status: includeClosedSubsidies ? "all" : "accepting",
-            });
-            if (result.success) {
-              if (result.attribution && !gatewayAttribution) {
-                gatewayAttribution = result.attribution;
-              }
-              allItems.push(...extractItems(result));
-            }
-          }
-
-          const seen = new Set<string>();
-          const uniqueItems: Record<string, unknown>[] = [];
-          for (const item of allItems) {
-            const title = String(item.title ?? item.name ?? "");
-            if (!title || seen.has(title)) continue;
-            seen.add(title);
-            uniqueItems.push(item);
-          }
-
-          const subsidies: SubsidyRow[] = uniqueItems.map((item) => {
-            const title = String(item.title ?? item.name ?? "");
-            const status = String(item.status ?? item.acceptance_status ?? "不明");
-            const deadline = item.deadline ? String(item.deadline) : null;
-            const maxAmount = item.subsidy_max_limit
-              ? String(item.subsidy_max_limit)
-              : item.max_amount
-                ? String(item.max_amount)
-                : null;
-
-            let relevanceScore = 0.3;
-            const reasons: string[] = [];
-
-            for (const kw of keywords) {
-              if (title.includes(kw)) {
-                relevanceScore += 0.2;
-                reasons.push(`${kw}関連`);
-                break;
-              }
-            }
-
-            const foreignKeywords = ["外国人", "人材", "特定技能", "技能実習", "労働力"];
-            for (const kw of foreignKeywords) {
-              if (title.includes(kw)) {
-                relevanceScore += 0.25;
-                reasons.push("外国人材関連");
-                break;
-              }
-            }
-
-            if (prefecture && title.includes(prefecture)) {
-              relevanceScore += 0.15;
-              reasons.push(`${prefecture}対象`);
-            }
-
-            if (reasons.length === 0) reasons.push(`${industry}分野の一般補助金`);
-
-            return {
-              title,
-              status,
-              deadline,
-              maxAmount,
-              relevanceScore: Math.min(1.0, Math.round(relevanceScore * 100) / 100),
-              relevanceReason: reasons.join("、"),
-            };
-          });
-
-          subsidies.sort((a, b) => b.relevanceScore - a.relevanceScore);
-
-          const output = {
-            subsidies: subsidies.slice(0, 20),
-            totalFound: subsidies.length,
-            searchContext: {
-              prefecture: prefecture ?? "全国",
-              industry,
-              searchTerms,
+      if (!gatewayClient) {
+        return {
+          subsidies: [],
+          officialReferenceCatalog,
+          disclaimer: FY2026_SUBSIDY_DISCLAIMER,
+          totalFound: 0,
+          searchContext: {
+            prefecture: prefecture ?? "全国",
+            industry,
+            searchTerms: [],
+          },
+          degraded: true,
+          degradedReasons: [
+            "Public MCP JP Gateway が未接続のため J-Grants リアルタイム検索は縮退中（令和8年度公式リファレンスカタログを返却）。PUBLIC_MCP_JP_GATEWAY_URL を設定してください。",
+          ],
+          attribution: {
+            source: "農林水産省（雇用就農資金）・厚生労働省（人材確保等支援助成金/キャリアアップ/特開金 令和8年度要領）",
+            sourceUrl: "https://www.maff.go.jp/j/new_farmer/n_syunou/roudou.html",
+            license: "政府標準利用規約 第2.0版（CC BY 4.0 互換）",
+            note: FY2026_SUBSIDY_DISCLAIMER,
+          },
+          confidence: {
+            overall: "degraded" as const,
+            perField: {
+              subsidies: "missing" as const,
+              officialReferenceCatalog: "actual" as const,
+              relevanceScore: "missing" as const,
             },
-            degraded: subsidies.length === 0,
-            degradedReasons:
-              subsidies.length === 0
-                ? [
-                    `${industry}分野で現在受付中の補助金が見つかりませんでした。` +
-                      " / No accepting subsidies found for this industry.",
-                  ]
-                : [],
-            attribution: {
-              sourceId: "jgrants-public-mcp",
-              source: gatewayAttribution?.source ?? "J-Grants（デジタル庁）",
-              sourceUrl: "https://www.jgrants-portal.go.jp/",
-              license: gatewayAttribution?.license ?? "政府標準利用規約（CC BY compatible）",
-              note:
-                "J-Grants は補助金ポータルサイトです。掲載情報は各省庁・自治体の公募要領が原本です。" +
-                " J-Grants is a subsidy portal. Listed information is sourced from each ministry/municipality's official call.",
-            },
-            confidence: {
-              overall: subsidies.length > 0 ? ("actual" as const) : ("missing" as const),
-              perField: {
-                subsidies: subsidies.length > 0 ? ("actual" as const) : ("missing" as const),
-                relevanceScore: "estimated" as const,
-              },
-            },
-          };
+            methodology:
+              "J-Grants ゲートウェイ未接続のためライブ公募は空配列とし、令和8年度（FY2026）公式制度カタログを併記。",
+          },
+        };
+      }
 
-          return {
-            content: [{ type: "text" as const, text: JSON.stringify(output, null, 2) }],
-            structuredContent: output,
-          };
+      const keywords = INDUSTRY_KEYWORDS[industry] ?? [industry];
+      const searchTerms = [
+        `${industry} 外国人材`,
+        `${industry} 人材確保`,
+        ...keywords.slice(0, 2).map((kw) => `${kw} 補助金`),
+      ];
+
+      const allItems: Record<string, unknown>[] = [];
+      let gatewayAttribution: { source: string; license: string } | undefined;
+
+      for (const keyword of searchTerms) {
+        const result = await gatewayClient.searchSubsidies({
+          keyword,
+          status: includeClosedSubsidies ? "all" : "accepting",
+        });
+        if (result.success) {
+          if (result.attribution && !gatewayAttribution) {
+            gatewayAttribution = result.attribution;
+          }
+          allItems.push(...extractItems(result));
+        }
+      }
+
+      const seen = new Set<string>();
+      const uniqueItems: Record<string, unknown>[] = [];
+      for (const item of allItems) {
+        const title = String(item.title ?? item.name ?? "");
+        if (!title || seen.has(title)) continue;
+        seen.add(title);
+        uniqueItems.push(item);
+      }
+
+      const subsidies: SubsidyRow[] = uniqueItems.map((item) => {
+        const title = String(item.title ?? item.name ?? "");
+        const status = String(item.status ?? item.acceptance_status ?? "不明");
+        const deadline = item.deadline ? String(item.deadline) : null;
+        const maxAmount = item.subsidy_max_limit
+          ? String(item.subsidy_max_limit)
+          : item.max_amount
+            ? String(item.max_amount)
+            : null;
+
+        let relevanceScore = 0.3;
+        const reasons: string[] = [];
+
+        for (const kw of keywords) {
+          if (title.includes(kw)) {
+            relevanceScore += 0.2;
+            reasons.push(`${kw}関連`);
+            break;
+          }
+        }
+
+        const foreignKeywords = ["外国人", "人材", "特定技能", "技能実習", "労働力"];
+        for (const kw of foreignKeywords) {
+          if (title.includes(kw)) {
+            relevanceScore += 0.25;
+            reasons.push("外国人材関連");
+            break;
+          }
+        }
+
+        if (prefecture && title.includes(prefecture)) {
+          relevanceScore += 0.15;
+          reasons.push(`${prefecture}対象`);
+        }
+
+        if (reasons.length === 0) reasons.push(`${industry}分野の一般補助金`);
+
+        return {
+          title,
+          status,
+          deadline,
+          maxAmount,
+          relevanceScore: Math.min(1.0, Math.round(relevanceScore * 100) / 100),
+          relevanceReason: reasons.join("、"),
+        };
+      });
+
+      subsidies.sort((a, b) => b.relevanceScore - a.relevanceScore);
+
+      return {
+        subsidies: subsidies.slice(0, 20),
+        officialReferenceCatalog,
+        disclaimer: FY2026_SUBSIDY_DISCLAIMER,
+        totalFound: subsidies.length,
+        searchContext: {
+          prefecture: prefecture ?? "全国",
+          industry,
+          searchTerms,
         },
-      );
+        degraded: subsidies.length === 0,
+        degradedReasons:
+          subsidies.length === 0
+            ? [
+                `${industry}分野で現在受付中のライブ補助金が見つかりませんでした（令和8年度公式リファレンスカタログを参照してください）。`,
+              ]
+            : [],
+        attribution: {
+          sourceId: "jgrants-public-mcp",
+          source: gatewayAttribution?.source ?? "J-Grants（デジタル庁）+ MAFF/MHLW FY2026制度カタログ",
+          sourceUrl: "https://www.jgrants-portal.go.jp/",
+          license: gatewayAttribution?.license ?? "政府標準利用規約 第2.0版（CC BY 4.0 互換）",
+          note: FY2026_SUBSIDY_DISCLAIMER,
+        },
+        confidence: {
+          overall: subsidies.length > 0 ? ("actual" as const) : ("degraded" as const),
+          perField: {
+            subsidies: subsidies.length > 0 ? ("actual" as const) : ("missing" as const),
+            officialReferenceCatalog: "actual" as const,
+            relevanceScore: "estimated" as const,
+          },
+        },
+      };
     },
-  );
+  });
 }

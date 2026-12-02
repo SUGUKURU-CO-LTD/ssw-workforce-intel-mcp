@@ -1,158 +1,214 @@
 /**
  * intel_forecast_ssw_demand — 特定技能の需要予測ツール（6/12/24か月先）。
- * Forecasts SSW demand for 6, 12, and 24 months ahead.
- * Memperkirakan permintaan SSW untuk 6, 12, dan 24 bulan ke depan.
+ * 過去の時系列実データのみに基づいて予測し、履歴不足時は 0.85 等の疑似係数を一切使わず明示的に縮退を返す。
  */
 
-import { forecastDemand, type IntelEngine, SSW_INDUSTRIES } from "../core/index.js";
+import {
+  type DemandForecast,
+  forecastDemand,
+  type IntelEngine,
+  SSW_INDUSTRY_BY_NAME_JA,
+} from "../core/index.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { withToolSpan } from "../observability.js";
+import { ConfidenceSchema, IntelAttributionSchema } from "../types/intel.js";
+import {
+  getEStatFallbackStatus,
+  mergeDegradedState,
+  registerStandardTool,
+} from "./register-standard-tool.js";
 
-const INPUT_SCHEMA = {
-  industry: z.string().min(1).describe("対象分野 / Target industry / Bidang target"),
-  prefecture: z
-    .string()
-    .optional()
-    .describe("都道府県（省略時は全国合計） / Prefecture / Prefektur"),
-};
+const INPUT_SCHEMA = z
+  .object({
+    industry: z.string().min(1).describe("対象分野 / Target industry / Bidang target"),
+    prefecture: z
+      .string()
+      .optional()
+      .describe("都道府県（省略時は全国合計） / Prefecture / Prefektur"),
+  })
+  .strict();
+
+const FORECAST_POINT_SCHEMA = z.object({
+  targetDate: z.string(),
+  horizon: z.enum(["6m", "12m", "24m"]),
+  predictedResidents: z.number(),
+  predictedQuotaUtilization: z.number(),
+  predictedGap: z.number(),
+  confidenceInterval: z.object({ lower: z.number(), upper: z.number() }),
+});
+
+const OUTPUT_SCHEMA = z.object({
+  industry: z.string(),
+  prefecture: z.string().nullable().optional(),
+  forecasts: z.array(FORECAST_POINT_SCHEMA),
+  methodology: z.string(),
+  confidenceLevel: z.enum(["high", "medium", "low"]).optional(),
+  assumptions: z.array(z.string()),
+  monthsBetweenUsed: z.number().nullable(),
+  degraded: z.boolean().optional(),
+  degradedReasons: z.array(z.string()).optional(),
+  attribution: IntelAttributionSchema,
+  confidence: ConfidenceSchema,
+});
+
+function monthsBetweenDates(prevAsOf: string, currAsOf: string): number {
+  const prevMs = Date.parse(prevAsOf);
+  const currMs = Date.parse(currAsOf);
+  if (Number.isNaN(prevMs) || Number.isNaN(currMs) || currMs <= prevMs) {
+    return 12;
+  }
+  const months = Math.round((currMs - prevMs) / (30.4375 * 86_400_000));
+  return Math.max(1, months);
+}
 
 export function registerForecastSswDemand(
-  server: McpServer,
+  server: Pick<McpServer, "registerTool">,
   engine: IntelEngine,
   isCsvFallback = false,
 ): void {
-  server.tool(
-    "intel_forecast_ssw_demand",
-    "特定技能の6/12/24か月先の需要を予測する。" +
-      " Forecast SSW demand for 6/12/24 months ahead." +
-      " Memperkirakan permintaan SSW untuk 6/12/24 bulan ke depan.",
-    INPUT_SCHEMA,
-    async (args: Record<string, unknown>) => {
-      const industry = args.industry as string;
-      const prefecture = args.prefecture as string | undefined;
-
-      const industryMeta = SSW_INDUSTRIES.find((i) => i.nameJa === industry);
+  registerStandardTool(server, {
+    name: "intel_forecast_ssw_demand",
+    title: "特定技能 需要予測（ロジスティック減衰）",
+    description:
+      "特定技能の6/12/24か月先の需要を予測する（19分野・2026年1月23日閣議決定枠上限対応）。" +
+      " Forecast SSW demand for 6/12/24 months ahead.",
+    inputSchema: INPUT_SCHEMA,
+    outputSchema: OUTPUT_SCHEMA,
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
+    spanName: "forecast_ssw_demand",
+    spanAttributes: (args) => ({
+      industry: args.industry,
+      prefecture: args.prefecture ?? "all",
+    }),
+    handler: async (args) => {
+      const { industry, prefecture } = args;
+      const industryMeta = SSW_INDUSTRY_BY_NAME_JA.get(industry);
       if (!industryMeta) {
         return {
-          content: [
-            {
-              type: "text" as const,
-              text: JSON.stringify({ error: `分野「${industry}」が見つかりません` }),
-            },
-          ],
-          isError: true,
+          isError: true as const,
+          error: `分野「${industry}」が見つかりません`,
         };
       }
 
-      return withToolSpan(
-        "forecast_ssw_demand",
-        { industry, prefecture: prefecture ?? "all" },
-        async () => {
-          const sswStats = await engine.getSswStats({ industry, prefecture });
-          const currentCount = sswStats.rows.reduce((sum, r) => sum + r.count, 0);
+      const sswStats = await engine.getSswStats({ industry, prefecture });
+      const currentCount = sswStats.rows.reduce((sum, r) => sum + r.count, 0);
+      const currentAsOf = sswStats.rows[0]?.asOf ?? new Date().toISOString().slice(0, 10);
 
-          // 前年データの取得を試みる（3 段階フォールバック）
-          // Try to get previous year data (3-tier fallback)
-          // Coba ambil data tahun sebelumnya (fallback 3 tingkat)
-          const currentYear = new Date().getFullYear();
-          let previousCount: number | null = null;
-          let usedEstimate = false;
+      const currentYear = new Date().getFullYear();
+      let previousCount: number | null = null;
+      let monthsBetween: number | null = null;
 
-          // 1) v2 fetcher 経由
-          if (engine.dataFetchers?.residents) {
-            try {
-              const prevYear = new Date();
-              prevYear.setFullYear(prevYear.getFullYear() - 1);
-              const prevAsOf = prevYear.toISOString().slice(0, 10);
-              const prevData = await engine.dataFetchers.residents.fetch({
-                industry,
-                ...(prefecture ? { prefecture } : {}),
-                asOf: prevAsOf,
-              });
-              if (prevData.rows.length > 0) {
-                previousCount = prevData.rows.reduce((sum, r) => sum + r.count, 0);
-              }
-            } catch {
-              // フォールバック: v2 fetcher 失敗
-            }
+      // 1) v2 residents fetcher (YoY = 12 months)
+      if (engine.dataFetchers?.residents) {
+        try {
+          const prevDate = new Date();
+          prevDate.setFullYear(prevDate.getFullYear() - 1);
+          const prevAsOf = prevDate.toISOString().slice(0, 10);
+          const prevData = await engine.dataFetchers.residents.fetch({
+            industry,
+            ...(prefecture ? { prefecture } : {}),
+            asOf: prevAsOf,
+          });
+          if (prevData.rows.length > 0) {
+            previousCount = prevData.rows.reduce((sum, r) => sum + r.count, 0);
+            const actualPrevAsOf = prevData.rows[0]?.asOf ?? prevAsOf;
+            monthsBetween = monthsBetweenDates(actualPrevAsOf, currentAsOf);
           }
+        } catch {
+          // try time series next
+        }
+      }
 
-          // 2) 時系列 API（getIndustryGrowth）経由
-          if (previousCount === null) {
-            try {
-              const growth = await engine.getIndustryGrowth({
-                industry,
-                prefecture,
-                fromYear: currentYear - 1,
-                toYear: currentYear,
-              });
-              const prevRow = growth.rows.find((r) => r.year === currentYear - 1);
-              if (prevRow && prevRow.sswCount > 0) {
-                previousCount = prevRow.sswCount;
-              }
-            } catch {
-              // フォールバック: 時系列 API 失敗
-            }
+      // 2) 時系列 API（getIndustryGrowth）経由
+      if (previousCount === null) {
+        try {
+          const growth = await engine.getIndustryGrowth({
+            industry,
+            prefecture,
+            fromYear: currentYear - 2,
+            toYear: currentYear,
+          });
+          const validRows = growth.rows
+            .filter((r) => r.sswCount > 0)
+            .sort((a, b) => a.year - b.year);
+          if (validRows.length >= 2) {
+            const prevRow = validRows[validRows.length - 2]!;
+            const lastRow = validRows[validRows.length - 1]!;
+            previousCount = prevRow.sswCount;
+            monthsBetween = Math.max(1, (lastRow.year - prevRow.year) * 12);
           }
+        } catch {
+          // history unavailable
+        }
+      }
 
-          // 3) 最終フォールバック: 現在値 × 0.85 で推計
-          if (previousCount === null) {
-            previousCount = Math.round(currentCount * 0.85);
-            usedEstimate = true;
+      const missingHistory = previousCount === null;
+      const effectiveMonths = monthsBetween ?? 12;
+
+      const forecast: DemandForecast = missingHistory
+        ? {
+            industry,
+            prefecture,
+            forecasts: [],
+            methodology:
+              "過去時系列データが不足しているため予測を算出せず縮退応答を返却（0.85等の合成係数は使用しません）。",
+            confidence: "low",
+            assumptions: [
+              "前年比較可能な時系列データが取得できませんでした。",
+              "誤った線形外挿を防ぐため予測値配列は空で返却しています。",
+            ],
           }
-
-          const forecast = forecastDemand({
+        : forecastDemand({
             industry,
             prefecture,
             currentCount,
-            previousCount,
+            previousCount: previousCount!,
             fiveYearQuota: industryMeta.fiveYearQuota,
-            monthsBetween: 6,
+            monthsBetween: effectiveMonths,
           });
 
-          const output = {
-            ...forecast,
-            degraded: usedEstimate || isCsvFallback,
-            degradedReasons: [
-              ...(usedEstimate
-                ? [
-                    "前年データ未取得のため currentCount × 0.85 で推計 / Previous year data unavailable, estimated as currentCount × 0.85",
-                  ]
-                : []),
-              ...(isCsvFallback
-                ? [
-                    "e-Stat API 失敗 → CSV にフォールバックしました / e-Stat API failed, fell back to CSV / API e-Stat gagal, fallback ke CSV",
-                  ]
-                : []),
-            ],
-            attribution: {
-              source: "Workforce Intel",
-              sourceUrl: "https://github.com/sugukurukabe/ssw-workforce-intel-mcp",
-              license: "Proprietary + 政府標準利用規約 (CC BY 4.0 互換)",
-              asOf: new Date().toISOString().slice(0, 10),
-              note: usedEstimate
-                ? "推定値。前年データは currentCount×0.85 で代替。線形外挿法に基づく。"
-                : "前年データは e-Stat 実データ。線形外挿法に基づく予測。",
-            },
-            confidence: {
-              overall: usedEstimate ? ("estimated" as const) : ("mixed" as const),
-              perField: {
-                currentCount: "actual" as const,
-                previousCount: usedEstimate ? ("estimated" as const) : ("actual" as const),
-                forecasts: "estimated" as const,
-              },
-              methodology: usedEstimate
-                ? "現在値は e-Stat 実測値。前年値は currentCount × 0.85 の仮定。予測は線形外挿法。"
-                : "現在値・前年値ともに e-Stat 実測値。予測は線形外挿法。",
-            },
-          };
-          return {
-            content: [{ type: "text" as const, text: JSON.stringify(output, null, 2) }],
-            structuredContent: output,
-          };
-        },
+      const estatStatus = getEStatFallbackStatus(engine, isCsvFallback);
+      const degradedState = mergeDegradedState(
+        missingHistory || sswStats.degraded,
+        sswStats.degradedReasons,
+        [
+          missingHistory
+            ? "過去時系列データ未取得のため需要予測を縮退（合成 0.85 倍率は廃止） / Historical series unavailable; synthetic 0.85 multiplier removed"
+            : undefined,
+          estatStatus.isFallback ? estatStatus.reason : undefined,
+        ],
       );
+
+      return {
+        industry: forecast.industry,
+        prefecture: forecast.prefecture ?? null,
+        forecasts: forecast.forecasts,
+        methodology: forecast.methodology,
+        confidenceLevel: forecast.confidence,
+        assumptions: forecast.assumptions,
+        monthsBetweenUsed: missingHistory ? null : effectiveMonths,
+        ...degradedState,
+        attribution: {
+          source: "Workforce Intel（出入国在留管理庁 時系列統計 + 2026年1月23日閣議決定枠）",
+          sourceUrl: "https://www.moj.go.jp/isa/applications/ssw/nyuukokukanri07_00215.html",
+          license: "Proprietary + 政府標準利用規約 第2.0版 (CC BY 4.0 互換)",
+          asOf: new Date().toISOString().slice(0, 10),
+          note: missingHistory
+            ? "過去時系列データが不足しているため予測を省略しました。"
+            : `観測期間 ${effectiveMonths} か月の実測データに基づく枠上限減衰ロジスティック予測。`,
+        },
+        confidence: {
+          overall: degradedState.degraded ? ("degraded" as const) : ("mixed" as const),
+          perField: {
+            currentCount: currentCount > 0 ? ("actual" as const) : ("missing" as const),
+            previousCount: missingHistory ? ("missing" as const) : ("actual" as const),
+            forecasts: missingHistory ? ("missing" as const) : ("estimated" as const),
+          },
+          methodology: missingHistory
+            ? "現在値のみ取得。過去データ不足のため予測を縮退。"
+            : `現在値・前年値ともに実測値（観測幅 ${effectiveMonths} か月）。枠上限減衰ロジスティック予測を適用。`,
+        },
+      };
     },
-  );
+  });
 }

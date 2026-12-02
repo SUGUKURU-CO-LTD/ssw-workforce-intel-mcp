@@ -1,197 +1,331 @@
 /**
- * intel_find_branch_candidates_v2 — 支部候補スコア v2 を使った戦略地域分析ツール。
- * Uses 7-axis fusion scoring to identify the most strategically valuable regions.
- *
- * intel_find_branch_candidates_v2 — Strategic region analysis tool using branch score v2.
- * Menggunakan penilaian fusi 7-sumbu untuk mengidentifikasi wilayah yang paling bernilai strategis.
+ * intel_find_branch_candidates_v2 — 支部候補スコア v2/v3 を使った戦略地域分析ツール。
+ * 7軸融合スコア + 市町村・スグクル投資判断軸（v3）を統合。
  */
 
-import type { PrefectureFeature } from "../core/index.js";
+import type { BranchScoreV3Feature, IntelEngine, McpEdition } from "../core/index.js";
 import {
   BRANCH_SCORE_V2_METHODOLOGY,
+  BRANCH_SCORE_V3_METHODOLOGY,
+  BranchScoreV3ResultSchema,
   calculateBranchScoresV2,
-  type IntelEngine,
+  computeBranchScoreV3,
+  getPrefecturePopulation,
+  SSW_INDUSTRY_BY_NAME_JA,
 } from "../core/index.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { withToolSpan } from "../observability.js";
+import { ManualExamStatsFetcher } from "../adapters/exam-stats-fetcher.js";
+import { MinimumWageBundledCsvFetcher } from "../adapters/minimum-wage-bundled-csv-fetcher.js";
+import { MunicipalityAgriFetcher } from "../adapters/municipality-agri-fetcher.js";
+import { ManualProductionStatsFetcher } from "../adapters/production-stats-fetcher.js";
+import { UI_URIS } from "../mcp-server.js";
+import { ConfidenceSchema, IntelAttributionSchema } from "../types/intel.js";
+import { loadPrefecturePopulationMap } from "./official-data-cache.js";
+import {
+  getEStatFallbackStatus,
+  mergeDegradedState,
+  registerStandardTool,
+} from "./register-standard-tool.js";
 
-const INPUT_SCHEMA = {
-  industry: z.string().min(1).describe("対象分野 / Target industry / Bidang target"),
-  topN: z.number().int().min(1).max(47).default(10).describe("上位件数 / Top N / N teratas"),
-  minScore: z.number().min(0).max(100).default(30).describe("最低スコア閾値 / Min score threshold"),
-};
+const INPUT_SCHEMA = z
+  .object({
+    industry: z.string().min(1).describe("対象分野 / Target industry / Bidang target"),
+    topN: z.number().int().min(1).max(47).default(10).describe("上位件数 / Top N / N teratas"),
+    minScore: z
+      .number()
+      .min(0)
+      .max(100)
+      .default(30)
+      .describe("最低スコア閾値 / Min score threshold"),
+    municipality: z
+      .string()
+      .optional()
+      .describe("対象市区町村（指定時は v3 投資判断軸を使用） / Target municipality (optional)"),
+  })
+  .strict();
+
+const OUTPUT_SCHEMA = z.object({
+  industry: z.string(),
+  methodology: z.record(z.string(), z.unknown()),
+  candidates: z.array(BranchScoreV3ResultSchema.partial({ v3AxisScores: true })),
+  generatedAt: z.string(),
+  degraded: z.boolean().optional(),
+  degradedReasons: z.array(z.string()).optional(),
+  attribution: IntelAttributionSchema,
+  confidence: ConfidenceSchema,
+});
 
 export function registerFindBranchCandidatesV2(
-  server: McpServer,
+  server: Pick<McpServer, "registerTool">,
   engine: IntelEngine,
   isCsvFallback = false,
+  edition: McpEdition = "sugukuru",
 ): void {
-  server.tool(
-    "intel_find_branch_candidates_v2",
-    "支部候補スコア v2 による戦略地域分析。7軸融合スコアで我々が必要とされる地域を特定する。" +
-      " Strategic region analysis with Branch Score v2 (7-axis fusion scoring)." +
-      " Analisis wilayah strategis dengan Skor Cabang v2 (penilaian fusi 7-sumbu).",
-    INPUT_SCHEMA,
-    async (args: Record<string, unknown>) => {
-      const industry = args.industry as string;
-      const topN = (args.topN as number) ?? 10;
-      const minScore = (args.minScore as number) ?? 30;
-
-      return withToolSpan("find_branch_candidates_v2", { industry, topN, minScore }, async () => {
-        const [sswStats, , supportOrgStats] = await Promise.all([
-          engine.getSswStats({ industry }),
-          engine.findUnderservedRegions({ industry }),
-          engine.getCompetitionDensity({ industry }),
-        ]);
-
-        const sswByPref = new Map(sswStats.rows.map((r) => [r.prefecture, r.count]));
-        const regionMap = new Map(sswStats.rows.map((r) => [r.prefecture, r]));
-        const competitionMap = new Map(supportOrgStats.rows.map((r) => [r.prefecture, r]));
-
-        // v2 Fetcher からの実データ取得を試みる / Try to fetch real data from v2 fetchers
-        const jobOpeningMap = new Map<string, number>();
-        const jobRatioMap = new Map<string, number>();
-        const wageMap = new Map<string, number>();
-        const examPasserMap = new Map<string, number>();
-        let hasJobData = false;
-        let hasWageData = false;
-        let hasExamData = false;
-
-        if (engine.dataFetchers) {
-          try {
-            const jobData = await engine.dataFetchers.jobOpenings.fetch({ industry });
-            for (const row of jobData.rows) {
-              jobOpeningMap.set(
-                row.prefecture,
-                (jobOpeningMap.get(row.prefecture) ?? 0) + row.activeJobOpenings,
-              );
-              if (row.jobToApplicantRatio != null)
-                jobRatioMap.set(row.prefecture, row.jobToApplicantRatio);
-            }
-            hasJobData = jobData.rows.length > 0;
-          } catch {
-            /* フォールバック */
-          }
-
-          try {
-            const wageData = await engine.dataFetchers.wages.fetch({ industry });
-            for (const row of wageData.rows) {
-              wageMap.set(row.prefecture, row.averageMonthlyWage);
-            }
-            hasWageData = wageData.rows.length > 0;
-          } catch {
-            /* フォールバック */
-          }
-
-          try {
-            const examData = await engine.dataFetchers.exams.fetch({ industry });
-            for (const row of examData.rows) {
-              examPasserMap.set(row.country, (examPasserMap.get(row.country) ?? 0) + row.passers);
-            }
-            hasExamData = examData.rows.length > 0;
-          } catch {
-            /* フォールバック */
-          }
-        }
-
-        const features: PrefectureFeature[] = [];
-        const allPrefs = new Set([...regionMap.keys(), ...competitionMap.keys()]);
-
-        const totalExamPassers = [...examPasserMap.values()].reduce((s, v) => s + v, 0);
-
-        for (const pref of allPrefs) {
-          const sswCount = sswByPref.get(pref) ?? 0;
-          const comp = competitionMap.get(pref);
-          const orgCount = comp?.supportOrgsCount ?? 0;
-
-          features.push({
-            prefecture: pref,
-            prefCode: "00",
-            activeJobOpenings: jobOpeningMap.get(pref) ?? 0,
-            jobToApplicantRatio: jobRatioMap.get(pref) ?? 0,
-            vacancyProxy: hasJobData ? Math.max(0, (jobOpeningMap.get(pref) ?? 0) - sswCount) : 0,
-            productionValue: 0,
-            establishments: 0,
-            employees: 0,
-            examPassers: hasExamData
-              ? Math.round(
-                  totalExamPassers *
-                    (sswCount /
-                      Math.max(
-                        1,
-                        [...sswByPref.values()].reduce((s, v) => s + v, 0),
-                      )),
-                )
-              : 0,
-            currentResidents: sswCount,
-            pipelineEstimate: 0,
-            supportOrgCount: orgCount,
-            supportOrgCoverage: orgCount > 0 ? Math.min(1, orgCount / 50) : 0,
-            populationPerOrg: orgCount > 0 ? 500000 / orgCount : 999999,
-            averageWage: wageMap.get(pref) ?? 0,
-            marketSizeProxy: 0,
-            quotaRemaining: Math.max(0, 5000 - sswCount),
-            competitorDensity: orgCount,
-            yoyGrowthRate: 0,
-            isAgricultureRegion: industry === "農業",
-            isRuralArea: sswCount < 500,
-            hasIndonesianCommunity: sswCount > 100,
-            existingPresence: false,
-          });
-        }
-
-        const results = calculateBranchScoresV2(features)
-          .filter((r) => r.totalScore >= minScore)
-          .slice(0, topN);
-
-        const missingAxes: string[] = [];
-        if (!hasJobData) missingAxes.push("jobOpenings");
-        if (!hasWageData) missingAxes.push("wages");
-        if (!hasExamData) missingAxes.push("examPassers");
-
-        const output = {
-          industry,
-          methodology: BRANCH_SCORE_V2_METHODOLOGY,
-          candidates: results,
-          generatedAt: new Date().toISOString(),
-          degraded: missingAxes.length > 0 || isCsvFallback,
-          degradedReasons: [
-            ...missingAxes.map(
-              (axis) =>
-                `${axis} データ未取得のためスコア計算で 0 扱い / ${axis} data unavailable, scored as 0`,
-            ),
-            ...(isCsvFallback
-              ? [
-                  "e-Stat API 失敗 → CSV にフォールバックしました / e-Stat API failed, fell back to CSV / API e-Stat gagal, fallback ke CSV",
-                ]
-              : []),
-          ],
-          attribution: {
-            source: "Workforce Intel v2",
-            sourceUrl: "https://github.com/sugukurukabe/ssw-workforce-intel-mcp",
-            license: "Proprietary + 政府標準利用規約 (CC BY 4.0 互換)",
-            asOf: new Date().toISOString().slice(0, 10),
-          },
-          confidence: {
-            overall: missingAxes.length === 0 ? ("actual" as const) : ("mixed" as const),
-            perField: {
-              currentResidents: "actual" as const,
-              supportOrgCount: "estimated" as const,
-              activeJobOpenings: hasJobData ? ("actual" as const) : ("missing" as const),
-              productionValue: "missing" as const,
-              examPassers: hasExamData ? ("actual" as const) : ("missing" as const),
-              averageWage: hasWageData ? ("actual" as const) : ("missing" as const),
-            },
-            methodology:
-              "SSW 在留者数は e-Stat 実測値。求人・賃金・試験は v2 fetcher 接続時に実データ使用。未接続軸は 0 として除外。",
-          },
-        };
-        return {
-          content: [{ type: "text" as const, text: JSON.stringify(output, null, 2) }],
-          structuredContent: output,
-        };
-      });
+  const isPublic = edition === "public";
+  registerStandardTool(server, {
+    name: "intel_find_branch_candidates_v2",
+    title: "支部候補戦略スコア（v2 / v3）",
+    description: isPublic
+      ? "支部候補スコア v2（7軸融合）および市町村投資判断軸（v3）による戦略地域分析。" +
+        " 生産高（MAFF令和6年）・国勢調査人口・19分野受入枠・試験統計・最低賃金・入管審査日数を統合。"
+      : "支部候補スコア v2（7軸融合）および市町村・スグクル投資軸（v3）による戦略地域分析。" +
+        " 生産高（MAFF令和6年）・国勢調査人口・19分野受入枠・試験統計・最低賃金・入管審査日数を統合。",
+    inputSchema: INPUT_SCHEMA,
+    outputSchema: OUTPUT_SCHEMA,
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
+    ui: {
+      resourceUri: UI_URIS.intelCommand,
+      entrypoints: { aux_pane: true },
     },
-  );
+    spanName: "find_branch_candidates_v2",
+    spanAttributes: (args) => ({
+      industry: args.industry,
+      topN: args.topN,
+      minScore: args.minScore,
+      ...(args.municipality ? { municipality: args.municipality } : {}),
+    }),
+    handler: async (args) => {
+      const { industry, topN, minScore, municipality } = args;
+
+      const [sswStats, , supportOrgStats] = await Promise.all([
+        engine.getSswStats({ industry }),
+        engine.findUnderservedRegions({ industry }),
+        engine.getCompetitionDensity({ industry }),
+      ]);
+
+      const sswByPref = new Map(sswStats.rows.map((r) => [r.prefecture, r.count]));
+      const competitionMap = new Map(supportOrgStats.rows.map((r) => [r.prefecture, r]));
+
+      const popMap = loadPrefecturePopulationMap();
+      const industryMeta = SSW_INDUSTRY_BY_NAME_JA.get(industry);
+      const totalNationalSsw = [...sswByPref.values()].reduce((s, v) => s + v, 0);
+      const nationalQuotaRemaining = Math.max(
+        0,
+        (industryMeta?.fiveYearQuota ?? 73_300) - totalNationalSsw,
+      );
+
+      const jobOpeningMap = new Map<string, number>();
+      const jobRatioMap = new Map<string, number>();
+      const wageMap = new Map<string, number>();
+      const examPasserMap = new Map<string, number>();
+      const productionMap = new Map<string, number>();
+
+      let hasJobData = false;
+      let hasWageData = false;
+      let hasExamData = false;
+      let hasProductionData = false;
+
+      if (engine.dataFetchers) {
+        try {
+          const jobData = await engine.dataFetchers.jobOpenings.fetch({ industry });
+          for (const row of jobData.rows) {
+            jobOpeningMap.set(
+              row.prefecture,
+              (jobOpeningMap.get(row.prefecture) ?? 0) + row.activeJobOpenings,
+            );
+            if (row.jobToApplicantRatio != null) {
+              jobRatioMap.set(row.prefecture, row.jobToApplicantRatio);
+            }
+          }
+          hasJobData = jobData.rows.length > 0;
+        } catch {
+          /* fallback */
+        }
+
+        try {
+          const wageData = await engine.dataFetchers.wages.fetch({ industry });
+          for (const row of wageData.rows) {
+            wageMap.set(row.prefecture, row.averageMonthlyWage);
+          }
+          hasWageData = wageData.rows.length > 0;
+        } catch {
+          /* fallback */
+        }
+      }
+
+      // Exam stats: v2 fetcher or bundled exam-stats/latest.json
+      const examFetcher = engine.dataFetchers?.exams ?? new ManualExamStatsFetcher();
+      try {
+        const examData = await examFetcher.fetch({ industry });
+        for (const row of examData.rows) {
+          examPasserMap.set(row.country, (examPasserMap.get(row.country) ?? 0) + row.passers);
+        }
+        hasExamData = examData.rows.length > 0;
+      } catch {
+        /* fallback */
+      }
+
+      // Production stats: v2 fetcher or bundled data/production-stats/latest.json
+      const prodFetcher = engine.dataFetchers?.production ?? new ManualProductionStatsFetcher();
+      try {
+        const prodData = await prodFetcher.fetch({ industry });
+        for (const row of prodData.rows) {
+          productionMap.set(
+            row.prefecture,
+            (productionMap.get(row.prefecture) ?? 0) + row.value,
+          );
+        }
+        hasProductionData = prodData.rows.length > 0;
+      } catch {
+        /* fallback */
+      }
+
+      // V3 Municipality & Minimum Wage enrichment
+      const muniFetcher = new MunicipalityAgriFetcher();
+      let minWageMap = new Map<string, number>();
+      try {
+        const mwFetcher = new MinimumWageBundledCsvFetcher();
+        for (const row of mwFetcher.getByPrefecture()) {
+          minWageMap.set(row.prefecture, row.minimumWageYen);
+        }
+      } catch {
+        minWageMap = new Map();
+      }
+
+      const municipalityHubsByPref = new Map<
+        string,
+        { municipality: string; livestockShare?: number }
+      >();
+      if (municipality || industry === "農業") {
+        try {
+          const hubs = await muniFetcher.fetchMunicipalityHubs(
+            municipality ? { municipality } : undefined,
+          );
+          for (const h of hubs.rows) {
+            if (!municipalityHubsByPref.has(h.prefecture)) {
+              municipalityHubsByPref.set(h.prefecture, {
+                municipality: h.municipality,
+                ...(h.livestockShare !== undefined ? { livestockShare: h.livestockShare } : {}),
+              });
+            }
+          }
+        } catch {
+          /* optional enrichment */
+        }
+      }
+
+      const allPrefs = new Set([
+        ...sswByPref.keys(),
+        ...competitionMap.keys(),
+        ...(municipality ? municipalityHubsByPref.keys() : []),
+      ]);
+      const totalExamPassers = [...examPasserMap.values()].reduce((s, v) => s + v, 0);
+
+      const features: BranchScoreV3Feature[] = [];
+      for (const pref of allPrefs) {
+        const sswCount = sswByPref.get(pref) ?? 0;
+        const comp = competitionMap.get(pref);
+        const orgCount = comp?.supportOrgsCount ?? 0;
+        const popInfo = popMap.get(pref);
+        const population = popInfo?.population ?? getPrefecturePopulation(pref);
+        const prefCode = popInfo?.prefCode ?? "00";
+        const productionValue = productionMap.get(pref) ?? 0;
+        const muniInfo = municipalityHubsByPref.get(pref);
+        const bureau = muniFetcher.getBureauForPrefecture(pref);
+        const minWageYen = minWageMap.get(pref);
+        const headroom =
+          minWageYen !== undefined
+            ? Math.max(0, Math.min(100, Math.round(((1350 - minWageYen) / 300) * 100)))
+            : undefined;
+
+        const prefShare = sswCount / Math.max(1, totalNationalSsw);
+        const quotaRemaining = Math.round(nationalQuotaRemaining * Math.max(prefShare, 1 / 47));
+
+        features.push({
+          prefecture: pref,
+          prefCode,
+          industry,
+          activeJobOpenings: jobOpeningMap.get(pref) ?? 0,
+          jobToApplicantRatio: jobRatioMap.get(pref) ?? 0,
+          vacancyProxy: hasJobData ? Math.max(0, (jobOpeningMap.get(pref) ?? 0) - sswCount) : 0,
+          productionValue,
+          establishments: 0,
+          employees: 0,
+          examPassers: hasExamData ? Math.round(totalExamPassers * prefShare) : 0,
+          currentResidents: sswCount,
+          pipelineEstimate: 0,
+          supportOrgCount: orgCount,
+          supportOrgCoverage: orgCount > 0 ? Math.min(1, orgCount / 50) : 0,
+          populationPerOrg: orgCount > 0 ? Math.round(population / orgCount) : population,
+          averageWage: wageMap.get(pref) ?? 0,
+          marketSizeProxy: productionValue,
+          quotaRemaining,
+          competitorDensity: orgCount,
+          yoyGrowthRate: 0,
+          isAgricultureRegion: industry === "農業",
+          isRuralArea: population < 2_000_000,
+          hasIndonesianCommunity: sswCount > 100,
+          existingPresence: false,
+          ...(muniInfo ? { municipality: muniInfo.municipality } : municipality ? { municipality } : {}),
+          ...(muniInfo?.livestockShare !== undefined
+            ? { livestockVsUplandMix: muniInfo.livestockShare }
+            : {}),
+          immigrationBureauLeadDays: bureau.coeAvgDays,
+          ...(headroom !== undefined ? { housingAndMinWageHeadroom: headroom } : {}),
+        });
+      }
+
+      const useV3 = Boolean(municipality);
+      const candidates = (
+        useV3
+          ? computeBranchScoreV3(features, { priorityIndustries: ["農業", "漁業"] })
+          : calculateBranchScoresV2(features, { priorityIndustries: ["農業", "漁業"] })
+      )
+        .filter((r) => r.totalScore >= minScore)
+        .slice(0, topN);
+
+      const missingAxes: string[] = [];
+      if (!hasJobData) missingAxes.push("jobOpenings");
+      if (!hasWageData) missingAxes.push("wages");
+      if (!hasExamData) missingAxes.push("examPassers");
+      if (!hasProductionData && industry === "農業") missingAxes.push("productionValue");
+
+      const estatStatus = getEStatFallbackStatus(engine, isCsvFallback);
+      const degradedState = mergeDegradedState(
+        missingAxes.length > 0 || sswStats.degraded || supportOrgStats.degraded,
+        [
+          ...missingAxes.map(
+            (axis) =>
+              `${axis} データ未取得のためスコア計算で重み除外 / ${axis} data unavailable, zero-weighted`,
+          ),
+          ...(sswStats.degradedReasons ?? []),
+          ...(supportOrgStats.degradedReasons ?? []),
+        ],
+        [estatStatus.isFallback ? estatStatus.reason : undefined],
+      );
+
+      return {
+        industry,
+        methodology: useV3 ? BRANCH_SCORE_V3_METHODOLOGY : BRANCH_SCORE_V2_METHODOLOGY,
+        candidates,
+        generatedAt: new Date().toISOString(),
+        ...degradedState,
+        attribution: {
+          source:
+            "Workforce Intel（MAFF 令和6年農業産出額・国勢調査2025・ISA 2026-06・19分野閣議決定枠・試験統計・2026最低賃金）",
+          sourceUrl: isPublic
+            ? "https://www.moj.go.jp/isa/applications/ssw/nyuukokukanri07_00215.html"
+            : "https://github.com/sugukurukabe/ssw-workforce-intel-mcp",
+          license: isPublic
+            ? "政府標準利用規約 第2.0版 (CC BY 4.0 互換)"
+            : "Proprietary + 政府標準利用規約 第2.0版 (CC BY 4.0 互換)",
+          asOf: new Date().toISOString().slice(0, 10),
+        },
+        confidence: {
+          overall: degradedState.degraded ? ("degraded" as const) : ("actual" as const),
+          perField: {
+            currentResidents: sswStats.rows.length > 0 ? ("actual" as const) : ("missing" as const),
+            supportOrgCount: supportOrgStats.confidence?.perField.supportOrgsCount ?? ("actual" as const),
+            activeJobOpenings: hasJobData ? ("actual" as const) : ("missing" as const),
+            productionValue: hasProductionData ? ("actual" as const) : ("missing" as const),
+            examPassers: hasExamData ? ("actual" as const) : ("missing" as const),
+            averageWage: hasWageData ? ("actual" as const) : ("missing" as const),
+          },
+          methodology:
+            "SSW 在留者数・生産高・試験・人口・最賃は公式統計実測値。e-Stat 求人/賃金は v2 fetcher 接続時に実測値を使用し、未接続軸はゼロ重み再正規化。",
+        },
+      };
+    },
+  });
 }

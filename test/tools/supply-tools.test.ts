@@ -94,22 +94,37 @@ describe("intel_get_indonesian_supply", () => {
           DATA_INF: {
             VALUE: [
               {
-                $: {
-                  "@area": "46000",
-                  "@cat02": "001",
-                  "@cat03": "100",
-                  $: "1200",
-                  "@time": "2026-03-31",
-                },
+                "@area": "46000",
+                "@cat02": "001",
+                "@cat03": "100",
+                $: "1200",
+                "@time": "2026-03-31",
               },
             ],
           },
         },
       },
     };
-    const mockFetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => mockResponse,
+    const mockFetch = vi.fn(async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.includes("getStatsList")) {
+        return {
+          ok: true,
+          json: async () => ({
+            GET_STATS_LIST: {
+              RESULT: { STATUS: 0 },
+              DATALIST_INF: {
+                NUMBER: 1,
+                TABLE_INF: [{ "@id": "0003448238", TITLE: "在留外国人統計 国籍 特定技能" }],
+              },
+            },
+          }),
+        };
+      }
+      return {
+        ok: true,
+        json: async () => mockResponse,
+      };
     }) as unknown as typeof fetch;
 
     const nationalityFetcher = new NationalityResidentFetcher({

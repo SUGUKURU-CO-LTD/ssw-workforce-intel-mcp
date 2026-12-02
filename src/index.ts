@@ -1,4 +1,13 @@
-import type { IntelDataFetchers } from "./core/index.js";
+import { createHash, timingSafeEqual } from "node:crypto";
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import {
+  EDITION_METADATA,
+  InMemoryCache,
+  type IntelDataFetchers,
+  resolveMcpEdition,
+  TieredCacheStore,
+} from "./core/index.js";
 import { PublicMcpJpClient } from "./utils/public-mcp-jp-client.js";
 import { serve } from "@hono/node-server";
 import { Hono } from "hono";
@@ -19,6 +28,7 @@ import { freshnessTracker } from "./freshness-tracker.js";
 import { logger } from "./logging/pino-logger.js";
 import { handleMcpRequest, startSessionReaper, stopSessionReaper } from "./mcp-http.js";
 import { createMcpServer, UI_URIS } from "./mcp-server.js";
+import { registerPublicSubmissionRoutes } from "./public-submission.js";
 
 /**
  * Workforce Intel — Cloud Run エントリポイント。
@@ -50,6 +60,8 @@ const ESTAT_APP_ID = process.env.ESTAT_APP_ID ?? "";
 const GCS_CACHE_BUCKET = process.env.GCS_CACHE_BUCKET ?? "";
 const SLACK_WEBHOOK_URL = process.env.SLACK_WEBHOOK_URL ?? "";
 const INTEL_MCP_BEARER_TOKEN = process.env.INTEL_MCP_BEARER_TOKEN ?? "";
+const MCP_EDITION = resolveMcpEdition();
+const EDITION_META = EDITION_METADATA[MCP_EDITION];
 
 // Slack 通知初期化（Webhook URL が設定されている場合のみ）
 // Initialize Slack notifier (only when Webhook URL is configured)
@@ -63,6 +75,10 @@ const dataFetcher = ESTAT_APP_ID
   : new CsvDataFetcher();
 
 const gcsStore = GCS_CACHE_BUCKET ? new GcsCacheStore({ bucketName: GCS_CACHE_BUCKET }) : null;
+// プロセス共通の LRU L1 キャッシュ（全セッションで共有）
+// Shared process-level LRU L1 cache (shared across all MCP sessions)
+const sharedL1Cache = new InMemoryCache({ maxEntries: 500 });
+const sharedCacheStore = gcsStore ? new TieredCacheStore(sharedL1Cache, gcsStore) : sharedL1Cache;
 
 /**
  * v2 Fetcher 群を構築する。e-Stat API キーが設定されている場合のみ有効。
@@ -109,14 +125,13 @@ const gatewayClient = PUBLIC_MCP_JP_GATEWAY_URL
   : null;
 
 // 賃金インサイト Fetcher（バンドル CSV のみ。常に有効）。
-// Wage-insights fetcher (bundled CSV only; always active).
-// Fetcher wawasan upah (hanya CSV bundel; selalu aktif).
+// Wage-insights fetcher (bundled CSV only; always active by default).
+// Fetcher wawasan upah (hanya CSV bundel; selalu aktif secara default).
 const wageInsightsFetcher = (() => {
   try {
     return new WageBundledCsvFetcher();
-  } catch (err) {
-    logger.error({ err }, "WageBundledCsvFetcher の初期化に失敗 (賃金インサイト無効化)");
-    return null;
+  } catch {
+    return new WageBundledCsvFetcher({ dataDir: resolve(process.cwd(), "src/adapters") });
   }
 })();
 
@@ -136,12 +151,19 @@ const startedAt = Date.now();
 
 export const app = new Hono();
 
+if (MCP_EDITION === "public") {
+  registerPublicSubmissionRoutes(app);
+}
+
 app.get("/", (c) =>
   c.json({
-    service: "ssw-workforce-intel-mcp",
+    service: EDITION_META.serverName,
+    edition: MCP_EDITION,
     status: "ok",
     mcp: "/mcp",
     discovery: "/.well-known/mcp.json",
+    privacy: "/privacy",
+    terms: "/terms",
     auth: INTEL_MCP_BEARER_TOKEN ? "bearer" : "none",
   }),
 );
@@ -149,8 +171,9 @@ app.get("/", (c) =>
 app.get("/health", (c) =>
   c.json({
     ok: true,
-    service: "ssw-workforce-intel-mcp",
-    version: "0.1.0",
+    service: EDITION_META.serverName,
+    edition: MCP_EDITION,
+    version: "1.0.0",
     uptime_seconds: Math.floor((Date.now() - startedAt) / 1000),
     mcpReady: true,
     estatConfigured: Boolean(ESTAT_APP_ID),
@@ -167,12 +190,18 @@ app.get("/health", (c) =>
 app.get("/.well-known/mcp.json", (c) =>
   c.json({
     schema_version: "2025-12-draft",
-    name: "ssw-workforce-intel-mcp",
-    version: "0.1.0",
+    name: EDITION_META.serverName,
+    title: EDITION_META.displayTitle,
+    title_en: EDITION_META.displayTitleEn,
+    version: "1.0.0",
     description:
-      "特定技能在留者の労働力市場分析を提供する MCP サーバー。" +
-      "MCP server providing workforce market analysis for Specified Skilled Workers. " +
-      "Server MCP yang menyediakan analisis pasar tenaga kerja untuk Pekerja Terampil Khusus.",
+      MCP_EDITION === "public"
+        ? "全国47都道府県・特定技能19分野の外国人雇用統計、令和8年度最低賃金・賃金相場、派遣単価・法定マージン試算データ。[EN] Japan foreign workforce stats, FY2026 wages & pricing data."
+        : "特定技能在留者の労働力市場分析を提供する MCP サーバー。" +
+          "MCP server providing workforce market analysis for Specified Skilled Workers. " +
+          "Server MCP yang menyediakan analisis pasar tenaga kerja untuk Pekerja Terampil Khusus.",
+    privacy_policy: "/privacy",
+    terms_of_service: "/terms",
     transports: [{ type: "streamable_http", url: "/mcp" }],
     capabilities: {
       tools: true,
@@ -181,9 +210,106 @@ app.get("/.well-known/mcp.json", (c) =>
       completions: true,
       logging: true,
     },
-    ui_resources: Object.values(UI_URIS),
+    ui_resources: Object.values(UI_URIS).filter((uri) => uri.startsWith("ui://")),
   }),
 );
+
+app.get("/.well-known/openai-apps-challenge", (c) => {
+  const token = (process.env.OPENAI_APPS_CHALLENGE ?? "").trim();
+  if (token) {
+    return c.text(token, 200);
+  }
+  return c.json({ error: "not_configured" }, 404);
+});
+
+app.get("/privacy", (c) =>
+  c.html(`<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>プライバシーポリシー / Privacy Policy — ${EDITION_META.displayTitle} / ${EDITION_META.displayTitleEn}</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; max-width: 820px; margin: 2rem auto; padding: 0 1.25rem; line-height: 1.65; color: #1f2937; }
+    h1, h2 { color: #111827; }
+    .lang { border-top: 1px solid #e5e7eb; margin-top: 2rem; padding-top: 1.5rem; }
+  </style>
+</head>
+<body>
+  <h1>プライバシーポリシー / Privacy Policy</h1>
+  <p><strong>サービス / Service:</strong> ${EDITION_META.displayTitle} / ${EDITION_META.displayTitleEn} (<code>${EDITION_META.serverName}</code>)</p>
+  <section lang="ja">
+    <h2>日本語</h2>
+    <ul>
+      <li><strong>個人情報の取り扱い:</strong> 個人情報を入力しないでください。各ツールはパスポート番号・在留カード番号・マイナンバー・インドネシア NIK・電話番号・メールアドレスなどの検知対象に一致する入力を拒否します。アクセス頻度の制御に接続元IPアドレスをメモリ上で使用することがあります。Google Cloud Runは、時刻・応答ステータス・接続元IPアドレスなどのリクエスト情報をCloud Loggingに記録する場合があります。</li>
+      <li><strong>ログの利用と保持:</strong> アクセス頻度の制御、稼働監視、障害調査にリクエスト情報を使用します。運用ログには、接続時にランダムに発行したセッション識別子が含まれる場合があります。基盤提供者のGoogle Cloudと、当社の権限を持つ運用担当者が必要な範囲で取り扱います。本番プロジェクトのCloud Loggingに保存されたリクエストログと運用ログは30日間保持されます。</li>
+      <li><strong>利用者による管理:</strong> MCPの接続先クライアントから終了リクエスト（<code>DELETE /mcp</code>）を送信すると、メモリ上のセッションが終了します。データの取り扱いや記録の確認・削除のご相談は<a href="https://sugu-kuru.co.jp/contact">お問い合わせ窓口</a>までご連絡ください。</li>
+      <li><strong>公的統計データのみ使用:</strong> 提供される分析値は政府・公的機関（e-Stat、出入国在留管理庁、農林水産省、厚生労働省、国際交流基金、全国農業会議所、KP2MI/SISKOP2MI）の公開統計データに基づきます。</li>
+      <li><strong>一時的なセッション管理:</strong> Streamable HTTP の MCP セッションはメモリ上のみで管理され、無通信状態が 4 時間経過すると自動破棄（4h idle session TTL）されます。</li>
+      <li><strong>読み取り専用ツール:</strong> 公開されている全ツールは読み取り専用（<code>readOnlyHint: true</code>, <code>destructiveHint: false</code>）であり、外部状態の破壊・更新を行いません。</li>
+    </ul>
+  </section>
+  <section class="lang" lang="en">
+    <h2>English (For Directory Reviewers &amp; International Users)</h2>
+    <ul>
+      <li><strong>Personal information:</strong> Do not enter personal information. Each tool rejects inputs matching recognized patterns for passport numbers, residence card numbers, Japanese MyNumber, Indonesian NIK, phone numbers and email addresses. IP addresses may be used for in-memory rate limiting. Google Cloud Run may record operational request metadata, including request time, response status and client IP address, in Cloud Logging.</li>
+      <li><strong>Log use and retention:</strong> Request metadata supports rate limiting, service monitoring and incident investigation. Operational logs may include the randomly generated session identifier. Google Cloud, our infrastructure provider, and authorized members of our operations team handle this data as needed. The production project retains request and operational logs stored in Cloud Logging for 30 days.</li>
+      <li><strong>User controls:</strong> An MCP client can send <code>DELETE /mcp</code> to close its in-memory session. Use our <a href="https://sugu-kuru.co.jp/contact">support contact</a> for privacy questions or to ask about access to or deletion of records.</li>
+      <li><strong>Official Public Statistics Only:</strong> Analytical responses are derived from official public statistical releases (e-Stat, Immigration Services Agency of Japan, MAFF, MHLW, Japan Foundation, NCA, and KP2MI/SISKOP2MI).</li>
+      <li><strong>Ephemeral Session Management:</strong> Streamable HTTP MCP sessions are held strictly in memory with a 4-hour idle session TTL and are automatically evicted upon expiration or explicit <code>DELETE /mcp</code>.</li>
+      <li><strong>Read-Only Analytical Tools:</strong> All exposed tools are read-only (<code>readOnlyHint: true</code>, <code>destructiveHint: false</code>) and perform no external state mutation.</li>
+    </ul>
+  </section>
+</body>
+</html>`),
+);
+
+app.get("/terms", (c) =>
+  c.html(`<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>利用規約・免責事項 / Terms of Use — ${EDITION_META.displayTitle} / ${EDITION_META.displayTitleEn}</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; max-width: 820px; margin: 2rem auto; padding: 0 1.25rem; line-height: 1.65; color: #1f2937; }
+    h1, h2 { color: #111827; }
+    .lang { border-top: 1px solid #e5e7eb; margin-top: 2rem; padding-top: 1.5rem; }
+  </style>
+</head>
+<body>
+  <h1>利用規約・免責事項 / Terms of Use</h1>
+  <p><strong>サービス / Service:</strong> ${EDITION_META.displayTitle} / ${EDITION_META.displayTitleEn} (<code>${EDITION_META.serverName}</code>)</p>
+  <section lang="ja">
+    <h2>日本語</h2>
+    <ul>
+      <li><strong>統計・ベンチマーク情報の提供目的:</strong> 本サービスが提供する分析結果・単価シミュレーション・賃金統計・リードタイム試算は、経営・業務計画の参考情報としてのみ提供されます。</li>
+      <li><strong>非法律・非独占業務に関する免責:</strong> 本サービスは、社会保険労務士法・行政書士法・弁護士法その他の法令に基づく個別具体的な法的助言、在留資格申請代理、助成金・補助金申請代行または受給可否の判定を行うものではありません。労働基準法・労働者派遣法・最低賃金法・入管法等の遵守および補助金要件の確認は、必ず所管官公庁または有資格者にご確認ください。</li>
+      <li><strong>無保証:</strong> 本サービスは現状有姿で提供され、外部 API 障害時のバンドル CSV フォールバック時を含め、情報の完全性・最新性・特定目的への適合性を保証するものではありません。</li>
+    </ul>
+  </section>
+  <section class="lang" lang="en">
+    <h2>English (For Directory Reviewers &amp; International Users)</h2>
+    <ul>
+      <li><strong>Statistical &amp; Analytical Benchmark Purpose Only:</strong> Outputs, unit economics models, wage benchmarks, and lead-time estimates are provided solely for informational and analytical planning purposes.</li>
+      <li><strong>Non-Legal / Non-Advisory Disclaimer:</strong> This service does not constitute legal advice, immigration filing representation, labor-attorney (<em>Shakai Hoken Romushi</em>) consultation, or tax/subsidy eligibility certification. Always verify statutory compliance (Labor Standards Act, Worker Dispatch Act, Minimum Wages Act, Immigration Control Act, and subsidy guidelines) with qualified professionals or relevant authorities.</li>
+      <li><strong>No Warranty:</strong> Provided &ldquo;as is&rdquo; without warranty of completeness or real-time accuracy, including when upstream statistical APIs fall back to bundled official CSV snapshots.</li>
+    </ul>
+  </section>
+</body>
+</html>`),
+);
+
+/**
+ * 長さ情報漏洩を防ぐ定数時間 Bearer トークン検証。
+ * Constant-time Bearer token verification via SHA-256 digest comparison.
+ */
+function verifyBearerToken(authorization: string, expectedToken: string): boolean {
+  const expected = `Bearer ${expectedToken}`;
+  const actualDigest = createHash("sha256").update(authorization).digest();
+  const expectedDigest = createHash("sha256").update(expected).digest();
+  return timingSafeEqual(actualDigest, expectedDigest);
+}
 
 app.use("/mcp", async (c, next) => {
   if (!INTEL_MCP_BEARER_TOKEN) {
@@ -191,8 +317,7 @@ app.use("/mcp", async (c, next) => {
   }
 
   const authorization = c.req.header("Authorization") ?? "";
-  const expected = `Bearer ${INTEL_MCP_BEARER_TOKEN}`;
-  if (authorization !== expected) {
+  if (!verifyBearerToken(authorization, INTEL_MCP_BEARER_TOKEN)) {
     return c.json(
       {
         error: "unauthorized",
@@ -210,11 +335,11 @@ app.all("/mcp", async (c) =>
   handleMcpRequest(c, () =>
     createMcpServer(
       dataFetcher,
-      gcsStore,
+      sharedCacheStore,
       dataFetchers,
       nationalityFetcher,
       gatewayClient,
-      { isCsvFallback: !ESTAT_APP_ID },
+      { isCsvFallback: !ESTAT_APP_ID, edition: MCP_EDITION },
       wageInsightsFetcher,
       minimumWageFetcher,
       supportOrgRegistryFetcher,
@@ -223,11 +348,17 @@ app.all("/mcp", async (c) =>
   ),
 );
 
-if (process.argv[1] !== undefined && import.meta.url.endsWith(process.argv[1])) {
+if (
+  process.argv[1] !== undefined &&
+  pathToFileURL(resolve(process.argv[1])).href === import.meta.url
+) {
   startSessionReaper();
 
   serve({ fetch: app.fetch, port: PORT, hostname: HOST }, () => {
-    logger.info({ port: PORT, host: HOST, version: "0.1.0" }, "ssw-workforce-intel-mcp started");
+    logger.info(
+      { port: PORT, host: HOST, version: "1.0.0", edition: MCP_EDITION },
+      `${EDITION_META.serverName} started`,
+    );
   });
 
   const shutdown = async (signal: string) => {

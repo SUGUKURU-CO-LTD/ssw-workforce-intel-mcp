@@ -1,30 +1,21 @@
 /**
  * 一般職業紹介状況（職業安定業務統計）Fetcher。
- * e-Stat API から有効求人統計を取得する。
- *
- * Job Opening Statistics Fetcher (Employment Referral Statistics from MHLW).
- * Fetches active job opening data from the e-Stat API.
- *
- * Fetcher Statistik Lowongan Kerja (Statistik Penempatan Kerja dari MHLW).
- * Mengambil data lowongan kerja aktif dari API e-Stat.
+ * e-Stat API（statsCode: 00450222 を getStatsList で動的解決）から有効求人統計を取得する。
  */
 
 import type { JobOpeningStatsFetcher } from "../core/index.js";
+import { freshnessTracker } from "../freshness-tracker.js";
 import type {
+  DatasetMetadata,
   JobOpeningStatsRow,
   JobOpeningStatsSnapshot,
 } from "../types/intel-datasets.js";
-import { EStatClient } from "../utils/index.js";
+import { EStatClient, parseEStatNumericValue } from "../utils/estat-client.js";
 import { ESTAT_PREF_CODE_MAP } from "./estat-ssw-fetcher.js";
 
 const SOURCE_ID = "estat-job-openings";
-const ESTAT_JOB_OPENINGS_STATS_ID = "0003448238";
+const ESTAT_JOB_OPENINGS_STATS_CODE = "00450222";
 
-/**
- * SSW 分野名を厚労省の産業分類名にマッピング（近似）。
- * Map SSW industry names to MHLW industry classification (approximation).
- * Pemetaan nama industri SSW ke klasifikasi industri MHLW (pendekatan).
- */
 const SSW_TO_MHLW_INDUSTRY: Record<string, string> = {
   農業: "農業，林業",
   漁業: "漁業",
@@ -35,14 +26,23 @@ const SSW_TO_MHLW_INDUSTRY: Record<string, string> = {
   工業製品製造業: "製造業",
   建設: "建設業",
   "造船・舶用工業": "製造業",
-  自動車整備: "その他のサービス業",
+  自動車整備: "サービス業",
   航空: "運輸業，郵便業",
   宿泊: "宿泊業，飲食サービス業",
   自動車運送業: "運輸業，郵便業",
   鉄道: "運輸業，郵便業",
   林業: "農業，林業",
   木材産業: "製造業",
+  物流倉庫: "運輸業，郵便業",
+  リネンサプライ: "サービス業",
+  資源循環: "サービス業",
 };
+
+interface AdapterDatasetMetadata extends DatasetMetadata {
+  isFallback?: boolean;
+  isSynthetic?: boolean;
+  fallbackReason?: string;
+}
 
 function estatCodeToPrefCode(code: string): string {
   return code.slice(0, 2);
@@ -50,9 +50,28 @@ function estatCodeToPrefCode(code: string): string {
 
 export class JobOpeningStatsFetcherImpl implements JobOpeningStatsFetcher {
   private readonly client: EStatClient;
+  private resolvedStatsDataId: string | null;
 
-  constructor(config: { appId: string; fetchFn?: typeof fetch }) {
+  constructor(config: { appId: string; statsDataId?: string; fetchFn?: typeof fetch }) {
     this.client = new EStatClient({ appId: config.appId, fetchFn: config.fetchFn });
+    this.resolvedStatsDataId = config.statsDataId ?? null;
+  }
+
+  private async resolveStatsDataId(): Promise<string> {
+    if (this.resolvedStatsDataId) return this.resolvedStatsDataId;
+    const list = await this.client.getStatsList({
+      statsCode: ESTAT_JOB_OPENINGS_STATS_CODE,
+      searchWord: "一般職業紹介状況 都道府県 産業",
+      limit: 15,
+    });
+    const table =
+      list.tables.find((t) => t.title.includes("都道府県") && t.title.includes("産業")) ??
+      list.tables[0];
+    if (!table) {
+      throw new Error("No job opening table found for statsCode 00450222 via e-Stat getStatsList");
+    }
+    this.resolvedStatsDataId = table.id;
+    return table.id;
   }
 
   async fetch(params: {
@@ -65,7 +84,8 @@ export class JobOpeningStatsFetcherImpl implements JobOpeningStatsFetcher {
     const targetMonth = params.month ?? `${today.slice(0, 7)}`;
 
     try {
-      const response = await this.client.getStatsData(ESTAT_JOB_OPENINGS_STATS_ID);
+      const statsDataId = await this.resolveStatsDataId();
+      const response = await this.client.getStatsData(statsDataId);
       const values = response.GET_STATS_DATA.STATISTICAL_DATA?.DATA_INF?.VALUE ?? [];
 
       const targetMhlwIndustry = params.industry
@@ -75,52 +95,59 @@ export class JobOpeningStatsFetcherImpl implements JobOpeningStatsFetcher {
       const rows: JobOpeningStatsRow[] = [];
 
       for (const item of values) {
-        const attrs = item.$;
-        const prefCodeEstat = attrs["@area"] ?? "";
-        const industryName = attrs["@cat01"] ?? attrs["@cat02"] ?? "";
-        const valueStr = attrs.$ ?? attrs["@value"] ?? "0";
-        const timeCode = attrs["@time"] ?? "";
+        const prefCodeEstat = String(item["@area"] ?? "");
+        const industryName = String(item["@cat01"] ?? item["@cat02"] ?? "");
+        const count = parseEStatNumericValue(item.$);
+        const timeCode = String(item["@time"] ?? "");
 
         const prefName = ESTAT_PREF_CODE_MAP[prefCodeEstat] ?? "";
         if (!prefName) continue;
         if (params.prefecture && prefName !== params.prefecture) continue;
         if (targetMhlwIndustry && !industryName.includes(targetMhlwIndustry)) continue;
+        if (count === null) continue;
 
-        const count = Number.parseInt(valueStr.replace(/,/g, ""), 10);
-        if (Number.isNaN(count)) continue;
+        const normalizedMonth = /^\d{6}/.test(timeCode)
+          ? `${timeCode.slice(0, 4)}-${timeCode.slice(4, 6)}`
+          : /^\d{4}-\d{2}/.test(timeCode)
+            ? timeCode.slice(0, 7)
+            : targetMonth;
 
         rows.push({
           prefecture: prefName,
           prefCode: estatCodeToPrefCode(prefCodeEstat),
           industry: industryName,
-          activeJobOpenings: count,
-          month: timeCode.slice(0, 7) || targetMonth,
+          activeJobOpenings: Math.round(count),
+          month: normalizedMonth,
         });
       }
 
-      return {
-        metadata: {
-          sourceId: SOURCE_ID,
-          fetchedAt: now,
-          periodStart: `${targetMonth}-01`,
-          periodEnd: today,
-          snapshotVersion: today,
-          rowCount: rows.length,
-        },
-        rows,
+      freshnessTracker.recordFetch("estatJobOpening");
+      const metadata: AdapterDatasetMetadata = {
+        sourceId: SOURCE_ID,
+        fetchedAt: now,
+        periodStart: `${targetMonth}-01`,
+        periodEnd: today,
+        snapshotVersion: today,
+        rowCount: rows.length,
+        isFallback: false,
+        isSynthetic: false,
       };
-    } catch (_err) {
-      return {
-        metadata: {
-          sourceId: SOURCE_ID,
-          fetchedAt: now,
-          periodStart: today,
-          periodEnd: today,
-          snapshotVersion: `error-${today}`,
-          rowCount: 0,
-        },
-        rows: [],
+      return { metadata, rows };
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err);
+      freshnessTracker.recordFetch("estatJobOpeningFallback");
+      const metadata: AdapterDatasetMetadata = {
+        sourceId: SOURCE_ID,
+        fetchedAt: now,
+        periodStart: today,
+        periodEnd: today,
+        snapshotVersion: `error-${today}`,
+        rowCount: 0,
+        isFallback: true,
+        isSynthetic: false,
+        fallbackReason: reason,
       };
+      return { metadata, rows: [] };
     }
   }
 }

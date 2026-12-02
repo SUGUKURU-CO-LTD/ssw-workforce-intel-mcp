@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { CacheStore } from "../core/index.js";
 
 /**
@@ -6,8 +7,7 @@ import type { CacheStore } from "../core/index.js";
  * Implementasi CacheStore yang menggunakan bucket GCS.
  *
  * キャッシュファイルは JSON として保存し、TTL を metadata で管理する。
- * Cache files are stored as JSON with TTL managed via metadata.
- * File cache disimpan sebagai JSON dengan TTL dikelola melalui metadata.
+ * 日本語キーの衝突を防ぐため SHA-256 ハッシュを付与してパスを生成する。
  */
 export class GcsCacheStore implements CacheStore {
   private readonly prefix: string;
@@ -29,8 +29,6 @@ export class GcsCacheStore implements CacheStore {
       if (!data) return undefined;
       if (Date.now() > data.expiresAt) {
         // TTL 切れ — 非同期削除（エラーは無視）
-        // TTL expired — async deletion (ignore errors)
-        // TTL kedaluwarsa — penghapusan async (abaikan error)
         this.storage.delete(path).catch(() => {});
         return undefined;
       }
@@ -56,8 +54,14 @@ export class GcsCacheStore implements CacheStore {
   }
 
   private keyToPath(key: string): string {
-    const safe = key.replace(/[^a-zA-Z0-9_:.-]/g, "_");
-    return `${this.prefix}${safe}.json`;
+    const asciiPrefix = key
+      .replace(/[^a-zA-Z0-9_.-]/g, "-")
+      .replace(/-+/g, "-")
+      .replace(/^-|-$/g, "")
+      .slice(0, 40);
+    const hash = createHash("sha256").update(key).digest("hex");
+    const safeName = asciiPrefix ? `${asciiPrefix}-${hash}` : hash;
+    return `${this.prefix}${safeName}.json`;
   }
 }
 
@@ -70,7 +74,6 @@ interface CacheEnvelope<T> {
 /**
  * GCS ストレージクライアントのインターフェース（テスト可換）。
  * Interface for GCS storage client (swappable for testing).
- * Antarmuka untuk klien penyimpanan GCS (dapat diganti untuk pengujian).
  */
 export interface GcsStorageClient {
   readJson<T>(path: string): Promise<T | null>;
@@ -81,13 +84,9 @@ export interface GcsStorageClient {
 /**
  * @google-cloud/storage を使ったデフォルト GCS クライアント実装。
  * Default GCS client implementation using @google-cloud/storage.
- * Implementasi klien GCS default menggunakan @google-cloud/storage.
  */
 export class DefaultGcsStorageClient implements GcsStorageClient {
   private readonly bucketName: string;
-  // Storage はオンデマンドでインポートして Cloud Run 外でのビルドを壊さない
-  // Import Storage on-demand to avoid breaking builds outside Cloud Run
-  // Import Storage sesuai kebutuhan agar tidak merusak build di luar Cloud Run
   private storagePromise: Promise<unknown> | null = null;
 
   constructor(bucketName: string) {

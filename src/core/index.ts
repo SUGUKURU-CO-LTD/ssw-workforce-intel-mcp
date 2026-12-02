@@ -1,17 +1,25 @@
 export type {
   BranchScoreV2Result,
+  BranchScoreV3Feature,
+  BranchScoreV3Result,
   PrefectureFeature,
   ScoreAxis,
 } from "./branch-score-v2.js";
 export {
   BRANCH_SCORE_V2_METHODOLOGY,
+  BRANCH_SCORE_V3_METHODOLOGY,
   BranchScoreV2ResultSchema,
+  BranchScoreV3FeatureSchema,
+  BranchScoreV3ResultSchema,
   calculateBranchScoresV2,
+  computeBranchScoreV3,
   PrefectureFeatureSchema,
 } from "./branch-score-v2.js";
-export type { CacheStore } from "./cache.js";
+export type { CacheStore, InMemoryCacheOptions } from "./cache.js";
 export { InMemoryCache, TieredCacheStore } from "./cache.js";
-export { calculateGap } from "./cross-analyzer.js";
+export { calculateGap, computeSupportOrgDensity } from "./cross-analyzer.js";
+export type { EditionMetadata, McpEdition } from "./edition.js";
+export { EDITION_METADATA, resolveMcpEdition } from "./edition.js";
 export type { DataFetcher, LaborStats, SupportOrgStats } from "./data-fetcher.js";
 export type {
   ExamStatsFetcher,
@@ -29,11 +37,19 @@ export {
   SSW_INDUSTRIES,
   SSW_INDUSTRY_BY_ESTAT_CODE,
   SSW_INDUSTRY_BY_NAME_JA,
+  SSW_INDUSTRY_NAMES,
   SSW_NEW_2024_INDUSTRIES,
+  SSW_NEW_2026_INDUSTRIES,
   SSW_PRIORITY_INDUSTRIES,
+  SSW_QUOTA_CABINET_DECISION_DATE,
   SSW_QUOTA_PERIOD,
   SSW_TOTAL_FIVE_YEAR_QUOTA,
 } from "./industries.js";
+export {
+  DEFAULT_PREFECTURE_POPULATION,
+  getPrefecturePopulation,
+  PREFECTURE_POPULATION,
+} from "./prefectures.js";
 export type {
   ArticleSection,
   DemandForecast,

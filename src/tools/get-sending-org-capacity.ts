@@ -1,264 +1,297 @@
 /**
- * intel_get_sending_org_capacity — 送出機関のキャパシティ情報ツール（PII フリー）。
- * Tool for sending organization capacity information (PII-free).
- * Tool untuk informasi kapasitas organisasi pengirim (bebas PII).
- *
- * 個人情報（名前・住所・電話番号等）は一切出力しない。
- * No personal information (names, addresses, phone numbers, etc.) is ever exposed.
- * Tidak ada informasi pribadi (nama, alamat, nomor telepon, dll.) yang pernah ditampilkan.
+ * intel_get_sending_org_capacity — 送出機関のキャパシティ情報ツール（KP2MI/SISKOP2MI 対応・PII フリー）。
+ * 個人情報（機関名・住所・電話番号等）は一切出力しない。
  */
 
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import type { IntelEngine } from "../core/index.js";
-import { containsPii } from "../security/index.js";
+import type { IntelEngine, McpEdition } from "../core/index.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { withToolSpan } from "../observability.js";
+import { ConfidenceSchema, IntelAttributionSchema } from "../types/intel.js";
+import { registerStandardTool } from "./register-standard-tool.js";
 
-// データファイルのデフォルトパス
-// Default paths for data files
-// Path default untuk file data
 const DEFAULT_DATA_DIR = resolve(import.meta.dirname ?? ".", "../data/sending-orgs");
 
-const InputSchema = z
+const INPUT_SCHEMA = z
   .object({
     industry: z.string().optional().describe("対象分野 / Target industry / Bidang target"),
   })
   .strict();
 
-// BP2MI 認定送出機関の JSON 型定義
-// BP2MI approved sending org JSON type definition
-// Definisi tipe JSON organisasi pengirim yang disetujui BP2MI
-interface Bp2miRow {
+const OUTPUT_SCHEMA = z.object({
+  agencyName: z.string(),
+  totalContractedOrgs: z.number().int().nonnegative(),
+  totalAnnualCapacity: z.number().int().nonnegative(),
+  byIndustry: z.array(
+    z.object({
+      industry: z.string(),
+      orgs: z.number().int().nonnegative(),
+      capacity: z.number().int().nonnegative(),
+    }),
+  ),
+  channelSummary: z
+    .object({
+      lombok_lpk: z
+        .object({
+          monthlyCohortSlots: z.number().int().nonnegative(),
+          annualCapacity: z.number().int().nonnegative(),
+          typicalLeadTimeDays: z.number().int().nonnegative(),
+        })
+        .optional(),
+      domestic_transfer: z
+        .object({
+          monthlyCohortSlots: z.number().int().nonnegative(),
+          annualCapacity: z.number().int().nonnegative(),
+          typicalLeadTimeDays: z.number().int().nonnegative(),
+        })
+        .optional(),
+    })
+    .optional(),
+  kp2miApprovedTotal: z.number().int().nonnegative(),
+  bp2miApprovedTotal: z.number().int().nonnegative(),
+  degraded: z.boolean(),
+  degradedReasons: z.array(z.string()),
+  confidence: ConfidenceSchema,
+  attribution: IntelAttributionSchema,
+});
+
+interface Kp2miRow {
   orgId: string;
-  orgName: string;
-  country: string;
-  province: string;
   industries: string[];
   approvalStatus: string;
-  approvalDate: string;
   annualCapacity: number;
 }
 
-interface Bp2miData {
-  rows: Bp2miRow[];
+interface Kp2miData {
+  agency?: {
+    code?: string;
+    officialNameJa?: string;
+    portalUrl?: string;
+  };
+  rows: Kp2miRow[];
   publishedAt: string;
 }
 
-// スグクル契約送出機関の JSON 型定義
-// Sugukuru contract sending org JSON type definition
-// Definisi tipe JSON organisasi pengirim kontrak Sugukuru
 interface ContractRow {
   sendingOrgId: string;
-  contractDate: string;
+  channelType?: string;
   maxAnnualWorkers: number;
+  monthlyCohortSlots?: number;
   industries: string[];
   isActive: boolean;
 }
 
 interface ContractData {
   rows: ContractRow[];
+  channelSummary?: {
+    lombok_lpk?: {
+      monthlyCohortSlots: number;
+      annualCapacity: number;
+      typicalLeadTimeDays: number;
+    };
+    domestic_transfer?: {
+      monthlyCohortSlots: number;
+      annualCapacity: number;
+      typicalLeadTimeDays: number;
+    };
+  };
   updatedAt: string;
 }
 
-interface IndustryCapacity {
-  industry: string;
-  orgs: number;
-  capacity: number;
+async function readKp2miFile(dataDir: string): Promise<{ data: Kp2miData; usedLegacyFile: boolean }> {
+  try {
+    const raw = await readFile(resolve(dataDir, "kp2mi-approved.json"), "utf-8");
+    return { data: JSON.parse(raw) as Kp2miData, usedLegacyFile: false };
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+      const legacyRaw = await readFile(resolve(dataDir, "bp2mi-approved.json"), "utf-8");
+      return { data: JSON.parse(legacyRaw) as Kp2miData, usedLegacyFile: true };
+    }
+    throw err;
+  }
 }
 
-interface SendingOrgCapacityOutput {
-  [key: string]: unknown;
-  totalContractedOrgs: number;
-  totalAnnualCapacity: number;
-  byIndustry: IndustryCapacity[];
-  bp2miApprovedTotal: number;
-  degraded: boolean;
-  degradedReasons: string[];
-  confidence: {
-    overall: "actual" | "estimated" | "mixed";
-    perField: Record<string, "actual" | "estimated" | "missing">;
-    methodology: string;
-  };
-  attribution: {
-    source: string;
-    license: string;
-    asOf: string;
-    note: string;
-  };
-}
-
-/**
- * intel_get_sending_org_capacity ツールを登録する。
- * Register the intel_get_sending_org_capacity tool.
- * Mendaftarkan tool intel_get_sending_org_capacity.
- */
 export function registerGetSendingOrgCapacity(
-  server: McpServer,
+  server: Pick<McpServer, "registerTool">,
   _engine: IntelEngine,
   dataDir?: string,
+  edition: McpEdition = "sugukuru",
 ): void {
   const resolvedDataDir = dataDir ?? DEFAULT_DATA_DIR;
+  const isPublic = edition === "public";
 
-  server.tool(
-    "intel_get_sending_org_capacity",
-    "送出機関（インドネシア BP2MI 認定）の契約キャパシティを取得する（PII フリー: 機関 ID と数値のみ）。" +
-      " Get sending organization capacity (BP2MI-approved, Indonesia). PII-free: org IDs and numbers only." +
-      " Mendapatkan kapasitas organisasi pengirim (disetujui BP2MI, Indonesia). Bebas PII: hanya ID org dan angka.",
-    InputSchema.shape,
-    async (args: Record<string, unknown>) => {
-      const parsed = InputSchema.safeParse(args);
-      if (!parsed.success) {
-        return {
-          content: [
-            {
-              type: "text" as const,
-              text: JSON.stringify({ error: parsed.error.flatten() }),
-            },
-          ],
-          isError: true,
-        };
-      }
-
-      if (parsed.data.industry && containsPii(parsed.data.industry)) {
-        return {
-          content: [
-            {
-              type: "text" as const,
-              text: JSON.stringify({ error: "PII detected in input" }),
-            },
-          ],
-          isError: true,
-        };
-      }
-
-      const { industry } = parsed.data;
+  registerStandardTool(server, {
+    name: "intel_get_sending_org_capacity",
+    title: "インドネシア送出機関（KP2MI）供給キャパシティ",
+    description: isPublic
+      ? "インドネシア移住労働者保護省（KP2MI / 旧BP2MI）認定送出機関の公式承認キャパシティ統計を取得する（PII フリー: 機関 ID と数値のみ）。" +
+        " Get official KP2MI-approved sending organization capacity in Indonesia (PII-free)."
+      : "送出機関（インドネシア移住労働者保護省 KP2MI / 旧BP2MI 認定・ロンボクLPK・国内転職プール）の契約キャパシティを取得する（PII フリー: 機関 ID と数値のみ）。" +
+        " Get sending organization capacity (KP2MI-approved, Indonesia). PII-free.",
+    inputSchema: INPUT_SCHEMA,
+    outputSchema: OUTPUT_SCHEMA,
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
+    spanName: "get_sending_org_capacity",
+    spanAttributes: (args) => ({ industry: args.industry ?? "all" }),
+    handler: async (args) => {
+      const { industry } = args;
       const today = new Date().toISOString().slice(0, 10);
 
-      return withToolSpan("get_sending_org_capacity", { industry: industry ?? "all" }, async () => {
-        try {
-          // JSON ファイル読み込み
-          // Load JSON data files
-          // Muat file data JSON
-          const [bp2miRaw, contractsRaw] = await Promise.all([
-            readFile(resolve(resolvedDataDir, "bp2mi-approved.json"), "utf-8"),
-            readFile(resolve(resolvedDataDir, "sugukuru-contracts.json"), "utf-8"),
-          ]);
+      try {
+        const { data: kp2miData, usedLegacyFile } = await readKp2miFile(resolvedDataDir);
 
-          const bp2miData = JSON.parse(bp2miRaw) as Bp2miData;
-          const contractsData = JSON.parse(contractsRaw) as ContractData;
+        let filteredKp2mi = kp2miData.rows.filter((r) => r.approvalStatus === "approved");
+        if (industry) {
+          filteredKp2mi = filteredKp2mi.filter((r) => r.industries.includes(industry));
+        }
 
-          // 分野フィルタ適用
-          // Apply industry filter
-          // Terapkan filter bidang
-          let filteredBp2mi = bp2miData.rows.filter((r) => r.approvalStatus === "approved");
-          let filteredContracts = contractsData.rows.filter((r) => r.isActive);
-
-          if (industry) {
-            filteredBp2mi = filteredBp2mi.filter((r) => r.industries.includes(industry));
-            filteredContracts = filteredContracts.filter((r) => r.industries.includes(industry));
-          }
-
-          // 契約先ごとの分野別集計
-          // Aggregate by industry per contracted org
-          // Agregasi per bidang per org yang dikontrak
-          const industryMap = new Map<string, { orgs: Set<string>; capacity: number }>();
-
-          for (const contract of filteredContracts) {
-            for (const ind of contract.industries) {
-              if (industry && ind !== industry) continue;
-              const entry = industryMap.get(ind) ?? {
-                orgs: new Set<string>(),
-                capacity: 0,
-              };
-              entry.orgs.add(contract.sendingOrgId);
-              entry.capacity += contract.maxAnnualWorkers;
-              industryMap.set(ind, entry);
-            }
-          }
-
-          const byIndustry: IndustryCapacity[] = [...industryMap.entries()].map(([ind, data]) => ({
-            industry: ind,
-            orgs: data.orgs.size,
-            capacity: data.capacity,
-          }));
-
-          const totalContractedOrgs = new Set(filteredContracts.map((c) => c.sendingOrgId)).size;
-          const totalAnnualCapacity = filteredContracts.reduce(
-            (sum, c) => sum + c.maxAnnualWorkers,
-            0,
-          );
-
-          // 縮退判定 / Degradation check / Pemeriksaan degradasi
+        if (isPublic) {
           const degradedReasons: string[] = [];
-          if (filteredContracts.length === 0) {
-            degradedReasons.push("契約データなし / No contract data / Tidak ada data kontrak");
-          }
-          if (filteredBp2mi.length === 0) {
+          if (usedLegacyFile) {
             degradedReasons.push(
-              "BP2MI 認定データなし / No BP2MI approval data / Tidak ada data persetujuan BP2MI",
+              "kp2mi-approved.json が見つからないためレガシー bp2mi-approved.json を参照しました",
+            );
+          }
+          if (filteredKp2mi.length === 0) {
+            degradedReasons.push(
+              "KP2MI 認定データなし / No KP2MI approval data / Tidak ada data persetujuan KP2MI",
             );
           }
 
-          const output: SendingOrgCapacityOutput = {
-            totalContractedOrgs,
-            totalAnnualCapacity,
-            byIndustry,
-            bp2miApprovedTotal: filteredBp2mi.length,
-            degraded: degradedReasons.length > 0,
-            degradedReasons,
-            confidence: {
-              overall: "actual",
-              perField: {
-                totalContractedOrgs: "actual",
-                totalAnnualCapacity: "actual",
-                byIndustry: "actual",
-                bp2miApprovedTotal: "actual",
-              },
-              methodology: "スグクル契約データ + BP2MI 認定送出機関リストから集計。",
-            },
-            attribution: {
-              source: "BP2MI 認定送出機関リスト + スグクル契約データ",
-              license: "Proprietary",
-              asOf: today,
-              note: "PII フリー: 機関 ID と数値のみを出力。個人情報は含まれません。",
-            },
-          };
+          const isDegraded = degradedReasons.length > 0;
 
           return {
-            content: [{ type: "text" as const, text: JSON.stringify(output, null, 2) }],
-            structuredContent: { ...output } as Record<string, unknown>,
-          };
-        } catch (err) {
-          const code = (err as NodeJS.ErrnoException).code;
-          if (code === "ENOENT") {
-            return {
-              content: [
-                {
-                  type: "text" as const,
-                  text: JSON.stringify({
-                    error:
-                      "送出機関データファイルが見つかりません / Sending org data files not found",
-                  }),
-                },
-              ],
-              isError: true,
-            };
-          }
-          return {
-            content: [
-              {
-                type: "text" as const,
-                text: JSON.stringify({
-                  error: "送出機関データの読み込みに失敗しました / Failed to load sending org data",
-                }),
+            agencyName:
+              kp2miData.agency?.officialNameJa ??
+              "インドネシア移住労働者保護省（KP2MI / 旧BP2MI）",
+            totalContractedOrgs: 0,
+            totalAnnualCapacity: 0,
+            byIndustry: [],
+            kp2miApprovedTotal: filteredKp2mi.length,
+            bp2miApprovedTotal: filteredKp2mi.length,
+            degraded: isDegraded,
+            degradedReasons,
+            confidence: {
+              overall: isDegraded ? ("degraded" as const) : ("actual" as const),
+              perField: {
+                totalContractedOrgs: "missing" as const,
+                totalAnnualCapacity: "missing" as const,
+                byIndustry: "missing" as const,
+                kp2miApprovedTotal:
+                  filteredKp2mi.length > 0 ? ("actual" as const) : ("missing" as const),
               },
-            ],
-            isError: true,
+              methodology:
+                "インドネシア移住労働者保護省（KP2MI / SISKOP2MI）公式認定送出機関リストから集計（公開エディションでは個別契約データを除外）。",
+            },
+            attribution: {
+              sourceId: "kp2mi-siskop2mi",
+              source: "KP2MI（旧BP2MI）公式認定送出機関リスト",
+              sourceUrl: kp2miData.agency?.portalUrl ?? "https://siskop2mi.bp2mi.go.id/",
+              license: "Public Official Portal (KP2MI)",
+              asOf: today,
+              note: "PII フリー: 公式認定件数の集計値のみを出力。個人名・送出機関名・所在地・個別契約情報は含まれません。",
+            },
           };
         }
-      });
+
+        const contractsRaw = await readFile(resolve(resolvedDataDir, "sugukuru-contracts.json"), "utf-8");
+        const contractsData = JSON.parse(contractsRaw) as ContractData;
+
+        let filteredContracts = contractsData.rows.filter((r) => r.isActive);
+        if (industry) {
+          filteredContracts = filteredContracts.filter((r) => r.industries.includes(industry));
+        }
+
+        const industryMap = new Map<string, { orgs: Set<string>; capacity: number }>();
+
+        for (const contract of filteredContracts) {
+          for (const ind of contract.industries) {
+            if (industry && ind !== industry) continue;
+            const entry = industryMap.get(ind) ?? {
+              orgs: new Set<string>(),
+              capacity: 0,
+            };
+            entry.orgs.add(contract.sendingOrgId);
+            entry.capacity += contract.maxAnnualWorkers;
+            industryMap.set(ind, entry);
+          }
+        }
+
+        const byIndustry = [...industryMap.entries()].map(([ind, data]) => ({
+          industry: ind,
+          orgs: data.orgs.size,
+          capacity: data.capacity,
+        }));
+
+        const totalContractedOrgs = new Set(filteredContracts.map((c) => c.sendingOrgId)).size;
+        const totalAnnualCapacity = filteredContracts.reduce(
+          (sum, c) => sum + c.maxAnnualWorkers,
+          0,
+        );
+
+        const degradedReasons: string[] = [];
+        if (usedLegacyFile) {
+          degradedReasons.push(
+            "kp2mi-approved.json が見つからないためレガシー bp2mi-approved.json を参照しました",
+          );
+        }
+        if (filteredContracts.length === 0) {
+          degradedReasons.push("契約データなし / No contract data / Tidak ada data kontrak");
+        }
+        if (filteredKp2mi.length === 0) {
+          degradedReasons.push(
+            "KP2MI 認定データなし / No KP2MI approval data / Tidak ada data persetujuan KP2MI",
+          );
+        }
+
+        const isDegraded = degradedReasons.length > 0;
+
+        return {
+          agencyName:
+            kp2miData.agency?.officialNameJa ??
+            "インドネシア移住労働者保護省（KP2MI / 旧BP2MI）",
+          totalContractedOrgs,
+          totalAnnualCapacity,
+          byIndustry,
+          ...(contractsData.channelSummary ? { channelSummary: contractsData.channelSummary } : {}),
+          kp2miApprovedTotal: filteredKp2mi.length,
+          bp2miApprovedTotal: filteredKp2mi.length,
+          degraded: isDegraded,
+          degradedReasons,
+          confidence: {
+            overall: isDegraded ? ("degraded" as const) : ("actual" as const),
+            perField: {
+              totalContractedOrgs: filteredContracts.length > 0 ? ("actual" as const) : ("missing" as const),
+              totalAnnualCapacity: filteredContracts.length > 0 ? ("actual" as const) : ("missing" as const),
+              byIndustry: byIndustry.length > 0 ? ("actual" as const) : ("missing" as const),
+              kp2miApprovedTotal: filteredKp2mi.length > 0 ? ("actual" as const) : ("missing" as const),
+            },
+            methodology:
+              "スグクル契約データ + インドネシア移住労働者保護省（KP2MI / SISKOP2MI）認定送出機関リストから集計。",
+          },
+          attribution: {
+            sourceId: "kp2mi-siskop2mi",
+            source: "KP2MI（旧BP2MI）認定送出機関リスト + スグクル契約データ",
+            sourceUrl: kp2miData.agency?.portalUrl ?? "https://siskop2mi.bp2mi.go.id/",
+            license: "Proprietary + Public Official Portal (KP2MI)",
+            asOf: today,
+            note: "PII フリー: 機関 ID と数値のみを出力。個人名・送出機関名・所在地等の識別情報は含まれません。",
+          },
+        };
+      } catch (err) {
+        const code = (err as NodeJS.ErrnoException).code;
+        if (code === "ENOENT") {
+          return {
+            isError: true as const,
+            error: "送出機関データファイルが見つかりません / Sending org data files not found",
+          };
+        }
+        return {
+          isError: true as const,
+          error: "送出機関データの読み込みに失敗しました / Failed to load sending org data",
+        };
+      }
     },
-  );
+  });
 }
