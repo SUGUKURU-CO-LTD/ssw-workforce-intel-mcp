@@ -25,7 +25,19 @@
     "mcpEndpointPath": "https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/mcp",
     "discoveryPath": "/.well-known/mcp.json",
     "openaiAppsChallengePath": "/.well-known/openai-apps-challenge",
+    "docsPath": "https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/docs",
     "healthPath": "/health",
+    "a2ui": {
+      "version": "1.0",
+      "mimeType": "application/a2ui+json",
+      "catalogPath": "/a2ui/catalog",
+      "surfacePath": "/a2ui/surface",
+      "actionPath": "/a2ui/action",
+      "resources": [
+        "a2ui://workforce/catalog",
+        "a2ui://workforce/surface/{toolName}"
+      ]
+    },
     "auth": {
       "type": "none",
       "readOnlyPublicEdition": true
@@ -36,7 +48,9 @@
       "https://chatgpt.com",
       "https://chat.openai.com",
       "https://platform.openai.com",
-      "https://gemini.google.com"
+      "https://gemini.google.com",
+      "https://sugu-kuru.co.jp",
+      "https://portal.sugu-kuru.co.jp"
     ]
   },
   "legalAndPrivacy": {

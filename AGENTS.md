@@ -48,7 +48,12 @@ Welcome! You are an AI agent utilizing the `ssw-workforce-intel-mcp` server (v1.
 - **Zero-PII Guard (Strict)**: All 29 tools enforce recursive `containsPiiInValue(args)` checks and reject passport numbers, residence card numbers, MyNumber, Indonesian NIK (16 digits), phone numbers, and email addresses with `isError: true`. When orchestrating across MCP servers (e.g., `sugukuru-data` + `ssw-workforce-intel-mcp`), **always aggregate to prefecture, municipality, cropTypes, headcount, and wage numbers first** — never pass worker names or IDs into this server.
 - **Check `degraded` & `degradedReasons`**: Every tool exposes `degraded?: boolean` and `degradedReasons?: string[]` in `structuredContent`. Always surface degraded warnings (such as CSV fallback or missing gateway) transparently.
 - **Use Official Attributions**: Cite e-Stat, ISA (2026-06-30 / Sep 2026), MAFF (2025 Agri Census / 2024 Production), MHLW (FY2026 Minimum Wages / 2025 Wage Survey), JPF (JFT-Basic), NCA (ASAT), and KP2MI/SISKOP2MI.
-- **Visualizations**: Use MCP App UI resources (`ui://ssw-workforce-intel-mcp/...`) for maps, bar charts, tables, and the Intel Command dashboard (`intel_find_branch_candidates_v2`, `intel_get_quota_status`, `intel_find_underserved_regions`, `intel_get_ssw_stats`).
+- **Visualizations (5 MCP Apps + A2UI v1.0 Across All 29 Tools)**:
+  - Use the 5 zero-CSP `ui://ssw-workforce-intel-mcp/...` MCP App UIs (`pricing-simulator.html`, `market-map.html`, `gap-dashboard.html`, `stats-table.html`, `intel-command.html`) for Claude, ChatGPT, Cursor, and Antigravity hosts.
+  - Use A2UI `v1.0` (`application/a2ui+json`) across all 29 tools via `a2ui://workforce/catalog`, `a2ui://workforce/surface/{toolName}` (`_meta.a2ui`), opt-in `EmbeddedResource` (`_meta.a2ui.includeDataModel: true`), and stateless HTTP endpoints (`GET /a2ui/catalog`, `POST /a2ui/surface`, `POST /a2ui/action`).
+- **Two-Edition Split & Packaging**:
+  - `MCP_EDITION=public` (`japan-foreign-workforce-data`) strips internal Sugukuru contracts/branding and serves `4` public prompts; `MCP_EDITION=sugukuru` serves `7` prompts and full operational axes.
+  - Antigravity Marketplace plugin bundle lives in `plugins/japan-foreign-workforce-data/`. The Agentic Web monorepo lives in `web/` (`@sugukuru/workforce-a2ui-core`, `@sugukuru/agentic-web`, `@sugukuru/workforce-a2ui-embed`).
 
 ## Windows Development Commands
 
@@ -58,4 +63,10 @@ npx -y pnpm run typecheck
 npx -y pnpm run build
 npx -y pnpm run test
 npx -y pnpm run ingest:validate
+npx -y pnpm run release:check
+
+# Agentic Web monorepo (`web/`)
+npx -y pnpm --dir web run typecheck
+npx -y pnpm --dir web run test
+npx -y pnpm --dir web run build
 ```

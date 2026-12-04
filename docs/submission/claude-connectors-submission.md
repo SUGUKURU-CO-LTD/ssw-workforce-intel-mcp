@@ -2,6 +2,7 @@
 
 **Target Portal:** https://claude.ai/directory/manage  
 **Target Service Edition:** `MCP_EDITION=public` (`japan-foreign-workforce-data`)  
+**Live Production Base URL:** `https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app`  
 **Display Name:** `日本の外国人雇用・賃金と単価データ` *(English Subtitle: `Japan Foreign Workforce Wage & Pricing Data`)*  
 **Version:** `1.0.0`
 
@@ -11,14 +12,17 @@
 
 1. Deploy the public edition to Cloud Run with `--min-instances=1` (prevents >10s cold starts during automated directory probes):
    ```powershell
-   .\deploy\deploy-cloudrun.ps1 -ProjectId <YOUR_GCP_PROJECT_ID> -Target public
+   .\deploy\deploy-cloudrun.ps1 -ProjectId sugukurucorpsite -Target public
    ```
 2. Verify all public endpoints respond `200 OK` within 2 seconds:
-   - `https://<CLOUD_RUN_URL>/health` (`edition: "public"`, `service: "japan-foreign-workforce-data"`, `mcpReady: true`)
-   - `https://<CLOUD_RUN_URL>/.well-known/mcp.json`
-   - `https://<CLOUD_RUN_URL>/privacy`
-   - `https://<CLOUD_RUN_URL>/terms`
-3. Confirm `bash scripts/leak-scan.sh --public-strict` and `npx -y pnpm run release:check` pass with exit code `0`.
+   - `https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/health` (`edition: "public"`, `service: "japan-foreign-workforce-data"`, `mcpReady: true`)
+   - `https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/.well-known/mcp.json` (`Access-Control-Allow-Origin: *`, `ui_resources` length 5, `a2ui_endpoints.version: "1.0"`)
+   - `https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/a2ui/catalog` (`version: "1.0"`, `catalogId: "urn:japan-foreign-workforce-data:a2ui:v1:catalog"`)
+   - `https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/docs`
+   - `https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/privacy`
+   - `https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/terms`
+   *(Replace the base URL above if deploying to a custom Cloud Run project/region.)*
+3. Confirm `bash scripts/leak-scan.sh --public-strict` and `npx -y pnpm run release:check` (`115/115`) pass with exit code `0`.
 
 ---
 
@@ -28,15 +32,17 @@
 2. Click **Create / Submit Connector** and select **Remote MCP Server (Streamable HTTP)**.
 3. Paste the **Metadata (Japanese-First + `[EN]`)** from Section 3 below.
 4. Configure **Connection & Authentication**:
-   - **MCP Server URL:** `https://<CLOUD_RUN_URL>/mcp`
+   - **MCP Server URL:** `https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/mcp`
    - **Authentication Type:** `None` (Public Read-Only — no OAuth / no Bearer token required in `public` edition)
-   - **CORS / Origin:** Already configured on `/mcp` for `https://claude.ai` and `https://claude.com` (including `OPTIONS` preflight and `Mcp-Session-Id` header exposure).
+   - **CORS / Origin:** Already configured on `/mcp` and `/a2ui/*` for `https://claude.ai` and `https://claude.com` (including `OPTIONS` preflight and `Mcp-Session-Id` header exposure).
 5. Enter **Policy & Legal URLs**:
-   - **Privacy Policy URL:** `https://<CLOUD_RUN_URL>/privacy` (canonical source: `PRIVACY.md`)
-   - **Terms of Service URL:** `https://<CLOUD_RUN_URL>/terms`
+   - **Documentation / Homepage URL:** `https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/docs`
+   - **Privacy Policy URL:** `https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/privacy` (canonical source: [PRIVACY.md](../../PRIVACY.md))
+   - **Terms of Service URL:** `https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/terms`
+   - **Support Contact:** `info@sugu-kuru.co.jp` / `https://sugu-kuru.co.jp/contact`
    - **Source Repository URL:** `https://github.com/SUGUKURU-CO-LTD/ssw-workforce-intel-mcp`
    - **License:** `Apache-2.0`
-6. Upload **5 Screenshots** matching the Section 4 specifications (`>= 1000px` wide, no OS window borders).
+6. Upload **5 Screenshots** (`docs/submission/assets/01-*.png` – `05-*.png`) matching Section 4 specifications (`>= 1000px` wide, no OS window borders).
 7. Paste the **3 Showcase Prompts** from Section 5.
 8. Verify tool discovery in the preview inspector: confirm all **29 tools** appear with `readOnlyHint: true`, `destructiveHint: false`, and all **5 MCP App UIs** render without external network requests (`csp: {}`).
 9. Submit for Anthropic directory review.
@@ -69,7 +75,7 @@
 • 令和8年度 最低賃金＆公的賃金ベンチマーク: 全47都道府県の令和8年度地域別最低賃金と令和7年賃金構造基本統計調査（特定技能平均 221,400円/月）を比較し、最賃違反リスク（minWageViolation）を自動判定。
 • 特定技能19分野 受入枠・需給分析: 令和8年1月23日閣議決定（19分野・合計805,700人）と出入国在留管理庁 2026年6月末在留者統計、2025年農林業センサス、令和6年農業産出額、登録支援機関（約11,900機関）、KP2MI / JFT-Basic / ASAT 供給指標を統合分析。
 • 採用・在留申請リードタイム逆算: 地方入管局別COE処理日数と2〜4月繁忙期バッファを加味し、海外教育機関・国内転職・リレー配置の工程表を算出。
-• 5つの完全ゼロ外部通信 UI（csp: {}）: 料金シミュレーター、47都道府県カルトグラム市場マップ、ギャップ比較ダッシュボード、ソート対応統計テーブル、戦略司令塔ダッシュボード（ライト/ダークテーマ自動追従）。
+• 5つの完全ゼロ外部通信 UI（csp: {}）＆ A2UI v1.0 対応: 料金シミュレーター、47都道府県カルトグラム市場マップ、ギャップ比較ダッシュボード、ソート対応統計テーブル、戦略司令塔ダッシュボードに加え、全29ツール向けの A2UI v1.0（application/a2ui+json, a2ui://workforce/*）を提供。
 
 プライバシー・安全性:
 • 全29ツールが読み取り専用（readOnlyHint: true, destructiveHint: false）。
@@ -84,7 +90,7 @@ Key Capabilities (29 Read-Only Tools & 5 Zero-CSP MCP App UIs):
 • FY2026 Minimum Wage & Wage Benchmarks: Cross-check FY2026 (Reiwa 8) regional minimum wages across all 47 prefectures against MHLW Basic Survey on Wage Structure data (through 2025, SSW avg 221,400 JPY/mo) with explicit minWageViolation flags.
 • 19-Field SSW Quota & Supply Intelligence: Track FY2024–2028 five-year acceptance targets (Jan 23, 2026 Cabinet Decision: 805,700 total across 19 fields) vs. ISA 2026-06-30 resident statistics, 2025 MAFF Agricultural Census, 2024 Agricultural Output, 11,900+ Registered Support Organizations, and KP2MI / JFT-Basic / ASAT supply trends.
 • Reverse-Schedule Recruitment Planning: Calculate milestone schedules across overseas LPK training, domestic visa transfer (no pre-approval work), and seasonal relay tracks using regional ISA bureau COE processing times.
-• 5 Self-Contained MCP App UIs (csp: {}): Pricing Simulator, 47-Prefecture Japan Cartogram Market Map, Gap Comparison Dashboard, Interactive Statistics Table, and Strategy Command Dashboard — 100% inline SVG/HTML with light & dark host theming and zero external network calls.
+• 5 Self-Contained MCP App UIs (csp: {}) & A2UI v1.0: Pricing Simulator, 47-Prefecture Japan Cartogram Market Map, Gap Comparison Dashboard, Interactive Statistics Table, and Strategy Command Dashboard — 100% inline SVG/HTML with light & dark host theming and zero external network calls — plus declarative A2UI v1.0 (application/a2ui+json, a2ui://workforce/*) surfaces across all 29 tools.
 
 Privacy & Safety:
 • Strictly read-only (readOnlyHint: true, destructiveHint: false on all 29 tools).

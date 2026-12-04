@@ -33,14 +33,15 @@
    ```
 3. `--min-instances=1`・`--allow-unauthenticated`・`MCP_EDITION=public` でデプロイされた本番 URL (`https://japan-foreign-workforce-data-...a.run.app`) を取得する。
 
-【フェーズ 3: ライブ HTTP & MCP プロトコル疎通確認】
+【フェーズ 3: ライブ HTTP, MCP & A2UI v1.0 プロトコル疎通確認】
 デプロイ済み本番 URL に対して実通信テストを実行し、全項目 200 OK / 期待レスポンスを確認する:
 1. `GET /health` -> `200`, `edition: "public"`, `service: "japan-foreign-workforce-data"`, `mcpReady: true`
-2. `GET /.well-known/mcp.json` -> `200`, `name: "japan-foreign-workforce-data"`, `title: "日本の外国人雇用・賃金と単価データ"`, `title_en: "Japan Foreign Workforce Wage & Pricing Data"`, `privacy_policy: "/privacy"`, `terms_of_service: "/terms"`, 5 `ui_resources`
-3. `GET /.well-known/openai-apps-challenge` -> トークン設定時は `200`（トークン文字列完全一致）、未設定時は `404`
-4. `GET /privacy` & `GET /terms` -> `200 text/html`, `<html lang="ja">`, 日本語セクションが先頭・English セクションが2番目
-5. `OPTIONS /mcp` (`Origin: https://claude.ai` と `Origin: https://chatgpt.com`) -> `204` + `Access-Control-Allow-Origin` + `Access-Control-Expose-Headers: Mcp-Session-Id`
-6. `POST /mcp` (`initialize` -> `tools/list` -> 5ポジティブテスト + 3ネガティブテスト):
+2. `GET /.well-known/mcp.json` -> `200`, `Access-Control-Allow-Origin: *`, `name: "japan-foreign-workforce-data"`, `title: "日本の外国人雇用・賃金と単価データ"`, `title_en: "Japan Foreign Workforce Wage & Pricing Data"`, `privacy_policy: "/privacy"`, `terms_of_service: "/terms"`, 5 `ui_resources`, `a2ui_resources`, `a2ui_endpoints` (`version: "1.0"`)
+3. `GET /a2ui/catalog` & `POST /a2ui/surface` -> `200`, `version: "1.0"`, `application/a2ui+json`
+4. `GET /.well-known/openai-apps-challenge` -> トークン設定時は `200`（トークン文字列完全一致）、未設定時は `404`
+5. `GET /docs`, `GET /privacy` & `GET /terms` -> `200 text/html`, `<html lang="ja">`, 日本語セクションが先頭・English セクションが2番目
+6. `OPTIONS /mcp` (`Origin: https://claude.ai` と `Origin: https://chatgpt.com`) -> `204` + `Access-Control-Allow-Origin` + `Access-Control-Expose-Headers: Mcp-Session-Id`
+7. `POST /mcp` (`initialize` -> `tools/list` -> 5ポジティブテスト + 3ネガティブテスト):
    - docs/submission/openai-app-manifest.json の `reviewTestCases.positive` (5件) が `isError` なしで成功すること
    - `reviewTestCases.negative` (3件: PII入力拒否・`expectedAnnualStandbyDays: 252`・未知産業エラー) がすべて `isError: true` で安全拒否されること
    - レスポンスに社内固有名称が一切含まれないこと
@@ -70,4 +71,7 @@
    - ドメイン検証トークンが発行された場合は、Cloud Run に `-OpenAiChallengeToken "<TOKEN>"` で再デプロイし、`GET https://<CLOUD_RUN_URL>/.well-known/openai-apps-challenge` が `200` で一致することを確認してから検証を実行する。
    - `docs/submission/chatgpt-apps-submission.md` および `docs/submission/openai-app-manifest.json` に従い、App Name (`日本の外国人雇用・賃金と単価データ`)・120文字 Short Summary・日英 Full Description・`csp: {}` 注記・5ポジティブ＋3ネガティブテスト手順・512x512 アイコン・5枚スクリーンショットを入力する。
    - **最終「Submit」直前で一時停止**し、ユーザーの最終確認を得てから提出する。
+3. **Antigravity Marketplace (`Antigravity Plugin Interest Form`)**:
+   - `plugins/japan-foreign-workforce-data/`（`plugin.json`, `mcp_config.json`, `skills/`, `rules/AGENTS.md`, `assets/logo.png`）が GitHub `main` に公開されていることを確認する。
+   - `docs/submission/antigravity-marketplace-submission.md` に従い 4 ページを入力し、**最終「送信」直前で一時停止**してユーザー確認後に提出する。
 ```

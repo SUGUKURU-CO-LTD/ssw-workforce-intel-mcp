@@ -1,79 +1,82 @@
-# Simultaneous Directory Submission Checklist (Claude Connectors & ChatGPT Apps)
+# Simultaneous Directory Submission Checklist (Claude, ChatGPT & Antigravity)
 
-本リポジトリを **Anthropic Claude Connectors Directory** および **OpenAI ChatGPT Apps Directory** へ同時申請するための統括チェックリストです。
+本リポジトリ（`MCP_EDITION=public`: `japan-foreign-workforce-data`）を **Anthropic Claude Connectors Directory**、**OpenAI ChatGPT Apps Directory**、および **Antigravity Marketplace** へ申請・公開するための統括チェックリストです。
 
 ---
 
 ## 1. パッケージ別ガイド & マニフェスト
 
-- **Anthropic Claude Connectors Directory:** [claude-connectors-submission.md](file:///c:/Users/USER/ssw-workforce-intel-mcp/docs/submission/claude-connectors-submission.md)
-- **OpenAI ChatGPT Apps Directory:** [chatgpt-apps-submission.md](file:///c:/Users/USER/ssw-workforce-intel-mcp/docs/submission/chatgpt-apps-submission.md)
-- **OpenAI 機械可読マニフェスト:** [openai-app-manifest.json](file:///c:/Users/USER/ssw-workforce-intel-mcp/docs/submission/openai-app-manifest.json)
-- **自動デプロイ・提出ランブック (`/goal` 用):** [AGENT_DEPLOY_AND_SUBMIT_PROMPT.md](file:///c:/Users/USER/ssw-workforce-intel-mcp/docs/submission/AGENT_DEPLOY_AND_SUBMIT_PROMPT.md)
-- **Privacy Policy:** [PRIVACY.md](file:///c:/Users/USER/ssw-workforce-intel-mcp/PRIVACY.md) (`GET /privacy` でも同内容を配信)
-- **Cloud Run デプロイスクリプト:** [deploy-cloudrun.ps1](file:///c:/Users/USER/ssw-workforce-intel-mcp/deploy/deploy-cloudrun.ps1)
+- **Anthropic Claude Connectors Directory:** [claude-connectors-submission.md](./claude-connectors-submission.md)
+- **OpenAI ChatGPT Apps Directory:** [chatgpt-apps-submission.md](./chatgpt-apps-submission.md)
+- **Antigravity Marketplace:** [antigravity-marketplace-submission.md](./antigravity-marketplace-submission.md)
+- **Antigravity プラグインバンドル:** [plugin.json](../../plugins/japan-foreign-workforce-data/plugin.json) / [mcp_config.json](../../plugins/japan-foreign-workforce-data/mcp_config.json)
+- **OpenAI 機械可読マニフェスト:** [openai-app-manifest.json](./openai-app-manifest.json)
+- **自動デプロイ・提出ランブック (`/goal` 用):** [AGENT_DEPLOY_AND_SUBMIT_PROMPT.md](./AGENT_DEPLOY_AND_SUBMIT_PROMPT.md)
+- **Privacy Policy:** [PRIVACY.md](../../PRIVACY.md) (`GET /privacy` でも同内容を配信)
+- **Cloud Run デプロイスクリプト:** [deploy-cloudrun.ps1](../../deploy/deploy-cloudrun.ps1)
 
 ---
 
-## 2. 公開基本メタデータ (Public Edition: `MCP_EDITION=public`)
+## 2. 公開基本メタデータ (`MCP_EDITION=public`)
 
 - **公開アプリ / コネクタ名:** `日本の外国人雇用・賃金と単価データ` *(末尾 `"MCP"` / `"プラグイン"` / `"コネクタ"` なし・`"公式"` なし)*
 - **英語サブタイトル:** `Japan Foreign Workforce Wage & Pricing Data`
 - **スラッグ / サービス名:** `japan-foreign-workforce-data`
+- **本番ベース URL:** `https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app`
 - **ワンライナー（120文字 <= OpenAI 160文字 & Claude 200文字共通）:**
   `全国47都道府県・特定技能19分野の外国人雇用統計、令和8年度最低賃金・賃金相場、派遣単価・法定マージン試算データ。[EN] Japan foreign workforce stats, FY2026 wages & pricing data.`
 - **カテゴリ:** `Data & Analytics` / `Government & Public Data`
 - **認証方式:** `None`（公開読み取り専用・認証なし）
+- **サポート窓口:** `info@sugu-kuru.co.jp` / `https://sugu-kuru.co.jp/contact`
 - **ライセンス:** `Apache-2.0`
 - **リポジトリ URL:** `https://github.com/SUGUKURU-CO-LTD/ssw-workforce-intel-mcp`
 
 ---
 
-## 3. アイコン & スクリーンショット準備 (512x512 + 5枚・横幅 1000px 以上)
+## 3. アイコン & スクリーンショット（512×512 + 5枚・横幅 1000px 以上 + 操作動画）
 
-OS フレームやウィンドウ枠を含めず、MCP App / クライアント応答領域のみをクロップして用意します。
+OS フレームやウィンドウ枠を含めず、MCP App / クライアント応答領域のみをクロップして同梱済みです。
 
-- [ ] **アプリアイコン (`512x512` PNG)**: `日本の外国人雇用・賃金と単価データ` を表す清潔で視認性の高いスクエアアイコン
-- [ ] **1. Pricing Simulator (`pricing-simulator.html`)**: `intel_simulate_dispatch_unit_economics` 実行結果（令和8年度最低賃金判定・賃金ベンチマーク比較バー・月次収支スタック・派遣法第23条第5項マージン率）
-- [ ] **2. Market Map (`market-map.html`)**: `intel_find_underserved_regions` 実行結果（47都道府県インラインSVGカルトグラム・ギャップスコア凡例）
-- [ ] **3. Gap Dashboard (`gap-dashboard.html`)**: `intel_compare_prefectures` 実行結果（インラインSVG横棒グラフ比較）
-- [ ] **4. Strategy Command (`intel-command.html`)**: `intel_find_branch_candidates_v2` / `intel_get_quota_status` 実行結果（19分野セレクタ・KPI・ランキング）
-- [ ] **5. Statistics Table (`stats-table.html`)**: `intel_get_ssw_stats` 実行結果（ソート対応47都道府県テーブル・公的出典フッター）
+- [x] **アプリアイコン (`512x512` PNG)**: [app-icon-512.png](./assets/app-icon-512.png)（プラグインロゴ [logo.png](../../plugins/japan-foreign-workforce-data/assets/logo.png) にも同期済）
+- [x] **1. Pricing Simulator (`pricing-simulator.html`)**: [01-pricing-simulator.png](./assets/01-pricing-simulator.png)
+- [x] **2. Market Map (`market-map.html`)**: [02-market-map.png](./assets/02-market-map.png)
+- [x] **3. Gap Dashboard (`gap-dashboard.html`)**: [03-gap-dashboard.png](./assets/03-gap-dashboard.png)
+- [x] **4. Strategy Command (`intel-command.html`)**: [04-intel-command.png](./assets/04-intel-command.png)
+- [x] **5. Statistics Table (`stats-table.html`)**: [05-stats-table.png](./assets/05-stats-table.png)
+- [x] **操作動画 (`workforce-walkthrough.webm`)**: [workforce-walkthrough.webm](./assets/workforce-walkthrough.webm)
 
 ---
 
 ## 4. 申請前リリースゲート (`pnpm run release:check`)
 
-デプロイおよび申請提出前に、以下すべてがグリーン（終了コード `0`）であることを確認してください。
-
-- [ ] `npx -y pnpm run typecheck` がエラーゼロで通過すること
-- [ ] `npx -y pnpm run build` が成功し、`dist/ui/*.html`・`dist/data/*` が揃うこと
-- [ ] `npx -y pnpm test` の全テストがグリーンであること
-- [ ] `npx -y pnpm run ingest:validate` が正常終了すること
-- [ ] `npx -y pnpm run release:check`（ビルド・テスト・公的データ検証・公開エディション健全性チェック）が通過すること
-- [ ] `bash scripts/leak-scan.sh --public-strict` が `🎉 SUCCESS: No leaks found!` で終了すること（社内コードネーム・社内契約データ・外部 CDN URL の混入ゼロ確認）
-- [ ] 全 29 ツールに `readOnlyHint: true` および `destructiveHint: false` が明示されていること
-- [ ] 全 5 UI リソースが `csp: {}`（外部ネットワーク通信ゼロ）かつライト／ダークテーマ両対応であること
+- [x] `npx -y pnpm run typecheck` がエラーゼロで通過
+- [x] `npx -y pnpm run build` が成功し、`dist/ui/*.html`・`dist/data/*`・`dist/data/submission/*` が揃うこと
+- [x] `npx -y pnpm run test` の全テストがグリーン（`32/32` ファイル・`295/295` テスト合格）
+- [x] `npx -y pnpm run ingest:validate` が正常終了（`16/16` データセット合格）
+- [x] `npx -y pnpm run release:check`（公開エディション健全性チェック `115/115` 合格・失敗 `0`）
+- [x] 全 29 ツールに `readOnlyHint: true`・`destructiveHint: false`・`_meta.a2ui`（`a2ui://workforce/surface/{toolName}`）が付与されていること
+- [x] 全 5 UI リソースが `csp: {}`（外部ネットワーク通信ゼロ）かつライト／ダークテーマ両対応であること
 
 ---
 
 ## 5. Cloud Run デプロイ＆エンドポイント疎通確認
 
 ```powershell
-.\deploy\deploy-cloudrun.ps1 -ProjectId <YOUR_GCP_PROJECT_ID> -Target public -OpenAiChallengeToken "<TOKEN>"
+.\deploy\deploy-cloudrun.ps1 -ProjectId sugukurucorpsite -Target public
 ```
 
-- [ ] `japan-foreign-workforce-data` が `MCP_EDITION=public`・`--min-instances=1`・`--allow-unauthenticated` でデプロイ済みであること（自動スキャナの `<10s` タイムアウト回避）
-- [ ] `GET /health` が `200 OK` かつ `edition: "public"`, `service: "japan-foreign-workforce-data"`, `mcpReady: true` を返すこと
-- [ ] `GET /privacy` および `GET /terms` が `200 OK` の HTML（日本語優先＋Englishセクション）を返すこと
-- [ ] `GET /.well-known/mcp.json` が `200 OK` で `name: "japan-foreign-workforce-data"`, `title: "日本の外国人雇用・賃金と単価データ"`, `title_en: "Japan Foreign Workforce Wage & Pricing Data"`, `privacy_policy: "/privacy"`, `terms_of_service: "/terms"`, 5つの `ui_resources` を含むこと
-- [ ] `GET /.well-known/openai-apps-challenge` が `OPENAI_APPS_CHALLENGE` 設定時に `200`（トークン一致）、未設定時に `404` を返すこと
-- [ ] `OPTIONS /mcp` が `Origin: https://claude.ai` および `Origin: https://chatgpt.com` に対して `204` + CORS ヘッダ（`Access-Control-Expose-Headers: Mcp-Session-Id`）を返すこと
-- [ ] 5つのポジティブテストケースと 3つのネガティブ／安全性テストケース（PII 拒否・`expectedAnnualStandbyDays: 252`・未知産業エラー）がすべて期待どおり動作すること
+- [x] `japan-foreign-workforce-data` が `MCP_EDITION=public`・`--min-instances=1`・`--allow-unauthenticated` でデプロイ済み
+- [x] `GET /health` が `200 OK` かつ `edition: "public"`, `service: "japan-foreign-workforce-data"` を返却
+- [x] `GET /docs`, `GET /privacy`, `GET /terms` が `200 OK`（Antigravity / A2UI `v1.0` 記載・日英対応・リークゼロ）を返却
+- [x] `GET /.well-known/mcp.json` が `200 OK`（`Access-Control-Allow-Origin: *`, `ui_resources` 5件, `a2ui_endpoints.version: "1.0"`）を返却
+- [x] `GET /a2ui/catalog` ＆ `POST /a2ui/surface` が `200 OK`（A2UI `v1.0` `application/a2ui+json`）を返却
+- [x] `GET /.well-known/openai-apps-challenge` が `200 OK` で有効なチャレンジトークンを返却
+- [x] `OPTIONS /mcp` ＆ `POST /mcp`（`initialize` → `tools/list` 29件 → `resources/list` → `tools/call`）が本番疎通済み
 
 ---
 
-## 6. 同時申請提出チェック
+## 6. 各ディレクトリ提出ステータス（最終送信は人間承認）
 
-- [ ] **Claude Connectors Directory (`claude.ai/directory/manage`)**: `日本の外国人雇用・賃金と単価データ` (`japan-foreign-workforce-data`)・`/mcp`・`/privacy`・`/terms`・512x512アイコン・5枚スクリーンショット・3プロンプトを入力して提出
-- [ ] **OpenAI Platform Dashboard (`platform.openai.com`)**: 組織／本人確認＆`/.well-known/openai-apps-challenge`検証完了後、`日本の外国人雇用・賃金と単価データ`（`"MCP"` なし）・`csp: {}` 注記・5ポジティブ＋3ネガティブテスト手順を入力して提出
+- [ ] **Antigravity Marketplace (`Antigravity Plugin Interest Form`)**: Page 1〜4 入力＆ `Yes` 選択・下書き保存済み（[antigravity-marketplace-submission.md](./antigravity-marketplace-submission.md) に従い、ご本人確認の上で最終「送信」をクリック）
+- [ ] **Claude Connectors Directory (`claude.ai/directory/manage`)**: [claude-connectors-submission.md](./claude-connectors-submission.md) に従い提出
+- [ ] **OpenAI Platform Dashboard (`platform.openai.com`)**: [chatgpt-apps-submission.md](./chatgpt-apps-submission.md) に従い組織確認・提出

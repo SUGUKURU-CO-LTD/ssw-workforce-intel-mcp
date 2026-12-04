@@ -1,8 +1,9 @@
 # OpenAI ChatGPT Apps Directory — Copy-Paste Submission Guide
 
 **Target Portal:** https://platform.openai.com/ (Apps / Connectors Directory Submission)  
-**Machine-Readable Manifest:** [openai-app-manifest.json](file:///c:/Users/USER/ssw-workforce-intel-mcp/docs/submission/openai-app-manifest.json)  
+**Machine-Readable Manifest:** [openai-app-manifest.json](./openai-app-manifest.json)  
 **Target Service Edition:** `MCP_EDITION=public` (`japan-foreign-workforce-data`)  
+**Live Production Base URL:** `https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app`  
 **Display Name:** `日本の外国人雇用・賃金と単価データ` *(English Subtitle: `Japan Foreign Workforce Wage & Pricing Data`)*
 
 ---
@@ -24,8 +25,11 @@
      - `readOnlyHint: true`
      - `destructiveHint: false`
    - No mutations, no external account writes, and no user state side effects occur.
-5. **Cold-Start Protection (`--min-instances=1`):**
-   - Deploy `japan-foreign-workforce-data` via `.\deploy\deploy-cloudrun.ps1 -ProjectId <ID> -Target public -OpenAiChallengeToken "<TOKEN>"` so OpenAI automated verification probes always receive sub-second responses (`< 10s`).
+   - **App Icon (`512x512`):** `docs/submission/assets/app-icon-512.png`
+   - **5 Screenshots (`>= 1000px`):** `docs/submission/assets/01-pricing-simulator.png` through `05-stats-table.png` (and `workforce-walkthrough.webm`)
+   - **A2UI `v1.0` Interoperability:** Alongside the 5 zero-CSP `ui://` MCP Apps, all 29 tools also attach `_meta.a2ui` (`a2ui://workforce/surface/{toolName}`) and stateless `/a2ui/{catalog,surface,action}` endpoints (`application/a2ui+json`).
+   - **Cold-Start Protection (`--min-instances=1`):**
+     - Deploy `japan-foreign-workforce-data` via `.\deploy\deploy-cloudrun.ps1 -ProjectId sugukurucorpsite -Target public -OpenAiChallengeToken "<TOKEN>"` so OpenAI automated verification probes always receive sub-second responses (`< 10s`).
 6. **Identity / Business Verification:**
    - Complete Organization & Domain/Business verification in the OpenAI Platform Dashboard before submitting for public listing.
 
@@ -38,16 +42,17 @@
 - **Short Summary (120 chars <= 160 chars):**
   `全国47都道府県・特定技能19分野の外国人雇用統計、令和8年度最低賃金・賃金相場、派遣単価・法定マージン試算データ。[EN] Japan foreign workforce stats, FY2026 wages & pricing data.`
 - **Full Description:**
-  Use the Japanese-first + `--- [English Overview for Reviewers & Global Users] ---` Full Description from [claude-connectors-submission.md](file:///c:/Users/USER/ssw-workforce-intel-mcp/docs/submission/claude-connectors-submission.md).
+  Use the Japanese-first + `--- [English Overview for Reviewers & Global Users] ---` Full Description from [claude-connectors-submission.md](./claude-connectors-submission.md).
 - **Category:** `Data & Analytics` / `Productivity & Business Intelligence`
-- **MCP Server URL:** `https://<CLOUD_RUN_URL>/mcp`
-- **Challenge Verification URL:** `https://<CLOUD_RUN_URL>/.well-known/openai-apps-challenge`
+- **MCP Server URL:** `https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/mcp`
+- **Challenge Verification URL:** `https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/.well-known/openai-apps-challenge`
+- **Documentation / Preview URL:** `https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/docs`
 - **Transport:** `Streamable HTTP`
 - **Authentication:** `None` (Public Read-Only)
-- **Allowed Origins Verified:** `https://chatgpt.com`, `https://chat.openai.com`, `https://platform.openai.com`
-- **Privacy Policy URL:** `https://<CLOUD_RUN_URL>/privacy`
-- **Terms of Service URL:** `https://<CLOUD_RUN_URL>/terms`
-- **Support / Security Contact:** `info@sugu-kuru.co.jp`
+- **Allowed Origins Verified:** `https://chatgpt.com`, `https://chat.openai.com`, `https://platform.openai.com`, `https://claude.ai`, `https://claude.com`, `https://gemini.google.com`, `https://sugu-kuru.co.jp`, `https://portal.sugu-kuru.co.jp`
+- **Privacy Policy URL:** `https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/privacy`
+- **Terms of Service URL:** `https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/terms`
+- **Support / Security Contact:** `info@sugu-kuru.co.jp` (`https://sugu-kuru.co.jp/contact`)
 
 ---
 

@@ -1,7 +1,7 @@
 # プライバシーポリシー / Privacy Policy
 
 **サービス名 / Service:** 日本の外国人雇用・賃金と単価データ (Japan Foreign Workforce Wage & Pricing Data) (`japan-foreign-workforce-data` / `ssw-workforce-intel-mcp`)\
-**最終更新日 / Last Updated:** 2026-12-02\
+**最終更新日 / Last Updated:** 2026-12-05\
 **ライセンス / License:** Apache-2.0
 
 ---
@@ -9,17 +9,17 @@
 ## 日本語版 (Japanese Version)
 
 ### 1. 概要および適用範囲
-**日本の外国人雇用・賃金と単価データ (Japan Foreign Workforce Wage & Pricing Data)**（`japan-foreign-workforce-data` / `ssw-workforce-intel-mcp`）は、日本の特定技能（SSW）労働市場統計、令和8年度（FY2026）地域別最低賃金コンプライアンス判定、公的賃金ベンチマーク、および派遣・支援事業の単価・収支シミュレーションを提供する、読み取り専用の Model Context Protocol (MCP) サーバーおよび MCP Apps スイートです。
+**日本の外国人雇用・賃金と単価データ (Japan Foreign Workforce Wage & Pricing Data)**（`japan-foreign-workforce-data` / `ssw-workforce-intel-mcp`）は、日本の特定技能（SSW）労働市場統計、令和8年度（FY2026）地域別最低賃金コンプライアンス判定、公的賃金ベンチマーク、および派遣・支援事業の単価・収支シミュレーションを提供する、読み取り専用の Model Context Protocol (MCP) サーバー、MCP Apps スイート、および A2UI `v1.0` サービスです。
 
-本プライバシーポリシーは、**Anthropic Software Directory Policy** および **OpenAI App Directory Privacy Guidelines** に準拠して策定されています。
+本プライバシーポリシーは、**Anthropic Software Directory Policy**、**OpenAI App Directory Privacy Guidelines**、および **Antigravity Marketplace Plugin Guidelines** に準拠して策定されています。
 
 ### 2. 入力データと運用ログ
 - **入力データ:** 都道府県や業種などの集計条件を使用します。個人情報を入力しないでください。検知対象に一致する個人情報は拒否します。
 - **本番の運用ログ:** Google Cloud Loggingに記録される時刻、応答ステータス、IPアドレス、ランダムなセッション識別子などを、アクセス頻度の制御、稼働監視、障害調査に使用します。当社の権限を持つ運用担当者とGoogle Cloudが必要な範囲で取り扱い、本番プロジェクトでは30日間保持されます。
 - **利用者による管理:** MCPクライアントから `DELETE /mcp` を送信するとメモリ上のセッションを終了できます。記録の確認・削除のご相談は[お問い合わせ窓口](https://sugu-kuru.co.jp/contact)へご連絡ください。
 - **AI 学習への非利用:** 本サーバーで処理されるクエリや入力値が、運営者による AI / 機械学習モデルの学習に利用されることは一切ありません。
-- **Cookie・外部トラッキングの排除:** `/mcp` エンドポイント、`/.well-known/mcp.json`、および 5 つの自己完結型 MCP App UI（すべて厳格な `csp: {}` 設定）は、Cookie や外部アナリティクスを一切使用せず、外部ネットワークへの通信を行いません。
-- **読み取り専用ツール保証:** 全 29 ツールはすべて `readOnlyHint: true` および `destructiveHint: false` として実装されており、外部アカウントの変更や書き込み操作は一切行いません。
+- **Cookie・外部トラッキングの排除:** `/mcp` エンドポイント、Stateless A2UI `v1.0` エンドポイント（`/a2ui/catalog`, `/a2ui/surface`, `/a2ui/action`）、`/.well-known/mcp.json`、および 5 つの自己完結型 MCP App UI（すべて厳格な `csp: {}` 設定）は、Cookie や外部アナリティクスを一切使用せず、外部ネットワークへの通信を行いません。
+- **読み取り専用ツールおよびプラグイン安全保証:** 全 29 ツールはすべて `readOnlyHint: true` および `destructiveHint: false` として実装されており、外部アカウントの変更や書き込み操作は一切行いません。また、無断データ持ち出しフック・ローカル設定の上書き・無許可のバイナリ実行も行いません。
 
 ### 3. ローカル NFKC PII ガードによる自動入力拒否
 AI プロンプト等を通じた個人情報の誤送信を防ぐため、すべてのツール入力は実行前にサーバー内の NFKC 正規化済み PII ガード（`containsPiiInValue`）によってローカル検証されます。以下のパターンが文字列・配列・ネストされたオブジェクト内のいずれかに検出された場合、処理や保存を行わず即座に `isError: true`（`"PII detected in input"`）を返却して拒否します。
@@ -54,17 +54,17 @@ AI プロンプト等を通じた個人情報の誤送信を防ぐため、す�
 ## English Version (For Directory Reviewers & International Users)
 
 ### 1. Overview & Scope
-**日本の外国人雇用・賃金と単価データ (Japan Foreign Workforce Wage & Pricing Data)** (`japan-foreign-workforce-data` / `ssw-workforce-intel-mcp`) is a read-only Model Context Protocol (MCP) server and MCP Apps suite providing aggregated Japanese labor market statistics, Specified Skilled Worker (SSW / 特定技能) capacity benchmarks, FY2026 prefectural minimum wage compliance checks, and service/dispatch unit-economics simulations.
+**日本の外国人雇用・賃金と単価データ (Japan Foreign Workforce Wage & Pricing Data)** (`japan-foreign-workforce-data` / `ssw-workforce-intel-mcp`) is a read-only Model Context Protocol (MCP) server, MCP Apps suite, and A2UI `v1.0` (`application/a2ui+json`) service providing aggregated Japanese labor market statistics, Specified Skilled Worker (SSW / 特定技能) capacity benchmarks, FY2026 prefectural minimum wage compliance checks, and service/dispatch unit-economics simulations.
 
-This Privacy Policy is designed in alignment with the **Anthropic Software Directory Policy** and the **OpenAI App Directory Privacy Guidelines**.
+This Privacy Policy is designed in alignment with the **Anthropic Software Directory Policy**, **OpenAI App Directory Privacy Guidelines**, and **Antigravity Marketplace Plugin Guidelines**.
 
 ### 2. Query inputs and operational logs
 - **Query inputs:** Use aggregate inputs such as prefecture and industry. Do not enter personal information. The server rejects inputs matching recognized personal information patterns.
 - **Production operational logs:** Google Cloud Logging may record request time, response status, client IP address, and randomly generated session identifiers for rate limiting, monitoring, and incident investigation. Authorized operations staff and Google Cloud handle these records as needed. The production project retains these logs for 30 days.
 - **User controls:** An MCP client can send `DELETE /mcp` to close its in-memory session. For access or deletion requests, use our [support contact](https://sugu-kuru.co.jp/contact).
 - **No Model Training:** Queries and inputs processed by this server are never used by the operator to train machine learning or AI models.
-- **No Tracking or Cookies:** The MCP endpoint (`/mcp`), discovery endpoint (`/.well-known/mcp.json`), and all 5 self-contained MCP App UIs (`csp: {}`) set zero tracking cookies, zero analytics pixels, and make zero outbound requests to third-party ad or telemetry networks.
-- **Read-Only Tool Guarantees:** Every tool exposed by this server is strictly read-only (`readOnlyHint: true`, `destructiveHint: false`). No external account mutations, database writes, or third-party transactions are performed.
+- **No Tracking or Cookies:** The MCP endpoint (`/mcp`), stateless A2UI `v1.0` endpoints (`/a2ui/catalog`, `/a2ui/surface`, `/a2ui/action`), discovery endpoint (`/.well-known/mcp.json`), and all 5 self-contained MCP App UIs (`csp: {}`) set zero tracking cookies, zero analytics pixels, and make zero outbound requests to third-party ad or telemetry networks.
+- **Read-Only & Plugin Safety Guarantees:** Every tool exposed by this server is strictly read-only (`readOnlyHint: true`, `destructiveHint: false`). No external account mutations, database writes, unscoped egress hooks, local customization overrides, or silent binary/host modifications are performed.
 
 ### 3. Local NFKC PII Guard (Automatic Input Rejection)
 To prevent accidental submission of sensitive personal data through AI prompts, every tool input is validated locally **before execution** via a recursive NFKC-normalized PII guard (`containsPiiInValue`):
