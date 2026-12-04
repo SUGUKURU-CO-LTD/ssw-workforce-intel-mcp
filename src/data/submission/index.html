@@ -42,6 +42,13 @@
   <p>データの出典と推計の有無は分析結果で確認できます。単価・休業手当・マージン率は計画用の試算です。</p>
   <p lang="en">Connect using Streamable HTTP without an account or an API key. Use aggregate queries. The server offers read-only tools and five self-contained views, and reports sources and data limitations in its results.</p>
   <p><a href="/privacy">プライバシーポリシー</a> · <a href="/terms">利用規約</a> · <a href="https://sugu-kuru.co.jp/contact">お問い合わせ</a></p>
+  <h2 id="antigravity-a2ui">Antigravity プラグイン・A2UI v1.0 対応</h2>
+  <ul>
+    <li><strong>Antigravity Marketplace プラグインパッケージ:</strong> リポジトリ内の <code>plugins/japan-foreign-workforce-data</code>（<code>plugin.json</code> / <code>mcp_config.json</code> / <code>SKILL.md</code> / <code>AGENTS.md</code> / <code>assets/logo.png</code>）を同梱しており、Remote Streamable HTTP（<code>/mcp</code>）で即座に接続できます。</li>
+    <li><strong>A2UI v1.0（<code>application/a2ui+json</code>）リソース ＆ エンドポイント:</strong> 全29ツール向けに <code>a2ui://workforce/catalog</code>・<code>a2ui://workforce/surface/{toolName}</code> および Stateless HTTP API（<code>GET /a2ui/catalog</code>・<code>POST /a2ui/surface</code>・<code>POST /a2ui/action</code>・<code>GET /.well-known/mcp.json</code>）を提供しています。</li>
+    <li><strong>セキュリティ ＆ 透明性保証:</strong> 全29ツールは読み取り専用（<code>readOnlyHint: true</code>, <code>destructiveHint: false</code>）かつ NFKC 正規化済み Zero-PII ガードを強制し、グローバルデータ持ち出しフック・ローカル設定の無断上書き・無許可バイナリ導入を一切行いません。</li>
+  </ul>
+  <p lang="en"><strong>Antigravity Plugin &amp; A2UI v1.0:</strong> Packaged under <code>plugins/japan-foreign-workforce-data</code>, exposing A2UI <code>v1.0</code> (<code>application/a2ui+json</code>) MCP resources (<code>a2ui://workforce/catalog</code>, <code>a2ui://workforce/surface/{toolName}</code>) and stateless endpoints (<code>GET /a2ui/catalog</code>, <code>POST /a2ui/surface</code>, <code>POST /a2ui/action</code>, <code>GET /.well-known/mcp.json</code>) across all 29 strictly read-only, Zero-PII tools with zero unscoped egress hooks or silent host modifications.</p>
   <h2 id="screenshots">5つの画面と質問例</h2>
   <div class="gallery">
     <figure><a href="/assets/01-pricing-simulator.png"><img src="/assets/01-pricing-simulator.png" alt="茨城県の派遣単価とマージン率の試算"></a><figcaption><strong>料金シミュレーター</strong>茨城県で時給1,250円、目標純利益率18%、年間待機10日の農業派遣単価を試算してください。</figcaption></figure>
