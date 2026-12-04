@@ -1,0 +1,18 @@
+{
+  "name": "japan-foreign-workforce-data",
+  "displayName": "Japan Foreign Workforce Wage & Pricing Data",
+  "version": "1.0.0",
+  "description": "Read-only Japanese foreign workforce statistics, FY2026 minimum wages across all 47 prefectures, 19-field SSW quotas, and statutory dispatch pricing benchmarks with 5 zero-CSP MCP Apps and A2UI v1.0 support.",
+  "author": {
+    "name": "SUGUKURU Co., Ltd.",
+    "url": "https://sugu-kuru.co.jp"
+  },
+  "homepage": "https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/docs",
+  "repository": "https://github.com/SUGUKURU-CO-LTD/ssw-workforce-intel-mcp",
+  "logo": "assets/logo.png",
+  "suggestedPrompts": [
+    "茨城県で時給1,250円・年間待機10日・目標純利益率18%の条件で農業派遣の単価と法定マージン率を試算してください。",
+    "特定技能全19分野の受入れ見込み数と残余枠を比較し、農業分野で人手不足が大きい上位5都道府県をマップで分析してください。",
+    "Compare FY2026 regional minimum wages across all 47 prefectures in Japan against SSW average wages and flag any compliance risks."
+  ]
+}

@@ -1,4 +1,16 @@
-import type { DataFetcher, IntelEngine } from "../core/index.js";
+import {
+  type DataFetcher,
+  type IntelEngine,
+  type McpEdition,
+  resolveMcpEdition,
+} from "../core/index.js";
+import {
+  A2UI_MIME_TYPE,
+  A2UI_URIS,
+  A2UI_VERSION,
+  buildA2uiDataPatch,
+  isWorkforceToolName,
+} from "../a2ui/index.js";
 import { containsPiiInValue } from "../security/index.js";
 import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -65,7 +77,85 @@ interface FallbackAwareFetcher {
   };
 }
 
+export interface ToolCallbackExtra {
+  _meta?: Record<string, unknown> | undefined;
+  [key: string]: unknown;
+}
+
+export type ToolContentBlock =
+  | { type: "text"; text: string }
+  | {
+      type: "resource";
+      resource: {
+        uri: string;
+        mimeType: string;
+        text: string;
+      };
+      annotations?: {
+        audience?: Array<"user" | "assistant">;
+        priority?: number;
+      };
+    };
+
+export interface ToolDispatchResult {
+  content: ToolContentBlock[];
+  structuredContent?: Record<string, unknown>;
+  isError?: true;
+}
+
+export type ToolDispatchFn = (
+  rawArgs: Record<string, unknown>,
+  extra?: ToolCallbackExtra,
+) => Promise<ToolDispatchResult>;
+
 const engineFetcherRegistry = new WeakMap<IntelEngine, DataFetcher>();
+const serverToolDispatchers = new WeakMap<object, Map<string, ToolDispatchFn>>();
+const serverEditionRegistry = new WeakMap<object, McpEdition>();
+
+/**
+ * Associates an McpServer instance with its active edition ("sugukuru" | "public")
+ * so A2UI opt-in embedded data patches follow the exact server edition.
+ */
+export function setServerEdition(server: object, edition: McpEdition): void {
+  serverEditionRegistry.set(server, edition);
+}
+
+/**
+ * Returns the active edition associated with a server, falling back to `resolveMcpEdition()`.
+ */
+export function getServerEdition(server: object): McpEdition {
+  return serverEditionRegistry.get(server) ?? resolveMcpEdition();
+}
+
+/**
+ * Returns the tool dispatcher map bound to an McpServer instance.
+ */
+export function getToolDispatcher(server: object): Map<string, ToolDispatchFn> {
+  let map = serverToolDispatchers.get(server);
+  if (!map) {
+    map = new Map<string, ToolDispatchFn>();
+    serverToolDispatchers.set(server, map);
+  }
+  return map;
+}
+
+/**
+ * Dispatches a registered standard tool by name through the exact same
+ * NFKC Zero-PII guard, Zod schema validation, OTel span, and output schema parser
+ * used by MCP `tools/call`.
+ */
+export async function dispatchToolCall(
+  server: object,
+  name: string,
+  rawArgs: Record<string, unknown> = {},
+  extra?: ToolCallbackExtra,
+): Promise<ToolDispatchResult> {
+  const fn = getToolDispatcher(server).get(name);
+  if (!fn) {
+    return buildErrorResponse({ error: `Unknown tool: ${name}` });
+  }
+  return fn(rawArgs, extra);
+}
 
 /**
  * Associates an IntelEngine instance with its underlying DataFetcher so tools can
@@ -197,8 +287,12 @@ export function registerStandardTool<
   const inputShape = inputSchema.shape as unknown as ZodRawShapeCompat;
   const outputShape = normalizeOutputShape(outputSchema);
 
-  const callback = async (rawArgs: Record<string, unknown>) => {
-    const piiCheck = containsPiiInValue(rawArgs);
+  const callback: ToolDispatchFn = async (
+    rawArgs: Record<string, unknown>,
+    extra?: ToolCallbackExtra,
+  ) => {
+    const safeArgs = rawArgs ?? {};
+    const piiCheck = containsPiiInValue(safeArgs);
     if (piiCheck.detected) {
       return {
         content: [
@@ -214,7 +308,7 @@ export function registerStandardTool<
       };
     }
 
-    const parsed = inputSchema.safeParse(rawArgs);
+    const parsed = inputSchema.safeParse(safeArgs);
     if (!parsed.success) {
       return buildErrorResponse({ error: parsed.error.flatten() });
     }
@@ -228,16 +322,46 @@ export function registerStandardTool<
       }
 
       const validated = outputSchema.parse(result) as Record<string, unknown>;
+      const content: ToolContentBlock[] = [
+        { type: "text" as const, text: JSON.stringify(validated, null, 2) },
+      ];
+
+      const a2uiMetaOptIn = (
+        extra?._meta as { a2ui?: { includeDataModel?: unknown } } | undefined
+      )?.a2ui?.includeDataModel;
+
+      if (a2uiMetaOptIn === true && isWorkforceToolName(name)) {
+        const edition = getServerEdition(server);
+        const patch = buildA2uiDataPatch(name, parsed.data, validated, edition);
+        content.push({
+          type: "resource" as const,
+          resource: {
+            uri: `${A2UI_URIS.surfaceForTool(name)}/data`,
+            mimeType: A2UI_MIME_TYPE,
+            text: JSON.stringify(patch),
+          },
+          annotations: { audience: ["user" as const] },
+        });
+      }
+
       return {
-        content: [{ type: "text" as const, text: JSON.stringify(validated, null, 2) }],
+        content,
         structuredContent: validated,
       };
     });
   };
 
+  getToolDispatcher(server).set(name, callback);
+
   const resolvedAnnotations: StandardToolAnnotations & { destructiveHint: boolean } = {
     ...annotations,
     destructiveHint: annotations.destructiveHint ?? false,
+  };
+
+  const a2uiMeta = {
+    resourceUri: A2UI_URIS.surfaceForTool(name),
+    mimeType: A2UI_MIME_TYPE,
+    version: A2UI_VERSION,
   };
 
   if (ui) {
@@ -247,6 +371,7 @@ export function registerStandardTool<
     };
     const meta: Record<string, unknown> = {
       ...(_meta ?? {}),
+      a2ui: a2uiMeta,
       ui: uiMeta,
       ...(ui.entrypoints ? { "com.google.antigravity/ui": { entrypoints: ui.entrypoints } } : {}),
     };
@@ -270,6 +395,11 @@ export function registerStandardTool<
     return;
   }
 
+  const standardMeta: Record<string, unknown> = {
+    ...(_meta ?? {}),
+    a2ui: a2uiMeta,
+  };
+
   server.registerTool(
     name,
     {
@@ -278,7 +408,7 @@ export function registerStandardTool<
       inputSchema: inputShape,
       outputSchema: outputShape,
       annotations: resolvedAnnotations,
-      ...(_meta ? { _meta } : {}),
+      _meta: standardMeta,
     },
     callback as never,
   );

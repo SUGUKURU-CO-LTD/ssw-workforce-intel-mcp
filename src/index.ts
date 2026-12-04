@@ -1,4 +1,3 @@
-import { createHash, timingSafeEqual } from "node:crypto";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
@@ -11,6 +10,8 @@ import {
 import { PublicMcpJpClient } from "./utils/public-mcp-jp-client.js";
 import { serve } from "@hono/node-server";
 import { Hono } from "hono";
+import { A2UI_MIME_TYPE, A2UI_VERSION } from "./a2ui/schema.js";
+import { registerA2uiHttpRoutes } from "./a2ui/http-routes.js";
 import { CsvDataFetcher } from "./adapters/csv-data-fetcher.js";
 import { EStatSswFetcher } from "./adapters/estat-ssw-fetcher.js";
 import { ManualExamStatsFetcher } from "./adapters/exam-stats-fetcher.js";
@@ -25,10 +26,12 @@ import { WageBundledCsvFetcher } from "./adapters/wage-bundled-csv-fetcher.js";
 import { WageStatsFetcherImpl } from "./adapters/wage-stats-fetcher.js";
 import { initSlackNotifier } from "./alerts/slack-notifier.js";
 import { freshnessTracker } from "./freshness-tracker.js";
+import { verifyBearerToken } from "./http-security.js";
 import { logger } from "./logging/pino-logger.js";
 import { handleMcpRequest, startSessionReaper, stopSessionReaper } from "./mcp-http.js";
 import { createMcpServer, UI_URIS } from "./mcp-server.js";
 import { registerPublicSubmissionRoutes } from "./public-submission.js";
+import { A2UI_DISCOVERY_URIS } from "./resources/a2ui-resources.js";
 
 /**
  * Workforce Intel — Cloud Run エントリポイント。
@@ -168,8 +171,9 @@ app.get("/", (c) =>
   }),
 );
 
-app.get("/health", (c) =>
-  c.json({
+app.get("/health", (c) => {
+  c.header("Access-Control-Allow-Origin", "*");
+  return c.json({
     ok: true,
     service: EDITION_META.serverName,
     edition: MCP_EDITION,
@@ -184,11 +188,12 @@ app.get("/health", (c) =>
     minimumWageConfigured: Boolean(minimumWageFetcher),
     supportOrgRegistryConfigured: Boolean(supportOrgRegistryFetcher),
     dataSources: freshnessTracker.getAllStatuses(),
-  }),
-);
+  });
+});
 
-app.get("/.well-known/mcp.json", (c) =>
-  c.json({
+app.get("/.well-known/mcp.json", (c) => {
+  c.header("Access-Control-Allow-Origin", "*");
+  return c.json({
     schema_version: "2025-12-draft",
     name: EDITION_META.serverName,
     title: EDITION_META.displayTitle,
@@ -211,8 +216,16 @@ app.get("/.well-known/mcp.json", (c) =>
       logging: true,
     },
     ui_resources: Object.values(UI_URIS).filter((uri) => uri.startsWith("ui://")),
-  }),
-);
+    a2ui_resources: [...A2UI_DISCOVERY_URIS],
+    a2ui_endpoints: {
+      version: A2UI_VERSION,
+      mime_type: A2UI_MIME_TYPE,
+      catalog: "/a2ui/catalog",
+      surface: "/a2ui/surface",
+      action: "/a2ui/action",
+    },
+  });
+});
 
 app.get("/.well-known/openai-apps-challenge", (c) => {
   const token = (process.env.OPENAI_APPS_CHALLENGE ?? "").trim();
@@ -300,18 +313,11 @@ app.get("/terms", (c) =>
 </html>`),
 );
 
-/**
- * 長さ情報漏洩を防ぐ定数時間 Bearer トークン検証。
- * Constant-time Bearer token verification via SHA-256 digest comparison.
- */
-function verifyBearerToken(authorization: string, expectedToken: string): boolean {
-  const expected = `Bearer ${expectedToken}`;
-  const actualDigest = createHash("sha256").update(authorization).digest();
-  const expectedDigest = createHash("sha256").update(expected).digest();
-  return timingSafeEqual(actualDigest, expectedDigest);
-}
-
 app.use("/mcp", async (c, next) => {
+  if (c.req.method === "OPTIONS") {
+    return next();
+  }
+
   if (!INTEL_MCP_BEARER_TOKEN) {
     return next();
   }
@@ -331,22 +337,28 @@ app.use("/mcp", async (c, next) => {
   return next();
 });
 
-app.all("/mcp", async (c) =>
-  handleMcpRequest(c, () =>
-    createMcpServer(
-      dataFetcher,
-      sharedCacheStore,
-      dataFetchers,
-      nationalityFetcher,
-      gatewayClient,
-      { isCsvFallback: !ESTAT_APP_ID, edition: MCP_EDITION },
-      wageInsightsFetcher,
-      minimumWageFetcher,
-      supportOrgRegistryFetcher,
-      productionStatsFetcher,
-    ),
-  ),
-);
+const createConfiguredMcpServer = () =>
+  createMcpServer(
+    dataFetcher,
+    sharedCacheStore,
+    dataFetchers,
+    nationalityFetcher,
+    gatewayClient,
+    { isCsvFallback: !ESTAT_APP_ID, edition: MCP_EDITION },
+    wageInsightsFetcher,
+    minimumWageFetcher,
+    supportOrgRegistryFetcher,
+    productionStatsFetcher,
+  );
+
+app.all("/mcp", async (c) => handleMcpRequest(c, createConfiguredMcpServer));
+
+const a2uiMcpServer = createConfiguredMcpServer();
+registerA2uiHttpRoutes(app, {
+  server: a2uiMcpServer,
+  edition: MCP_EDITION,
+  bearerToken: INTEL_MCP_BEARER_TOKEN,
+});
 
 if (
   process.argv[1] !== undefined &&

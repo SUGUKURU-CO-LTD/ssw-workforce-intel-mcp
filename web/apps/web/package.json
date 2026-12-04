@@ -1,0 +1,31 @@
+{
+  "name": "@sugukuru/agentic-web",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Sugukuru Agricultural Dispatch Public Agentic LP & Zero-PII A2UI v1.0 BFF",
+  "type": "module",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@a2ui/markdown-it": "0.2.5",
+    "@a2ui/react": "0.17.0",
+    "@a2ui/web_core": "0.17.0",
+    "@sugukuru/workforce-a2ui-core": "workspace:*",
+    "next": "^15.2.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "typescript": "^5.6.0",
+    "vitest": "^2.1.0"
+  }
+}

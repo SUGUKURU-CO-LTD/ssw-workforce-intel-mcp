@@ -2,7 +2,17 @@ import { randomUUID } from "node:crypto";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import type { Context } from "hono";
+import {
+  checkRateLimit,
+  createCorsPreflightResponse,
+  getClientIp,
+  isAllowedOrigin,
+  resetRateLimitStore,
+  withCorsHeaders,
+} from "./http-security.js";
 import { logger } from "./logging/pino-logger.js";
+
+export { isAllowedOrigin };
 
 // セッション管理パターン（標準的なMCPサーバーと同一パターン）
 // Session management pattern (same pattern as standard MCP servers)
@@ -21,97 +31,10 @@ import { logger } from "./logging/pino-logger.js";
 const SESSION_TTL_MS = 4 * 60 * 60 * 1000;
 const REAPER_INTERVAL_MS = 5 * 60 * 1000;
 
-const DEFAULT_ALLOWED_ORIGINS = [
-  "https://claude.ai",
-  "https://claude.com",
-  "https://chatgpt.com",
-  "https://chat.openai.com",
-  "https://platform.openai.com",
-  "https://gemini.google.com",
-] as const;
-
-const LOCAL_ORIGIN_REGEX = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i;
-
-const DEFAULT_RATE_LIMIT_WINDOW_MS = 60_000;
-const DEFAULT_RATE_LIMIT_MAX = 120;
-const MAX_TRACKED_IPS = 10_000;
-
 const mcpTransports = new Map<string, WebStandardStreamableHTTPServerTransport>();
 const lastUsedTimestamps = new Map<string, number>();
 const activeStreamCounts = new Map<string, number>();
-const ipRequestTimestamps = new Map<string, number[]>();
 let reaperInterval: ReturnType<typeof setInterval> | null = null;
-
-function getConfiguredAllowedOrigins(): string[] {
-  const fromEnv = (process.env.ALLOWED_ORIGINS ?? "")
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
-  return [
-    ...new Set([
-      ...DEFAULT_ALLOWED_ORIGINS,
-      "http://localhost",
-      "http://127.0.0.1",
-      "https://localhost",
-      "https://127.0.0.1",
-      ...fromEnv,
-    ]),
-  ];
-}
-
-export function isAllowedOrigin(origin: string): boolean {
-  if (LOCAL_ORIGIN_REGEX.test(origin)) return true;
-  return getConfiguredAllowedOrigins().includes(origin);
-}
-
-function getClientIp(c: Context): string {
-  const xff = c.req.header("x-forwarded-for");
-  if (xff) {
-    const first = xff.split(",")[0]?.trim();
-    if (first) return first;
-  }
-  return c.req.header("x-real-ip")?.trim() || "unknown";
-}
-
-function checkRateLimit(ip: string): { allowed: boolean; retryAfterSec?: number } {
-  const maxRaw = process.env.MCP_RATE_LIMIT_MAX;
-  const windowRaw = process.env.MCP_RATE_LIMIT_WINDOW_MS;
-  const maxRequests = maxRaw !== undefined ? Number.parseInt(maxRaw, 10) : DEFAULT_RATE_LIMIT_MAX;
-  const windowMs =
-    windowRaw !== undefined ? Number.parseInt(windowRaw, 10) : DEFAULT_RATE_LIMIT_WINDOW_MS;
-
-  if (!Number.isFinite(maxRequests) || maxRequests <= 0 || !Number.isFinite(windowMs) || windowMs <= 0) {
-    return { allowed: true };
-  }
-
-  const now = Date.now();
-  const cutoff = now - windowMs;
-
-  if (ipRequestTimestamps.size > MAX_TRACKED_IPS) {
-    for (const [trackedIp, stamps] of ipRequestTimestamps.entries()) {
-      const fresh = stamps.filter((t) => t > cutoff);
-      if (fresh.length === 0) {
-        ipRequestTimestamps.delete(trackedIp);
-      } else {
-        ipRequestTimestamps.set(trackedIp, fresh);
-      }
-    }
-  }
-
-  const existing = ipRequestTimestamps.get(ip) ?? [];
-  const active = existing.filter((t) => t > cutoff);
-
-  if (active.length >= maxRequests) {
-    const oldest = active[0] ?? now;
-    const retryAfterSec = Math.max(1, Math.ceil((oldest + windowMs - now) / 1000));
-    ipRequestTimestamps.set(ip, active);
-    return { allowed: false, retryAfterSec };
-  }
-
-  active.push(now);
-  ipRequestTimestamps.set(ip, active);
-  return { allowed: true };
-}
 
 function incrementActiveStream(sessionId: string): void {
   activeStreamCounts.set(sessionId, (activeStreamCounts.get(sessionId) ?? 0) + 1);
@@ -162,36 +85,6 @@ export async function createMcpSessionTransport(
   return transport;
 }
 
-const CORS_ALLOW_METHODS = "GET, POST, DELETE, OPTIONS";
-const CORS_ALLOW_HEADERS =
-  "Content-Type, Accept, Authorization, Mcp-Session-Id, MCP-Protocol-Version, Last-Event-ID";
-const CORS_EXPOSE_HEADERS = "Mcp-Session-Id";
-const CORS_MAX_AGE = "86400";
-
-function appendVaryOrigin(headers: Headers): void {
-  const existingVary = headers.get("Vary");
-  if (!existingVary) {
-    headers.set("Vary", "Origin");
-  } else if (!existingVary.toLowerCase().includes("origin")) {
-    headers.set("Vary", `${existingVary}, Origin`);
-  }
-}
-
-function withCorsHeaders(response: Response, origin: string | undefined): Response {
-  if (!origin || !isAllowedOrigin(origin)) {
-    return response;
-  }
-  const headers = new Headers(response.headers);
-  headers.set("Access-Control-Allow-Origin", origin);
-  headers.set("Access-Control-Expose-Headers", CORS_EXPOSE_HEADERS);
-  appendVaryOrigin(headers);
-  return new Response(response.body, {
-    status: response.status,
-    statusText: response.statusText,
-    headers,
-  });
-}
-
 /**
  * Hono /mcp ルートハンドラ。セッション管理付き Streamable HTTP。
  * Hono /mcp route handler with session-aware Streamable HTTP.
@@ -219,17 +112,7 @@ export async function handleMcpRequest(
   }
 
   if (c.req.method === "OPTIONS") {
-    const headers = new Headers({
-      "Access-Control-Allow-Methods": CORS_ALLOW_METHODS,
-      "Access-Control-Allow-Headers": CORS_ALLOW_HEADERS,
-      "Access-Control-Expose-Headers": CORS_EXPOSE_HEADERS,
-      "Access-Control-Max-Age": CORS_MAX_AGE,
-    });
-    if (origin) {
-      headers.set("Access-Control-Allow-Origin", origin);
-      appendVaryOrigin(headers);
-    }
-    return new Response(null, { status: 204, headers });
+    return createCorsPreflightResponse(origin);
   }
 
   const rateLimit = checkRateLimit(getClientIp(c));
@@ -406,7 +289,7 @@ export function __clearSessions(): void {
   mcpTransports.clear();
   lastUsedTimestamps.clear();
   activeStreamCounts.clear();
-  ipRequestTimestamps.clear();
+  resetRateLimitStore();
 }
 
 /**

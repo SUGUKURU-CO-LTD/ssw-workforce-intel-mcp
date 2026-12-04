@@ -5,3 +5,8 @@ coverage/
 .env.local
 .DS_Store
 *.tsbuildinfo
+web/node_modules/
+web/**/.next/
+web/**/dist/
+web/**/coverage/
+web/**/*.tsbuildinfo

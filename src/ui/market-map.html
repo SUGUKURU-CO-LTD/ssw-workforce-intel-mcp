@@ -779,6 +779,7 @@ function showCasePanel(prefName, region) {
   if (region && region.gapScore != null) {
     parts.push(`Gap Score: ${Number(region.gapScore).toFixed(1)}`);
     if (region.laborGap != null) parts.push(`労働ギャップ: ${Number(region.laborGap).toFixed(0)}`);
+    if (region.priority) parts.push(`優先度: ${region.priority}`);
   }
   if (stat) parts.push(`SSW: ${Number(stat.count).toLocaleString("ja-JP")}人`);
   document.getElementById("panel-gap-info").textContent = parts.length ? parts.join(" / ") : "詳細データなし";
@@ -822,6 +823,36 @@ async function init() {
       }
       renderMap(regionData);
       if (data.attribution) {
+        document.getElementById("attribution").textContent =
+          `出典: ${data.attribution.source}${data.attribution.asOf ? ` (${data.attribution.asOf})` : ""}`;
+      }
+    } else if (Array.isArray(data.recommendations)) {
+      regionData = data.recommendations
+        .filter((r) => r && r.prefecture)
+        .map((r) => ({
+          prefecture: String(r.prefecture),
+          gapScore: Number(r.gapScore) || 0,
+          laborGap: Number(r.estimatedDemand ?? r.laborGap ?? 0),
+          priority: r.priority,
+          rationale: Array.isArray(r.reasons)
+            ? r.reasons.join(" / ")
+            : (r.rationale ?? ""),
+          ...(r.foreignDependencyRate != null
+            ? { foreignDependencyRate: Number(r.foreignDependencyRate) }
+            : {}),
+          ...(r.supportOrgDensity != null
+            ? { supportOrgDensity: Number(r.supportOrgDensity) }
+            : {}),
+        }));
+      if (data.industry) {
+        selectedIndustry = String(data.industry);
+        document.getElementById("industry-badge").textContent = selectedIndustry;
+      } else if (!selectedIndustry && data.attribution?.note && data.attribution.note.length <= 24) {
+        selectedIndustry = String(data.attribution.note);
+        document.getElementById("industry-badge").textContent = selectedIndustry;
+      }
+      renderMap(regionData);
+      if (data.attribution?.source) {
         document.getElementById("attribution").textContent =
           `出典: ${data.attribution.source}${data.attribution.asOf ? ` (${data.attribution.asOf})` : ""}`;
       }

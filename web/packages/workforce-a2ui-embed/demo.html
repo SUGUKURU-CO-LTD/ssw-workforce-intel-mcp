@@ -1,0 +1,445 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>JA・地域農業法人ポータル 1タグ埋め込みデモ | &lt;sugukuru-workforce-surface&gt;</title>
+    <script type="module" src="./dist/sugukuru-workforce-embed.standalone.js"></script>
+    <style>
+      :root {
+        --portal-bg: #f1f5f9;
+        --portal-card: #ffffff;
+        --portal-emerald: #14532d;
+        --portal-emerald-mid: #166534;
+        --portal-amber: #b45309;
+        --portal-border: #cbd5e1;
+        --portal-text: #0f172a;
+        --portal-muted: #475569;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        font-family: "Noto Sans JP", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", system-ui, sans-serif;
+        background: var(--portal-bg);
+        color: var(--portal-text);
+        line-height: 1.6;
+      }
+
+      .portal-topbar {
+        background: linear-gradient(135deg, #14532d 0%, #0f3d21 100%);
+        color: #ffffff;
+        padding: 20px 24px;
+        border-bottom: 4px solid #d97706;
+      }
+
+      .portal-topbar-inner {
+        max-width: 1120px;
+        margin: 0 auto;
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+      }
+
+      .portal-kicker {
+        font-size: 12px;
+        font-weight: 700;
+        color: #fde68a;
+        letter-spacing: 0.05em;
+      }
+
+      .portal-title {
+        margin: 4px 0 0;
+        font-size: 21px;
+        font-weight: 800;
+      }
+
+      .portal-mode-pill {
+        font-size: 12px;
+        font-weight: 700;
+        padding: 6px 12px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.14);
+        border: 1px solid rgba(255, 255, 255, 0.28);
+      }
+
+      .portal-main {
+        max-width: 1120px;
+        margin: 24px auto 48px;
+        padding: 0 20px;
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 20px;
+      }
+
+      .portal-panel {
+        background: var(--portal-card);
+        border: 1px solid var(--portal-border);
+        border-radius: 12px;
+        padding: 18px 20px;
+        box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+      }
+
+      .portal-panel h2 {
+        margin: 0 0 8px;
+        font-size: 16px;
+        color: var(--portal-emerald);
+      }
+
+      .portal-desc {
+        margin: 0 0 12px;
+        font-size: 13.5px;
+        color: var(--portal-muted);
+      }
+
+      .portal-controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+      }
+
+      .portal-btn {
+        appearance: none;
+        border: 1px solid var(--portal-border);
+        background: #ffffff;
+        color: var(--portal-text);
+        font-family: inherit;
+        font-size: 12.5px;
+        font-weight: 600;
+        padding: 7px 12px;
+        border-radius: 8px;
+        cursor: pointer;
+        transition: all 0.15s ease;
+      }
+
+      .portal-btn:hover {
+        border-color: var(--portal-emerald);
+        background: #f0fdf4;
+      }
+
+      .portal-btn-primary {
+        background: var(--portal-emerald);
+        border-color: var(--portal-emerald);
+        color: #ffffff;
+      }
+
+      .portal-btn-primary:hover {
+        background: var(--portal-emerald-mid);
+        color: #ffffff;
+      }
+
+      .portal-btn-amber {
+        background: #fffbeb;
+        border-color: #f59e0b;
+        color: #92400e;
+      }
+
+      .portal-code {
+        margin: 10px 0 0;
+        padding: 12px 14px;
+        border-radius: 8px;
+        background: #0f172a;
+        color: #e2e8f0;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 12px;
+        overflow-x: auto;
+        line-height: 1.5;
+      }
+
+      .portal-log {
+        margin: 0;
+        padding: 12px;
+        border-radius: 8px;
+        background: #0f172a;
+        color: #a7f3d0;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 11.5px;
+        max-height: 180px;
+        overflow-y: auto;
+        white-space: pre-wrap;
+      }
+    </style>
+  </head>
+  <body>
+    <header class="portal-topbar">
+      <div class="portal-topbar-inner">
+        <div>
+          <div class="portal-kicker">JAグループ・地域農業法人向け 営農支援ポータル（WordPress / STUDIO 1タグ埋め込み想定）</div>
+          <h1 class="portal-title">特定技能「農業」派遣 × A2UI v1.0 経営シミュレーター</h1>
+        </div>
+        <div id="connection-pill" class="portal-mode-pill">接続確認中…</div>
+      </div>
+    </header>
+
+    <main class="portal-main">
+      <section class="portal-panel">
+        <h2>パートナーサイト操作パネル（ライブMCP接続 ＋ インラインフォールバック対応）</h2>
+        <p class="portal-desc">
+          バンドラー不要で <code>&lt;script type="module"&gt;</code> と
+          <code>&lt;sugukuru-workforce-surface&gt;</code> の2行を貼るだけで、外部CMS・JA部会サイト・AI Dojo教材に
+          Zero-PII 保護・令和8年度最低賃金チェック付きの A2UI v1.0 サーフェスを埋め込めます。
+        </p>
+        <div class="portal-controls">
+          <button class="portal-btn portal-btn-primary" type="button" id="btn-kumamoto-roi">
+            熊本・トマト単価＆ROI (1,200円)
+          </button>
+          <button class="portal-btn" type="button" id="btn-miyazaki-relay">
+            宮崎→茨城 12ヶ月季節リレー
+          </button>
+          <button class="portal-btn" type="button" id="btn-leadtime">
+            収穫期逆算リードタイム
+          </button>
+          <button class="portal-btn" type="button" id="btn-subsidies">
+            令和8年度 補助金チェッカー
+          </button>
+          <button class="portal-btn portal-btn-amber" type="button" id="btn-inline-fallback">
+            オフライン A2UI v1.0 直接注入 (applyMessages)
+          </button>
+          <button class="portal-btn" type="button" id="btn-pii-guard">
+            Zero-PII ブロック検証（全角メール）
+          </button>
+          <button class="portal-btn" type="button" id="btn-toggle-theme">
+            テーマ切替 (Light / Dark)
+          </button>
+        </div>
+
+        <pre class="portal-code">&lt;script type="module" src="./dist/sugukuru-workforce-embed.standalone.js"&gt;&lt;/script&gt;
+&lt;sugukuru-workforce-surface
+  endpoint="http://127.0.0.1:8080"
+  tool="intel_simulate_dispatch_unit_economics"
+  prefecture="熊本県"
+  hourly-rate="1200"
+  theme="light"
+  enable-webmcp
+&gt;&lt;/sugukuru-workforce-surface&gt;</pre>
+      </section>
+
+      <!-- 1-Tag Embeddable A2UI v1.0 Surface -->
+      <sugukuru-workforce-surface
+        id="partner-surface"
+        endpoint="http://127.0.0.1:8080"
+        tool="intel_simulate_dispatch_unit_economics"
+        prefecture="熊本県"
+        hourly-rate="1200"
+        theme="light"
+        enable-webmcp
+      ></sugukuru-workforce-surface>
+
+      <section class="portal-panel">
+        <h2>CustomEvent モニター (<code>sugukuru-a2ui-action</code> / <code>sugukuru-a2ui-error</code>)</h2>
+        <pre id="event-log" class="portal-log">イベント待機中…</pre>
+      </section>
+    </main>
+
+    <script type="module">
+      const surfaceEl = document.getElementById("partner-surface");
+      const pillEl = document.getElementById("connection-pill");
+      const logEl = document.getElementById("event-log");
+
+      function appendLog(label, payload) {
+        const ts = new Date().toISOString().slice(11, 19);
+        const line = `[${ts}] ${label}: ${JSON.stringify(payload, null, 2)}`;
+        logEl.textContent =
+          logEl.textContent === "イベント待機中…" ? line : `${line}\n\n${logEl.textContent}`;
+      }
+
+      const INLINE_DEMO_MESSAGES = {
+        pricing: [
+          {
+            version: "1.0",
+            createSurface: {
+              surfaceId: "demo-unit-economics",
+              catalogId: "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+              sendDataModel: true,
+            },
+          },
+          {
+            version: "1.0",
+            updateComponents: {
+              surfaceId: "demo-unit-economics",
+              components: [
+                {
+                  id: "root",
+                  component: "Column",
+                  children: ["hero-card", "kpi-row", "roi-card"],
+                },
+                {
+                  id: "hero-card",
+                  component: "Card",
+                  child: "hero-col",
+                },
+                {
+                  id: "hero-col",
+                  component: "Column",
+                  children: ["hero-title", "hero-sub"],
+                },
+                {
+                  id: "hero-title",
+                  component: "Text",
+                  text: { "@path": "/title" },
+                  variant: "h2",
+                },
+                {
+                  id: "hero-sub",
+                  component: "Text",
+                  text: { "@path": "/subtitle" },
+                  variant: "body",
+                },
+                {
+                  id: "kpi-row",
+                  component: "Row",
+                  children: ["kpi-bstar", "kpi-margin", "kpi-minwage"],
+                },
+                {
+                  id: "kpi-bstar",
+                  component: "Card",
+                  child: "kpi-bstar-text",
+                },
+                {
+                  id: "kpi-bstar-text",
+                  component: "Text",
+                  text: { "@path": "/view/recommendedBillingRateLabel" },
+                  variant: "h3",
+                },
+                {
+                  id: "kpi-margin",
+                  component: "Card",
+                  child: "kpi-margin-text",
+                },
+                {
+                  id: "kpi-margin-text",
+                  component: "Text",
+                  text: { "@path": "/view/disclosedMarginRateLabel" },
+                  variant: "h3",
+                },
+                {
+                  id: "kpi-minwage",
+                  component: "Card",
+                  child: "kpi-minwage-text",
+                },
+                {
+                  id: "kpi-minwage-text",
+                  component: "Text",
+                  text: { "@path": "/compliance/minWageStatusLabel" },
+                  variant: "body",
+                },
+                {
+                  id: "roi-card",
+                  component: "Card",
+                  child: "roi-text",
+                },
+                {
+                  id: "roi-text",
+                  component: "Text",
+                  text: { "@path": "/view/farmerRoiSummary" },
+                  variant: "body",
+                },
+              ],
+            },
+          },
+          {
+            version: "1.0",
+            updateDataModel: {
+              surfaceId: "demo-unit-economics",
+              path: "/",
+              value: {
+                toolName: "intel_simulate_dispatch_unit_economics",
+                title: "熊本県（施設園芸・トマト）派遣単価・農家ROI試算 [インラインデモ]",
+                subtitle: "D_work=252日基準 | スタッフ時給 1,200円/時（令和8年度 熊本県最低賃金 1,092円 適合）",
+                degraded: false,
+                degradedReasons: [],
+                view: {
+                  recommendedBillingRateLabel: "推奨請求単価 B*: 1,920円/時",
+                  disclosedMarginRateLabel: "派遣法第23条第5項マージン率: 37.5%",
+                  farmerRoiSummary:
+                    "受入農家ROI試算: 適期収穫による廃棄ロス回避（月12万円相当）を含め、繁忙期アルバイト採用・労務管理費対比で純プラス収支を達成。",
+                },
+                compliance: {
+                  minWageViolation: false,
+                  minWage2026Yen: 1092,
+                  minWageStatusLabel: "最賃適合: 熊本県 FY2026 最低賃金 1,092円/時 (+108円)",
+                  roshiKyoteiNotice:
+                    "労働者派遣法第30条の4（労使協定方式）・第23条第5項マージン率公開・労基法第26条休業手当引当を反映済み。",
+                },
+                attribution: {
+                  summaryLine:
+                    "出典: 厚生労働省 令和8年度地域別最低賃金・令和7年賃金構造基本統計調査 / 農林水産省 2025年農林業センサス",
+                },
+              },
+            },
+          },
+        ],
+      };
+
+      async function activateInlineFallback(reasonNote) {
+        pillEl.textContent = `インライン A2UI v1.0 デモモード (${reasonNote})`;
+        await surfaceEl.applyMessages(INLINE_DEMO_MESSAGES.pricing);
+      }
+
+      surfaceEl.addEventListener("sugukuru-a2ui-action", (ev) => {
+        appendLog("sugukuru-a2ui-action", ev.detail);
+      });
+
+      surfaceEl.addEventListener("sugukuru-a2ui-error", (ev) => {
+        appendLog("sugukuru-a2ui-error", ev.detail);
+        if (ev.detail.code === "network_error") {
+          void activateInlineFallback("MCPサーバー未起動のため自動フォールバック");
+        }
+      });
+
+      // Set status pill once initial load settles
+      setTimeout(() => {
+        if (pillEl.textContent === "接続確認中…") {
+          pillEl.textContent = "ライブ MCP (:8080) 接続中";
+        }
+      }, 900);
+
+      document.getElementById("btn-kumamoto-roi").addEventListener("click", () => {
+        surfaceEl.prefecture = "熊本県";
+        surfaceEl.hourlyRate = 1200;
+        surfaceEl.loadSurface("intel_simulate_dispatch_unit_economics").catch(() => {});
+      });
+
+      document.getElementById("btn-miyazaki-relay").addEventListener("click", () => {
+        surfaceEl.hourlyRate = 1200;
+        surfaceEl.loadSurface("intel_optimize_dispatch_relay").catch(() => {});
+      });
+
+      document.getElementById("btn-leadtime").addEventListener("click", () => {
+        surfaceEl.prefecture = "茨城県";
+        surfaceEl.loadSurface("intel_plan_recruitment_leadtime").catch(() => {});
+      });
+
+      document.getElementById("btn-subsidies").addEventListener("click", () => {
+        surfaceEl.prefecture = "熊本県";
+        surfaceEl.loadSurface("intel_find_subsidies_for_employer").catch(() => {});
+      });
+
+      document.getElementById("btn-inline-fallback").addEventListener("click", () => {
+        void activateInlineFallback("手動 JSON 注入");
+      });
+
+      document.getElementById("btn-pii-guard").addEventListener("click", () => {
+        surfaceEl
+          .loadSurface("intel_simulate_dispatch_unit_economics", {
+            prefecture: "熊本県",
+            municipality: "連絡先：ｔａｒｏ＠ｅｘａｍｐｌｅ．ｃｏｍ",
+            hourlyRateYen: 1200,
+          })
+          .catch(() => {
+            // Expected Zero-PII block!
+          });
+      });
+
+      document.getElementById("btn-toggle-theme").addEventListener("click", () => {
+        surfaceEl.theme = surfaceEl.theme === "dark" ? "light" : "dark";
+      });
+    </script>
+  </body>
+</html>

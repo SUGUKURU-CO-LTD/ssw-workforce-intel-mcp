@@ -1,0 +1,36 @@
+{
+  "name": "@sugukuru/workforce-a2ui-core",
+  "version": "1.0.0",
+  "description": "Shared A2UI v1.0 runtime, Zero-PII airlock, FY2026 statutory guards, Sugukuru design tokens, and WebMCP bridge",
+  "type": "module",
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "src",
+    "package.json"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@a2ui/markdown-it": "0.2.5",
+    "@a2ui/web_core": "0.17.0",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.0",
+    "typescript": "^5.6.0",
+    "vitest": "^2.1.0"
+  }
+}

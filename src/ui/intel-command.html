@@ -358,6 +358,7 @@
     .priority-immediate { background: rgba(220, 38, 38, 0.14); color: var(--immediate); }
     .priority-high { background: rgba(234, 88, 12, 0.14); color: var(--high); }
     .priority-watch { background: rgba(217, 119, 6, 0.14); color: var(--watch); }
+    .priority-medium { background: rgba(217, 119, 6, 0.14); color: var(--watch); }
     .priority-potential { background: rgba(5, 150, 105, 0.14); color: var(--potential); }
     .priority-low { background: rgba(100, 116, 139, 0.14); color: var(--low); }
 
@@ -605,8 +606,8 @@ const JAPAN_TILE_GRID = [
 ];
 
 const VALID_URGENCY = new Set(["critical", "high", "medium", "low", "new"]);
-const VALID_PRIORITY = new Set(["immediate", "high", "watch", "potential", "low"]);
-const PRIORITY_LABELS = { immediate: "⚡ 即時", high: "🔥 高", watch: "👁 注目", potential: "🌱 候補", low: "—" };
+const VALID_PRIORITY = new Set(["immediate", "high", "watch", "medium", "potential", "low"]);
+const PRIORITY_LABELS = { immediate: "⚡ 即時", high: "🔥 高", watch: "👁 注目", medium: "👁 中", potential: "🌱 候補", low: "—" };
 const URGENCY_LABELS = { critical: "Critical (95%+)", high: "High (85%+)", medium: "Medium (50%+)", low: "Low", new: "新規分野" };
 
 let app;
@@ -919,15 +920,29 @@ function renderQuotaPanel(output) {
   if (currentView === "quota") renderMap();
 }
 
-// ==== Branch Panel v2 ====
+// ==== Branch Panel (v1 & v2) ====
+function getBranchScore(c) {
+  if (!c) return NaN;
+  return Number(c.totalScore ?? c.branchScore);
+}
+
+function resolveBranchPriority(c, scoreNum) {
+  if (c?.priority && VALID_PRIORITY.has(c.priority)) return c.priority;
+  if (!Number.isFinite(scoreNum)) return "low";
+  if (scoreNum >= 75) return "immediate";
+  if (scoreNum >= 60) return "high";
+  if (scoreNum >= 45) return "medium";
+  return "low";
+}
+
 function renderBranchPanel(output) {
   if (!output) return;
   branchV2Data = output;
   updateDegradedBadge(output);
 
   const candidates = Array.isArray(output.candidates) ? output.candidates : [];
-  const immCount = candidates.filter(c => c.priority === "immediate").length;
-  const highCount = candidates.filter(c => c.priority === "high").length;
+  const immCount = candidates.filter(c => resolveBranchPriority(c, getBranchScore(c)) === "immediate").length;
+  const highCount = candidates.filter(c => resolveBranchPriority(c, getBranchScore(c)) === "high").length;
   document.getElementById("kpi-branches").textContent = String(immCount + highCount);
 
   const container = document.getElementById("branch-cards");
@@ -957,9 +972,30 @@ function renderBranchPanel(output) {
     entryRoom: "var(--warn)",
     strategicFit: "var(--accent3)",
   };
+  const v1BreakdownLabels = {
+    supportOrgGapScore: "支援不足",
+    laborGapScore: "労働ギャップ",
+    jobOpeningScore: "有効求人",
+    quotaHeadroomScore: "受入枠余裕",
+    demandScore: "需要",
+    shortageScore: "不足度",
+    competitionScore: "競合余裕",
+    growthScore: "成長性",
+  };
+  const v1BreakdownColors = {
+    supportOrgGapScore: "var(--high)",
+    laborGapScore: "var(--danger)",
+    jobOpeningScore: "var(--accent)",
+    quotaHeadroomScore: "var(--warn)",
+    demandScore: "var(--accent)",
+    shortageScore: "var(--danger)",
+    competitionScore: "var(--high)",
+    growthScore: "var(--success)",
+  };
 
   for (const c of candidates) {
-    const priority = VALID_PRIORITY.has(c.priority) ? c.priority : "low";
+    const scoreNum = getBranchScore(c);
+    const priority = resolveBranchPriority(c, scoreNum);
     const card = document.createElement("div");
     card.className = "branch-card";
 
@@ -972,6 +1008,18 @@ function renderBranchPanel(output) {
         axisHtml += `<div class="axis-row"><span class="axis-label">${escapeHtml(label)}</span><div class="axis-bar-wrap"><div class="axis-bar" style="width:${val.toFixed(0)}%;background:${color}"></div></div><span class="axis-val">${escapeHtml(Math.round(val))}</span></div>`;
       }
       axisHtml += "</div>";
+    } else if (c.breakdown && typeof c.breakdown === "object") {
+      const entries = Object.entries(c.breakdown).filter(([, v]) => Number.isFinite(Number(v)));
+      if (entries.length > 0) {
+        axisHtml = '<div class="axis-grid">';
+        for (const [key, rawVal] of entries) {
+          const label = v1BreakdownLabels[key] || key;
+          const val = Math.max(0, Math.min(100, Number(rawVal) || 0));
+          const color = v1BreakdownColors[key] || "var(--accent)";
+          axisHtml += `<div class="axis-row"><span class="axis-label">${escapeHtml(label)}</span><div class="axis-bar-wrap"><div class="axis-bar" style="width:${val.toFixed(0)}%;background:${color}"></div></div><span class="axis-val">${escapeHtml(Math.round(val))}</span></div>`;
+        }
+        axisHtml += "</div>";
+      }
     }
 
     const insightList = Array.isArray(c.insights) ? c.insights : (Array.isArray(c.reasons) ? c.reasons : []);
@@ -979,7 +1027,6 @@ function renderBranchPanel(output) {
       .map(r => `<div class="branch-insight">${escapeHtml(r)}</div>`)
       .join("");
 
-    const scoreNum = Number(c.totalScore);
     const scoreDisplay = Number.isFinite(scoreNum) ? scoreNum.toFixed(1) : "—";
 
     card.innerHTML = `
@@ -1005,12 +1052,14 @@ function getTileColor(prefName) {
   if (currentView === "branch" && branchV2Data?.candidates) {
     const c = branchV2Data.candidates.find(x => x.prefecture === prefName);
     if (!c) return emptyColor;
-    const t = Math.max(0.18, Math.min(1, (Number(c.totalScore) || 0) / 100));
-    const target = c.priority === "immediate"
+    const scoreNum = getBranchScore(c);
+    const priority = resolveBranchPriority(c, scoreNum);
+    const t = Math.max(0.18, Math.min(1, (Number.isFinite(scoreNum) ? scoreNum : 0) / 100));
+    const target = priority === "immediate"
       ? getCssVar("--immediate", "#dc2626")
-      : c.priority === "high"
+      : priority === "high"
         ? getCssVar("--high", "#ea580c")
-        : c.priority === "watch"
+        : (priority === "watch" || priority === "medium")
           ? getCssVar("--watch", "#d97706")
           : getCssVar("--potential", "#059669");
     return interpolateRgb(emptyColor, target, t);
@@ -1042,7 +1091,8 @@ function getTileColor(prefName) {
 function getTileMetricBadge(prefName) {
   if (currentView === "branch" && branchV2Data?.candidates) {
     const c = branchV2Data.candidates.find(x => x.prefecture === prefName);
-    return c && Number.isFinite(Number(c.totalScore)) ? Number(c.totalScore).toFixed(0) : "";
+    const scoreNum = getBranchScore(c);
+    return c && Number.isFinite(scoreNum) ? scoreNum.toFixed(0) : "";
   }
   if (currentView === "gap" && gapData?.regions) {
     const r = gapData.regions.find(x => x.prefecture === prefName);
@@ -1086,13 +1136,27 @@ function renderTooltipContent(prefName) {
   let rows = [];
   if (currentView === "branch") {
     const c = branchV2Data?.candidates?.find(x => x.prefecture === prefName);
-    rows = [
-      ["支部スコア v2", c ? c.totalScore.toFixed(1) : "対象外/—"],
-      ["需要強度", c?.axisScores?.demandIntensity ?? "—"],
-      ["支援不足", c?.axisScores?.supportShortage ?? "—"],
-      ["参入余地", c?.axisScores?.entryRoom ?? "—"],
-      ["優先度", c ? (PRIORITY_LABELS[c.priority] || c.priority) : "—"],
-    ];
+    const scoreNum = getBranchScore(c);
+    const priority = c ? resolveBranchPriority(c, scoreNum) : null;
+    const isV1 = Boolean(c && c.totalScore == null && c.branchScore != null);
+    if (isV1 && c.breakdown) {
+      rows = [
+        ["支部スコア v1", Number.isFinite(scoreNum) ? scoreNum.toFixed(1) : "対象外/—"],
+        ["支援不足", c.breakdown.supportOrgGapScore ?? "—"],
+        ["労働ギャップ", c.breakdown.laborGapScore ?? "—"],
+        ["有効求人", c.breakdown.jobOpeningScore ?? "—"],
+        ["受入枠余裕", c.breakdown.quotaHeadroomScore ?? "—"],
+        ["優先度", priority ? (PRIORITY_LABELS[priority] || priority) : "—"],
+      ];
+    } else {
+      rows = [
+        [isV1 ? "支部スコア v1" : "支部スコア v2", c && Number.isFinite(scoreNum) ? scoreNum.toFixed(1) : "対象外/—"],
+        ["需要強度", c?.axisScores?.demandIntensity ?? "—"],
+        ["支援不足", c?.axisScores?.supportShortage ?? "—"],
+        ["参入余地", c?.axisScores?.entryRoom ?? "—"],
+        ["優先度", priority ? (PRIORITY_LABELS[priority] || priority) : "—"],
+      ];
+    }
   } else if (currentView === "gap") {
     const r = gapData?.regions?.find(x => x.prefecture === prefName);
     rows = [
@@ -1341,7 +1405,10 @@ function handleToolPayload(data) {
   if (Array.isArray(data.rows) && data.quotaPeriod) {
     renderQuotaPanel(data);
     hideLoading();
-  } else if (Array.isArray(data.candidates) && data.methodology) {
+  } else if (
+    Array.isArray(data.candidates) &&
+    (data.methodology || data.candidates.some(c => c && (c.totalScore != null || c.branchScore != null)))
+  ) {
     if (data.industry) {
       currentIndustry = String(data.industry);
       setIndustrySelectorValue(currentIndustry);

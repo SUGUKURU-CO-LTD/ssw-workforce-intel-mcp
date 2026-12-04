@@ -28,6 +28,7 @@ import { SupportOrgRegistryFetcherImpl } from "./adapters/support-org-registry-f
 import { WageBundledCsvFetcher } from "./adapters/wage-bundled-csv-fetcher.js";
 import { IntelLogger } from "./logging/intel-logger.js";
 import { registerWorkforcePrompts } from "./prompts/workforce-prompts.js";
+import { registerA2uiResources } from "./resources/a2ui-resources.js";
 import { registerIntelResources } from "./resources/intel-resources.js";
 import { registerCompareKyushuPrefectures } from "./tools/compare-kyushu-prefectures.js";
 import { registerComparePrefectures } from "./tools/compare-prefectures.js";
@@ -56,7 +57,10 @@ import { registerGetWageByVisaStatus } from "./tools/get-wage-by-visa-status.js"
 import { registerOptimizeDispatchRelay } from "./tools/optimize-dispatch-relay.js";
 import { registerPlanRecruitmentLeadtime } from "./tools/plan-recruitment-leadtime.js";
 import { registerRecommendTargetRegions } from "./tools/recommend-target-regions.js";
-import { registerEngineDataFetcher } from "./tools/register-standard-tool.js";
+import {
+  registerEngineDataFetcher,
+  setServerEdition,
+} from "./tools/register-standard-tool.js";
 import { registerSimulateDispatchUnitEconomics } from "./tools/simulate-dispatch-unit-economics.js";
 import { registerValidateHypothesis } from "./tools/validate-hypothesis.js";
 
@@ -134,6 +138,7 @@ export function createMcpServer(
     name: EDITION_METADATA[edition].serverName,
     version: "1.0.0",
   });
+  setServerEdition(server, edition);
 
   const l1 = new InMemoryCache({ maxEntries: 500 });
   const cache: CacheStore = l2Cache ? new TieredCacheStore(l1, l2Cache) : l1;
@@ -202,6 +207,7 @@ export function createMcpServer(
 
   registerWorkforcePrompts(server, edition);
   registerIntelResources(server, engine);
+  registerA2uiResources(server, edition);
   registerUiResources(server, edition);
 
   return server;

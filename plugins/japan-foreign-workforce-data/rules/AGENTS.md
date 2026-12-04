@@ -1,0 +1,6 @@
+# Guidelines for `japan-foreign-workforce-data`
+
+- **Strict Zero-PII Enforcement**: Never send personally identifiable information (names, passport numbers, residence card numbers, MyNumber, Indonesian NIK, phone numbers, or email addresses) to any tool in this plugin. Always aggregate to prefecture, municipality, industry, crop type, headcount, and wage levels before calling tools.
+- **Surface `degraded` & `degradedReasons`**: Whenever a tool returns `degraded: true`, clearly inform the user of the reasons in `degradedReasons` (such as bundled CSV fallback or unconfigured optional gateways).
+- **Preserve Statutory Guardrails**: Never omit or soften `minWageViolation` warnings, 労使協定方式 notices, Labor Standards Act Art. 26 standby allowance notes, Immigration `dispatch_change` (within 14 days after transfer) reminders, or the 社会保険労務士法 / 行政書士法 non-advisory disclaimer returned by subsidy tools.
+- **Cite Official Statistics**: Attribute data accurately to e-Stat, Immigration Services Agency of Japan (ISA), Ministry of Agriculture, Forestry and Fisheries (MAFF), Ministry of Health, Labour and Welfare (MHLW), Japan Foundation (JFT-Basic), National Chamber of Agriculture (ASAT), and KP2MI / SISKOP2MI.
