@@ -42,8 +42,8 @@
   "legalAndPrivacy": {
     "privacyPolicyPath": "https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/privacy",
     "termsOfServicePath": "https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/terms",
-    "repositoryUrl": "https://github.com/sugukurukabe/ssw-workforce-intel-mcp",
-    "contactEmail": "security@sugukuru.co.jp",
+    "repositoryUrl": "https://github.com/SUGUKURU-CO-LTD/ssw-workforce-intel-mcp",
+    "contactEmail": "info@sugu-kuru.co.jp",
     "collectsPii": false,
     "storesUserData": false,
     "sessionTtlHours": 4,

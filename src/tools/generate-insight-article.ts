@@ -183,7 +183,7 @@ export function registerGenerateInsightArticle(
           source: "Workforce Intel",
           sourceUrl: isPublic
             ? "https://www.moj.go.jp/isa/applications/ssw/nyuukokukanri07_00215.html"
-            : "https://github.com/sugukurukabe/ssw-workforce-intel-mcp",
+            : "https://github.com/SUGUKURU-CO-LTD/ssw-workforce-intel-mcp",
           license: isPublic
             ? "政府標準利用規約 第2.0版 (CC BY 4.0 互換)"
             : "Proprietary + 政府標準利用規約 第2.0版 (CC BY 4.0 互換)",

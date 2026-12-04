@@ -25,7 +25,7 @@
 - **カテゴリ:** `Data & Analytics` / `Government & Public Data`
 - **認証方式:** `None`（公開読み取り専用・認証なし）
 - **ライセンス:** `Apache-2.0`
-- **リポジトリ URL:** `https://github.com/sugukurukabe/ssw-workforce-intel-mcp`
+- **リポジトリ URL:** `https://github.com/SUGUKURU-CO-LTD/ssw-workforce-intel-mcp`
 
 ---
 

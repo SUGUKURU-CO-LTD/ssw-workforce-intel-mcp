@@ -47,7 +47,7 @@
 - **Allowed Origins Verified:** `https://chatgpt.com`, `https://chat.openai.com`, `https://platform.openai.com`
 - **Privacy Policy URL:** `https://<CLOUD_RUN_URL>/privacy`
 - **Terms of Service URL:** `https://<CLOUD_RUN_URL>/terms`
-- **Support / Security Contact:** `security@sugukuru.co.jp`
+- **Support / Security Contact:** `info@sugu-kuru.co.jp`
 
 ---
 

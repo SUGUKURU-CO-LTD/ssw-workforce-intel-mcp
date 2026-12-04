@@ -11,6 +11,6 @@ We support security updates for the following versions:
 
 ## Reporting a Vulnerability
 
-If you discover a security vulnerability in this project, please do not open a public issue. Instead, report it privately by emailing us at security@sugukuru.co.jp.
+If you discover a security vulnerability in this project, please do not open a public issue. Instead, report it privately by emailing us at info@sugu-kuru.co.jp.
 
 We will acknowledge your report within 48 hours and work with you to resolve the issue as quickly as possible.

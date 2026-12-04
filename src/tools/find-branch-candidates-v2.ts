@@ -306,7 +306,7 @@ export function registerFindBranchCandidatesV2(
             "Workforce Intel（MAFF 令和6年農業産出額・国勢調査2025・ISA 2026-06・19分野閣議決定枠・試験統計・2026最低賃金）",
           sourceUrl: isPublic
             ? "https://www.moj.go.jp/isa/applications/ssw/nyuukokukanri07_00215.html"
-            : "https://github.com/sugukurukabe/ssw-workforce-intel-mcp",
+            : "https://github.com/SUGUKURU-CO-LTD/ssw-workforce-intel-mcp",
           license: isPublic
             ? "政府標準利用規約 第2.0版 (CC BY 4.0 互換)"
             : "Proprietary + 政府標準利用規約 第2.0版 (CC BY 4.0 互換)",

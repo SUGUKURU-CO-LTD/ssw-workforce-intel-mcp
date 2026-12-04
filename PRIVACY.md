@@ -46,8 +46,8 @@ AI プロンプト等を通じた個人情報の誤送信を防ぐため、す�
 
 ### 6. 免責事項およびお問い合わせ先
 - **法的助言の非該当:** 本サーバーが出力する最低賃金判定、労働者派遣法第23条第5項マージン率、休業手当試算（労基法第12条・第26条）、補助金情報等は公的統計に基づく参考試算であり、社会保険労務士法・行政書士法・弁護士法に基づく個別具体的な法的助言または申請代行を構成するものではありません。
-- **プライバシー・セキュリティお問い合わせ:** `security@sugukuru.co.jp`\
-- **リポジトリ:** https://github.com/sugukurukabe/ssw-workforce-intel-mcp
+- **プライバシー・セキュリティお問い合わせ:** `info@sugu-kuru.co.jp`\
+- **リポジトリ:** https://github.com/SUGUKURU-CO-LTD/ssw-workforce-intel-mcp
 
 ---
 
@@ -101,5 +101,5 @@ In the **Public Directory Edition (`MCP_EDITION=public`)**, authentication is di
 
 ### 7. Statutory Disclaimer & Contact
 - **Informational Purpose Only:** Outputs—including minimum wage compliance checks, statutory dispatch margin rates (Worker Dispatch Act Art. 23(5)), standby allowance estimates (Labor Standards Act Art. 12/26), and subsidy references—are informational estimates based on public statistics and do **not** constitute legal, tax, labor-and-social-security attorney (社会保険労務士), or administrative scrivener (行政書士) advice.
-- **Contact / Vulnerability & Privacy Inquiries:** `security@sugukuru.co.jp`\
-- **Project Repository:** https://github.com/sugukurukabe/ssw-workforce-intel-mcp
+- **Contact / Vulnerability & Privacy Inquiries:** `info@sugu-kuru.co.jp`\
+- **Project Repository:** https://github.com/SUGUKURU-CO-LTD/ssw-workforce-intel-mcp

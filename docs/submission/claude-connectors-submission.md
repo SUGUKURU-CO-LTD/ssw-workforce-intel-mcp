@@ -34,7 +34,7 @@
 5. Enter **Policy & Legal URLs**:
    - **Privacy Policy URL:** `https://<CLOUD_RUN_URL>/privacy` (canonical source: `PRIVACY.md`)
    - **Terms of Service URL:** `https://<CLOUD_RUN_URL>/terms`
-   - **Source Repository URL:** `https://github.com/sugukurukabe/ssw-workforce-intel-mcp`
+   - **Source Repository URL:** `https://github.com/SUGUKURU-CO-LTD/ssw-workforce-intel-mcp`
    - **License:** `Apache-2.0`
 6. Upload **5 Screenshots** matching the Section 4 specifications (`>= 1000px` wide, no OS window borders).
 7. Paste the **3 Showcase Prompts** from Section 5.
