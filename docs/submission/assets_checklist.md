@@ -51,7 +51,7 @@ OS フレームやウィンドウ枠を含めず、MCP App / クライアント�
 
 - [x] `npx -y pnpm run typecheck` がエラーゼロで通過
 - [x] `npx -y pnpm run build` が成功し、`dist/ui/*.html`・`dist/data/*`・`dist/data/submission/*` が揃うこと
-- [x] `npx -y pnpm run test` の全テストがグリーン（`32/32` ファイル・`295/295` テスト合格）
+- [x] `npx -y pnpm run test` の全テストがグリーン（`33/33` ファイル・`310/310` テスト合格）
 - [x] `npx -y pnpm run ingest:validate` が正常終了（`16/16` データセット合格）
 - [x] `npx -y pnpm run release:check`（公開エディション健全性チェック `115/115` 合格・失敗 `0`）
 - [x] 全 29 ツールに `readOnlyHint: true`・`destructiveHint: false`・`_meta.a2ui`（`a2ui://workforce/surface/{toolName}`）が付与されていること

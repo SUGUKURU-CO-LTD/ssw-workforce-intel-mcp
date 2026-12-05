@@ -359,7 +359,7 @@ describe("@sugukuru/workforce-a2ui-core — WorkforceA2uiClient & WebMCP", () =>
   it("enforces pre-flight assertZeroPii before calling fetch", async () => {
     const fetchMock = vi.fn<typeof fetch>();
     const client = new WorkforceA2uiClient({
-      baseUrl: "http://127.0.0.1:8080",
+      baseUrl: "http://127.0.0.1:8081",
       fetchImpl: fetchMock,
     });
 

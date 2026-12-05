@@ -7,7 +7,7 @@
  * 2. Live in-memory end-to-end wiring against Phase 1's Hono `app` (`../../../src/index.ts`)
  *    verifying real A2UI `v1.0` `[createSurface, updateComponents, updateDataModel]`,
  *    `@sugukuru/workforce-a2ui-core` `MessageProcessor` ingestion, and `<50ms` `/api/a2ui/action` patches.
- * 3. Self-contained `"embedded"` fallback mode when external `:8080` is unreachable.
+ * 3. Self-contained `"embedded"` fallback mode when external `:8081` is unreachable.
  * 4. Mode 2 Japanese natural-language SSE streaming (`/api/agent/a2ui`) + `12 req / 60s` `429` + `Retry-After`.
  * 5. Zone 1 `/api/leads` `422` statutory minimum-wage block and `200` compliant CRM payload isolation.
  */
@@ -274,7 +274,7 @@ describe("End-to-End Wiring with Phase 1 Hono MCP Server (Mode 1 Fast Path)", ()
 
   it("falls back cleanly to deterministic embedded engine when external MCP server is unreachable", async () => {
     setUpstreamFetchOverride(async () => {
-      throw new TypeError("fetch failed: ECONNREFUSED 127.0.0.1:8080");
+      throw new TypeError("fetch failed: ECONNREFUSED 127.0.0.1:8081");
     });
 
     const res = await postA2uiSurface(

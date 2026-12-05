@@ -31,7 +31,7 @@ export interface WorkforceA2uiClientOptions {
    * Base endpoint URL:
    * - `""` (default in Next.js browser): routes to `/api/a2ui/surface`, `/api/a2ui/action`, `/api/agent/a2ui`
    * - `"/api"` or `"https://.../api"`: routes to `{baseUrl}/a2ui/surface`, `{baseUrl}/a2ui/action`, `{baseUrl}/agent/a2ui`
-   * - `"http://127.0.0.1:8080"` (direct MCP server): routes to `{baseUrl}/a2ui/surface`, `{baseUrl}/a2ui/action`, `{baseUrl}/api/agent/a2ui`
+   * - `"http://127.0.0.1:8081"` (direct MCP server): routes to `{baseUrl}/a2ui/surface`, `{baseUrl}/a2ui/action`, `{baseUrl}/api/agent/a2ui`
    */
   baseUrl?: string;
   surfacePath?: string;

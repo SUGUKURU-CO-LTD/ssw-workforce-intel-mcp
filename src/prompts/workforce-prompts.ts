@@ -281,7 +281,7 @@ export function registerWorkforcePrompts(
     }),
   );
 
-  // 5. zero_standby_relay_ops (Zero-PII Cross-MCP)
+  // 6. zero_standby_relay_ops (Zero-PII Cross-MCP)
   server.registerPrompt(
     "zero_standby_relay_ops",
     {
@@ -317,7 +317,7 @@ export function registerWorkforcePrompts(
     }),
   );
 
-  // 6. executive_branch_and_lpk_review (Zero-PII Cross-MCP)
+  // 7. executive_branch_and_lpk_review (Zero-PII Cross-MCP)
   server.registerPrompt(
     "executive_branch_and_lpk_review",
     {
