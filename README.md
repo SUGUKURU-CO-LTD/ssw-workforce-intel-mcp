@@ -31,7 +31,7 @@ A Model Context Protocol (MCP) server providing comprehensive workforce market i
   - `MCP_EDITION=sugukuru` (`ssw-workforce-intel-mcp`): Full operational edition with Bearer/IAM auth, Lombok LPK cohort capacity, and v3 investment axes.
 - **Agentic Web Monorepo (`web/`)**:
   - `@sugukuru/workforce-a2ui-core` (shared `@a2ui/web_core@0.17.0` runtime, Mode 1/2 client, NFKC Zero-PII guard, WebMCP `document.modelContext` bridge)
-  - `@sugukuru/agentic-web` (Next.js 15 App Router public agricultural dispatch LP at `/dispatch`, `@a2ui/react@0.17.0`, WebMCP `<form toolname>`, Zero-PII BFF, Zone 1 isolated `/api/leads`)
+  - `@sugukuru/agentic-web` (Next.js 15 App Router: Surface A public agricultural dispatch LP at `/dispatch` with WebMCP `<form toolname>`, Surface B B2B Live Proposal Room at `/proposals/[token]`, Surface C Client Onboarding & Active Ops Portal at `/portal/[token]`, Surface D Internal Zero-PII Aggregation Airlock Cockpit at `/ops`, `@a2ui/react@0.17.0`, Zero-PII BFF, Zone 1 isolated `/api/leads`)
   - `@sugukuru/workforce-a2ui-embed` (1-tag `@a2ui/lit@0.17.0` `<sugukuru-workforce-surface>` standalone ESM bundle)
 - **Marketplace & Directory Packaging**:
   - Official Antigravity plugin bundle under [plugins/japan-foreign-workforce-data/](plugins/japan-foreign-workforce-data/plugin.json), plus submission guides for [Claude Connectors](docs/submission/claude-connectors-submission.md), [OpenAI ChatGPT Apps](docs/submission/chatgpt-apps-submission.md), [Antigravity Marketplace](docs/submission/antigravity-marketplace-submission.md), and the [Submission Checklist](docs/submission/assets_checklist.md).
@@ -110,7 +110,7 @@ When combining internal CRM/ATS/ERP MCPs (e.g., `sugukuru-data`) with `ssw-workf
 - **5つのゼロCSP MCP App UI (`ui://`) ＆ A2UI `v1.0` (`a2ui://` + `/a2ui/*`)**:
   - 既存の自己完結型 5画面（`pricing-simulator.html`, `market-map.html`, `gap-dashboard.html`, `stats-table.html`, `intel-command.html`）を維持しつつ、全29ツール向けの A2UI `v1.0`（`application/a2ui+json`）リソース・Stateless HTTP API（`/a2ui/catalog`, `/a2ui/surface`, `/a2ui/action`）を提供。
 - **Agentic Web モノレポ (`web/`) ＆ Antigravity プラグイン**:
-  - Next.js 15 公開農業派遣 LP（`/dispatch`・WebMCP・Zero-PII BFF）・1タグ埋め込み Web Component（`<sugukuru-workforce-surface>`）・Antigravity Marketplace プラグイン（[plugins/japan-foreign-workforce-data/](plugins/japan-foreign-workforce-data/plugin.json)）・各コネクタ申請ガイド（[docs/submission/](docs/submission/assets_checklist.md)）を同梱。
+  - Next.js 15 4サーフェス統合 Web（Surface A 公開LP `/dispatch`・Surface B B2Bライブ提案ルーム `/proposals/[token]`・Surface C 顧客導入＆稼働後ポータル `/portal/[token]`・Surface D 社内 Zero-PII Airlock コックピット `/ops`・WebMCP・Zero-PII BFF）・1タグ埋め込み Web Component（`<sugukuru-workforce-surface>`）・Antigravity Marketplace プラグイン（[plugins/japan-foreign-workforce-data/](plugins/japan-foreign-workforce-data/plugin.json)）・各コネクタ申請ガイド（[docs/submission/](docs/submission/assets_checklist.md)）を同梱。
 
 ### 起動・検証コマンド（Windows 対応）
 ```powershell

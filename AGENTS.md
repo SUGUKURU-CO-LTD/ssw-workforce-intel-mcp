@@ -53,7 +53,7 @@ Welcome! You are an AI agent utilizing the `ssw-workforce-intel-mcp` server (v1.
   - Use A2UI `v1.0` (`application/a2ui+json`) across all 29 tools via `a2ui://workforce/catalog`, `a2ui://workforce/surface/{toolName}` (`_meta.a2ui`), opt-in `EmbeddedResource` (`_meta.a2ui.includeDataModel: true`), and stateless HTTP endpoints (`GET /a2ui/catalog`, `POST /a2ui/surface`, `POST /a2ui/action`).
 - **Two-Edition Split & Packaging**:
   - `MCP_EDITION=public` (`japan-foreign-workforce-data`) strips internal Sugukuru contracts/branding and serves `4` public prompts; `MCP_EDITION=sugukuru` serves `7` prompts and full operational axes.
-  - Antigravity Marketplace plugin bundle lives in `plugins/japan-foreign-workforce-data/`. The Agentic Web monorepo lives in `web/` (`@sugukuru/workforce-a2ui-core`, `@sugukuru/agentic-web`, `@sugukuru/workforce-a2ui-embed`).
+  - Antigravity Marketplace plugin bundle lives in `plugins/japan-foreign-workforce-data/`. The Agentic Web monorepo lives in `web/` (`@sugukuru/workforce-a2ui-core`, `@sugukuru/agentic-web` covering `/dispatch`, `/proposals/[token]`, `/portal/[token]`, `/ops`, and `@sugukuru/workforce-a2ui-embed`).
 
 ## Windows Development Commands
 
