@@ -837,6 +837,375 @@ function computeSubsidiesDataModel(args: Record<string, unknown>): Record<string
   };
 }
 
+interface BranchCandidateSnapshotRow {
+  prefecture: string;
+  score: number;
+  agriOutputBillionYen: number;
+  sswCount: number;
+  supportOrgsCount: number;
+  isaBureau: string;
+  isaCoeDays: number;
+  gapScore: number;
+  laborGap: number;
+  rationale: string;
+}
+
+const BRANCH_CANDIDATES_V2_SNAPSHOT: readonly BranchCandidateSnapshotRow[] = [
+  {
+    prefecture: "茨城県",
+    score: 86.4,
+    agriOutputBillionYen: 486.2,
+    sswCount: 4120,
+    supportOrgsCount: 285,
+    isaBureau: "東京出入国在留管理局",
+    isaCoeDays: 68,
+    gapScore: 84.6,
+    laborGap: 6420,
+    rationale: "全国第3位の農業産出額と春夏秋野菜の広域需要。九州冬春コホートとの季節リレー受入先として最高適性。",
+  },
+  {
+    prefecture: "熊本県",
+    score: 84.9,
+    agriOutputBillionYen: 364.8,
+    sswCount: 2890,
+    supportOrgsCount: 186,
+    isaBureau: "福岡出入国在留管理局",
+    isaCoeDays: 54,
+    gapScore: 82.1,
+    laborGap: 5180,
+    rationale: "八代・阿蘇の施設園芸（トマト・いちご・スイカ）集積と福岡入管の審査スピード優位が両立。",
+  },
+  {
+    prefecture: "宮崎県",
+    score: 82.7,
+    agriOutputBillionYen: 342.5,
+    sswCount: 2140,
+    supportOrgsCount: 118,
+    isaBureau: "福岡出入国在留管理局",
+    isaCoeDays: 54,
+    gapScore: 80.4,
+    laborGap: 4390,
+    rationale: "冬春ピーマン・畜産の二本柱。登録支援機関密度が低く、九州リレー起点の支部投資効率が極めて高い。",
+  },
+  {
+    prefecture: "北海道",
+    score: 81.8,
+    agriOutputBillionYen: 1326.4,
+    sswCount: 5410,
+    supportOrgsCount: 324,
+    isaBureau: "札幌出入国在留管理局",
+    isaCoeDays: 49,
+    gapScore: 78.5,
+    laborGap: 7850,
+    rationale: "全国最大の農業産出額。帯広・十勝の通年酪農（65–70%ベース）＋夏秋畑作リレー受入に最適。",
+  },
+  {
+    prefecture: "鹿児島県",
+    score: 80.1,
+    agriOutputBillionYen: 512.0,
+    sswCount: 2630,
+    supportOrgsCount: 162,
+    isaBureau: "福岡出入国在留管理局",
+    isaCoeDays: 54,
+    gapScore: 79.2,
+    laborGap: 4810,
+    rationale: "畜産・さつまいも・露地野菜の大産地。2025年農林業センサスで担い手減少幅が大きく定着需要が堅調。",
+  },
+  {
+    prefecture: "群馬県",
+    score: 77.6,
+    agriOutputBillionYen: 248.3,
+    sswCount: 1920,
+    supportOrgsCount: 148,
+    isaBureau: "東京出入国在留管理局",
+    isaCoeDays: 68,
+    gapScore: 76.1,
+    laborGap: 3680,
+    rationale: "嬬恋高原キャベツなど夏秋野菜ピークが九州冬春産地と完全補完。関東圏内リレーの中継拠点候補。",
+  },
+  {
+    prefecture: "長野県",
+    score: 76.9,
+    agriOutputBillionYen: 261.7,
+    sswCount: 2050,
+    supportOrgsCount: 136,
+    isaBureau: "東京出入国在留管理局",
+    isaCoeDays: 68,
+    gapScore: 76.8,
+    laborGap: 4120,
+    rationale: "5〜10月の高原レタス・白菜需要が大きく、九州施設園芸コホートの端境期解消先として優秀。",
+  },
+  {
+    prefecture: "千葉県",
+    score: 75.4,
+    agriOutputBillionYen: 418.9,
+    sswCount: 3480,
+    supportOrgsCount: 274,
+    isaBureau: "東京出入国在留管理局",
+    isaCoeDays: 68,
+    gapScore: 75.3,
+    laborGap: 5090,
+    rationale: "首都圏近郊の大規模露地・施設園芸地帯。FY2026最賃水準に合わせた高付加価値単価設計が鍵。",
+  },
+  {
+    prefecture: "愛知県",
+    score: 73.2,
+    agriOutputBillionYen: 312.4,
+    sswCount: 2940,
+    supportOrgsCount: 310,
+    isaBureau: "名古屋出入国在留管理局",
+    isaCoeDays: 58,
+    gapScore: 72.9,
+    laborGap: 4650,
+    rationale: "渥美半島等の周年施設園芸・花き産地。競合支援機関は多いが農業派遣特例の専門性で差別化可能。",
+  },
+  {
+    prefecture: "静岡県",
+    score: 71.5,
+    agriOutputBillionYen: 215.6,
+    sswCount: 1840,
+    supportOrgsCount: 192,
+    isaBureau: "名古屋出入国在留管理局",
+    isaCoeDays: 58,
+    gapScore: 70.4,
+    laborGap: 3410,
+    rationale: "茶・温室メロン・いちごの複合園芸地域。温暖気候による通年稼働ポートフォリオ適性あり。",
+  },
+];
+
+function computeBranchCandidatesV2DataModel(args: Record<string, unknown>): Record<string, unknown> {
+  const industry = asString(args.industry, "農業");
+  const topN = Math.min(47, Math.max(1, Math.round(asNumber(args.topN, 10))));
+  const minScore = Math.min(100, Math.max(0, asNumber(args.minScore, 30)));
+  const municipality = typeof args.municipality === "string" && args.municipality.trim()
+    ? args.municipality.trim()
+    : null;
+
+  const filtered = BRANCH_CANDIDATES_V2_SNAPSHOT
+    .filter((row) => row.score >= minScore)
+    .slice(0, topN);
+  const effectiveRows = filtered.length > 0 ? filtered : BRANCH_CANDIDATES_V2_SNAPSHOT.slice(0, Math.min(topN, 5));
+
+  const candidates = effectiveRows.map((r, idx) => {
+    const minWage2026Yen = getPrefectureMinWage2026(r.prefecture) ?? 1177;
+    const priority = r.score >= 82 ? "S (最優先)" : r.score >= 76 ? "A (重点候補)" : "B (監視)";
+    return {
+      rank: idx + 1,
+      prefecture: r.prefecture,
+      totalScore: r.score,
+      agriOutputBillionYen: r.agriOutputBillionYen,
+      sswCount: r.sswCount,
+      supportOrgsCount: r.supportOrgsCount,
+      minWage2026Yen,
+      isaBureau: r.isaBureau,
+      isaCoeDays: r.isaCoeDays,
+      priority,
+      titleLine: `#${idx + 1} ${r.prefecture}${municipality && idx === 0 ? ` (${municipality})` : ""} — 戦略スコア ${r.score.toFixed(1)} [${priority}]`,
+      metricsLine: `農業産出額 ${r.agriOutputBillionYen.toFixed(1)}億円 / SSW ${r.sswCount.toLocaleString("ja-JP")}人 / FY2026最賃 ${minWage2026Yen.toLocaleString("ja-JP")}円 / ${r.isaBureau}(COE約${r.isaCoeDays}日)`,
+      detailLine: r.rationale,
+    };
+  });
+
+  const top = candidates[0]!;
+  const degradedReasons = ["embedded_fallback_engine"];
+
+  return {
+    toolName: "intel_find_branch_candidates_v2",
+    edition: "sugukuru",
+    title: "支部候補戦略スコア（v2 7軸融合 / v3 市町村投資判断）",
+    subtitle: `${industry}分野${municipality ? `・${municipality} フォーカス` : ""} | MAFF生産高・国勢調査・19分野受入枠・FY2026最賃・入管COE審査日数 統合ランキング`,
+    inputs: {
+      industry,
+      topN,
+      minScore,
+      ...(municipality ? { municipality } : {}),
+    },
+    result: {
+      industry,
+      methodology: {
+        version: municipality ? "v3" : "v2",
+        axes: 7,
+        note: "Embedded fallback snapshot (MAFF 2024 + ISA 2026-06-30 + MHLW FY2026 min wage)",
+      },
+      candidates,
+      degraded: true,
+      degradedReasons,
+    },
+    view: {
+      topPrefecture: top.prefecture,
+      topScoreLabel: `${top.totalScore.toFixed(1)}点`,
+      topPriorityLabel: `${top.priority} / COE約${top.isaCoeDays}日`,
+      candidateCountLabel: `${candidates.length}道県（閾値 ${minScore}点以上）`,
+      modeLabel: municipality ? `v3 市町村投資軸（${municipality}）` : "v2 7軸都道府県スコア",
+      rows: candidates,
+    },
+    compliance: {},
+    degraded: true,
+    degradedReasons,
+    degradedBannerText:
+      "【組込エンジン稼働】外部MCPサーバー未接続のため、MAFF令和6年・ISA 2026-06-30・MHLW令和8年度最賃バンドルスナップショットで支部候補スコアを算出しています。",
+    attribution: buildAttribution(
+      "農林水産省「令和6年生産農業所得統計」・出入国在留管理庁(2026-06-30)・厚生労働省「令和8年度地域別最低賃金」",
+      "2026-06-30",
+      "特定技能19分野受入見込数（2026-01-23閣議決定・農業73,300人）および地方入管局COE審査日数統合",
+    ),
+    confidenceSummary: {
+      level: "medium",
+      rawOverall: "estimated",
+      dataConfidenceOverall: "estimated",
+      score: null,
+      methodology: "Embedded 7-axis branch candidate scoring fallback",
+      labelJa: "中信頼（組込フォールバック / 公式統計スナップショット）",
+    },
+  };
+}
+
+function computeDecisionBriefDataModel(args: Record<string, unknown>): Record<string, unknown> {
+  const prefecture = normalizePrefectureName(asString(args.prefecture, "熊本県"));
+  const industry = asString(args.industry, "農業");
+  const minWage2026Yen = getPrefectureMinWage2026(prefecture) ?? 1177;
+  const minWageEffectiveFrom = getPrefectureMinWageEffectiveFrom2026(prefecture) ?? "2026-10-01";
+
+  const snapshot =
+    BRANCH_CANDIDATES_V2_SNAPSHOT.find((r) => r.prefecture === prefecture) ?? {
+      prefecture,
+      score: 68.5,
+      agriOutputBillionYen: 185.0,
+      sswCount: 1320,
+      supportOrgsCount: 145,
+      isaBureau: "管轄地方出入国在留管理局",
+      isaCoeDays: 60,
+      gapScore: 66.2,
+      laborGap: 2850,
+      rationale: "地域農業の担い手高齢化が進行しており、特定技能農業派遣の需要余地が存在します。",
+    };
+
+  const sswMonthlyWageYen = 221_400; // MHLW 令和7年賃金構造基本統計調査（特定技能）
+  const impliedHourlyYen = sswMonthlyWageYen / 168;
+  const premiumRate = Number((impliedHourlyYen / minWage2026Yen).toFixed(3));
+  const minWageViolation = minWage2026Yen > impliedHourlyYen;
+  const sswCountPerOrg = Number(
+    (snapshot.sswCount / Math.max(1, snapshot.supportOrgsCount)).toFixed(1),
+  );
+  const agriculturalOutputMillionYen = Math.round(snapshot.agriOutputBillionYen * 1000);
+  const outputPerSswMillionYen = Number(
+    (agriculturalOutputMillionYen / Math.max(1, snapshot.sswCount)).toFixed(1),
+  );
+  const quotaUtilizationRate = Number((snapshot.sswCount / 73_300).toFixed(4));
+
+  // Aligned with Phase 1 `recommendAction`: NEVER return `enter_now` when `minWageViolation === true`!
+  let action: "enter_now" | "watch" | "deprioritize";
+  if (minWageViolation) {
+    action = "deprioritize";
+  } else if (
+    snapshot.gapScore >= 55 &&
+    sswCountPerOrg >= 15 &&
+    outputPerSswMillionYen >= 80 &&
+    premiumRate >= 1.1
+  ) {
+    action = "enter_now";
+  } else if (snapshot.gapScore >= 35 || outputPerSswMillionYen >= 60 || premiumRate >= 1.05) {
+    action = "watch";
+  } else {
+    action = "deprioritize";
+  }
+
+  const actionLabelMap: Record<typeof action, string> = {
+    enter_now: "ENTER NOW（即時進出・営業強化推奨）",
+    watch: "WATCH（条件精査・選択的進出）",
+    deprioritize: "DEPRIORITIZE（慎重検討・賃金設計要見直し）",
+  };
+
+  const rationale: string[] = [];
+  if (minWageViolation) {
+    rationale.push(
+      `【法定最賃アラート】${prefecture}の令和8年度最低賃金（${minWage2026Yen.toLocaleString("ja-JP")}円/時）が令和7年SSW平均換算時給（約${Math.round(impliedHourlyYen).toLocaleString("ja-JP")}円/時）を上回るため、標準賃金テーブルでは最賃違反リスクあり。高単価案件特化または賃金改定が必須。`,
+    );
+  } else {
+    rationale.push(
+      `FY2026地域別最低賃金 ${minWage2026Yen.toLocaleString("ja-JP")}円/時に対し、SSW標準賃金プレミアムは ${premiumRate.toFixed(2)}倍（法定適合）。`,
+    );
+  }
+  rationale.push(
+    `労働ギャップスコア ${snapshot.gapScore.toFixed(1)}（不足推計 ${snapshot.laborGap.toLocaleString("ja-JP")}人）× 1機関あたりSSW ${sswCountPerOrg}人（競合余地あり）。`,
+  );
+  rationale.push(
+    `農業産出額 ${snapshot.agriOutputBillionYen.toFixed(1)}億円（SSW1人あたり ${outputPerSswMillionYen.toFixed(1)}百万円）。${snapshot.rationale}`,
+  );
+
+  const degradedReasons = ["embedded_fallback_engine"];
+  const indicators = {
+    sswCount: snapshot.sswCount,
+    gapScore: snapshot.gapScore,
+    laborGap: snapshot.laborGap,
+    supportOrgsCount: snapshot.supportOrgsCount,
+    sswCountPerOrg,
+    agriculturalOutputMillionYen,
+    outputPerSswMillionYen,
+    minimumWageYen: minWage2026Yen,
+    sswMonthlyWageYen,
+    premiumRate,
+    minWageViolation,
+    quotaUtilizationRate,
+  };
+
+  return {
+    toolName: "intel_get_decision_brief",
+    edition: "sugukuru",
+    title: `経営意思決定ブリーフ（${prefecture} × ${industry}）`,
+    subtitle: "SSW在留数・空白スコア・支援機関密度・MAFF産出額・FY2026最賃違反ガード 統合診断",
+    inputs: { prefecture, industry },
+    result: {
+      prefecture,
+      industry,
+      recommendation: {
+        action,
+        rationale,
+      },
+      indicators,
+      degraded: true,
+      degradedReasons,
+    },
+    view: {
+      actionCode: action,
+      actionLabel: actionLabelMap[action],
+      gapScoreLabel: `${snapshot.gapScore.toFixed(1)}点`,
+      minWageLabel: `${minWage2026Yen.toLocaleString("ja-JP")}円/時`,
+      minWageStatusLabel: minWageViolation
+        ? "【違反リスク】SSW標準月給換算時給を下回るため enter_now ブロック済"
+        : `適合（プレミアム ${premiumRate.toFixed(2)}倍 / 発効 ${minWageEffectiveFrom}）`,
+      premiumLabel: `${premiumRate.toFixed(2)}x`,
+      metricsSummaryLine: `SSW在留 ${snapshot.sswCount.toLocaleString("ja-JP")}人 / 支援機関 ${snapshot.supportOrgsCount}機関（${sswCountPerOrg}人/機関） / 農業産出額 ${snapshot.agriOutputBillionYen.toFixed(1)}億円`,
+      rationaleRows: rationale.map((text, idx) => ({
+        index: idx + 1,
+        bulletText: `${idx + 1}. ${text}`,
+      })),
+    },
+    compliance: {
+      minWageViolation,
+      minWage2026Yen,
+      minWageEffectiveFrom,
+    },
+    degraded: true,
+    degradedReasons,
+    degradedBannerText:
+      "【組込エンジン稼働】外部MCPサーバー未接続のため、公式統計バンドルスナップショット＋FY2026最低賃金ガードで経営意思決定ブリーフを算出しています。",
+    attribution: buildAttribution(
+      "出入国在留管理庁(2026-06-30)・農林水産省「令和6年生産農業所得統計」・厚生労働省「令和8年度地域別最低賃金 / 令和7年賃金構造基本統計調査」",
+      minWageEffectiveFrom,
+      "minWageViolation 発生時は自動的に enter_now を禁止し deprioritize へ降格する安全設計",
+    ),
+    confidenceSummary: {
+      level: "medium",
+      rawOverall: "estimated",
+      dataConfidenceOverall: "estimated",
+      score: null,
+      methodology: "Embedded decision brief with FY2026 minWageViolation guardrail",
+      labelJa: "中信頼（組込フォールバック / FY2026最賃ガード適用）",
+    },
+  };
+}
+
 function buildTemplateComponentsForTool(toolName: WorkforceToolName): Record<string, unknown>[] {
   switch (toolName) {
     case "intel_simulate_dispatch_unit_economics":
@@ -1294,6 +1663,138 @@ function buildTemplateComponentsForTool(toolName: WorkforceToolName): Record<str
         },
       ];
 
+    case "intel_find_branch_candidates_v2":
+      return [
+        ...buildChromeComponents(toolName, ["branch-kpi-row", "branch-ranking-card"]),
+        {
+          id: "branch-kpi-row",
+          component: "Row",
+          children: ["branch-kpi-top-pref", "branch-kpi-top-score", "branch-kpi-count"],
+        },
+        ...buildKpiComponents(
+          "branch-kpi-top-pref",
+          "最優先支部候補",
+          "/view/topPrefecture",
+          "/view/topPriorityLabel",
+        ),
+        ...buildKpiComponents(
+          "branch-kpi-top-score",
+          "トップ総合スコア",
+          "/view/topScoreLabel",
+          "/view/modeLabel",
+        ),
+        ...buildKpiComponents("branch-kpi-count", "抽出候補地域数", "/view/candidateCountLabel"),
+        { id: "branch-ranking-card", component: "Card", child: "branch-ranking-col" },
+        {
+          id: "branch-ranking-col",
+          component: "Column",
+          children: ["branch-ranking-heading", "branch-ranking-list"],
+        },
+        {
+          id: "branch-ranking-heading",
+          component: "Text",
+          text: "7軸統合 支部候補ランキング（農業産出額 × SSW × FY2026最賃 × 入管COE日数）",
+          variant: "h4",
+        },
+        {
+          id: "branch-ranking-list",
+          component: "List",
+          children: templateChildren("/view/rows", "branch-ranking-item"),
+        },
+        { id: "branch-ranking-item", component: "Card", child: "branch-ranking-item-col" },
+        {
+          id: "branch-ranking-item-col",
+          component: "Column",
+          children: [
+            "branch-ranking-item-title",
+            "branch-ranking-item-metrics",
+            "branch-ranking-item-detail",
+          ],
+        },
+        { id: "branch-ranking-item-title", component: "Text", text: bind("titleLine"), variant: "h4" },
+        { id: "branch-ranking-item-metrics", component: "Text", text: bind("metricsLine"), variant: "body" },
+        { id: "branch-ranking-item-detail", component: "Text", text: bind("detailLine"), variant: "caption" },
+      ];
+
+    case "intel_get_decision_brief":
+      return [
+        ...buildChromeComponents(toolName, [
+          "decision-min-wage-alert",
+          "decision-kpi-row",
+          "decision-rationale-card",
+        ]),
+        {
+          id: "decision-min-wage-alert",
+          component: "Card",
+          child: "decision-min-wage-alert-col",
+          visible: bind("/compliance/minWageViolation"),
+        },
+        {
+          id: "decision-min-wage-alert-col",
+          component: "Column",
+          children: ["decision-min-wage-alert-title", "decision-min-wage-alert-body"],
+        },
+        {
+          id: "decision-min-wage-alert-title",
+          component: "Text",
+          text: "【法定最賃ガード発動】enter_now ブロック（deprioritize へ自動降格）",
+          variant: "h4",
+        },
+        {
+          id: "decision-min-wage-alert-body",
+          component: "Text",
+          text: bind("/view/minWageStatusLabel"),
+          variant: "body",
+        },
+        {
+          id: "decision-kpi-row",
+          component: "Row",
+          children: [
+            "decision-kpi-action",
+            "decision-kpi-gap",
+            "decision-kpi-min-wage",
+            "decision-kpi-premium",
+          ],
+        },
+        ...buildKpiComponents("decision-kpi-action", "経営進出判断", "/view/actionLabel"),
+        ...buildKpiComponents("decision-kpi-gap", "労働ギャップスコア", "/view/gapScoreLabel"),
+        ...buildKpiComponents(
+          "decision-kpi-min-wage",
+          "FY2026 地域別最低賃金",
+          "/view/minWageLabel",
+          "/view/minWageStatusLabel",
+        ),
+        ...buildKpiComponents("decision-kpi-premium", "SSW賃金プレミアム", "/view/premiumLabel"),
+        { id: "decision-rationale-card", component: "Card", child: "decision-rationale-col" },
+        {
+          id: "decision-rationale-col",
+          component: "Column",
+          children: [
+            "decision-rationale-heading",
+            "decision-metrics-summary",
+            "decision-rationale-list",
+          ],
+        },
+        {
+          id: "decision-rationale-heading",
+          component: "Text",
+          text: "定量根拠・主要インジケーター",
+          variant: "h4",
+        },
+        {
+          id: "decision-metrics-summary",
+          component: "Text",
+          text: bind("/view/metricsSummaryLine"),
+          variant: "body",
+        },
+        {
+          id: "decision-rationale-list",
+          component: "List",
+          children: templateChildren("/view/rationaleRows", "decision-rationale-item"),
+        },
+        { id: "decision-rationale-item", component: "Text", text: bind("bulletText"), variant: "body" },
+      ];
+
     default:
       return [
         ...buildChromeComponents(toolName, ["generic-summary-card"]),
@@ -1319,6 +1820,10 @@ function buildDataModelForTool(
       return computeLeadtimeDataModel(args);
     case "intel_find_subsidies_for_employer":
       return computeSubsidiesDataModel(args);
+    case "intel_find_branch_candidates_v2":
+      return computeBranchCandidatesV2DataModel(args);
+    case "intel_get_decision_brief":
+      return computeDecisionBriefDataModel(args);
     default: {
       const pref = normalizePrefectureName(asString(args.prefecture, "熊本県"));
       return {

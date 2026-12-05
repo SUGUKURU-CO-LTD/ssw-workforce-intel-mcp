@@ -33,6 +33,9 @@ export function DispatchLandingPage(): React.JSX.Element {
             <a href="#faq">よくあるご質問</a>
             <a href="/proposals/demo-kumamoto">B2Bライブ提案</a>
             <a href="/portal/demo-portal-kumamoto">導入ポータル</a>
+            <a href="/ops" style={{ whiteSpace: "nowrap" }}>
+              社内Airlock
+            </a>
             <a href="/.well-known/mcp.json" className="lp-badge-pill">
               MCP / A2UI v1.0 対応
             </a>
