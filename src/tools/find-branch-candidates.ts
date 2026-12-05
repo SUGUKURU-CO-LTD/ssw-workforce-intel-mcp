@@ -7,6 +7,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { UI_URIS } from "../mcp-server.js";
 import {
   getEStatFallbackStatus,
+  getServerEdition,
   mergeDegradedState,
   registerStandardTool,
 } from "./register-standard-tool.js";
@@ -47,7 +48,10 @@ export function registerFindBranchCandidates(
         ...degradedState,
         attribution: result.attribution ?? {
           source: "Workforce Intel（出入国在留管理庁・農林水産省・登録支援機関登録簿合成）",
-          license: "政府標準利用規約 第2.0版（CC BY 4.0 互換）+ Proprietary",
+          license:
+            getServerEdition(server) === "public"
+              ? "政府標準利用規約 第2.0版（CC BY 4.0 互換）"
+              : "政府標準利用規約 第2.0版（CC BY 4.0 互換）+ Proprietary",
           note: "支部候補スコアは独自指標。投資判断の参考にとどめてください。",
         },
         confidence: {

@@ -178,16 +178,39 @@ const SEEDED_CORP_MAP = new Map<string, SeededAgriculturalCorporation>(
   SEEDED_AGRICULTURAL_CORPORATIONS.map((corp) => [corp.corporateNumber, corp]),
 );
 
+function parseValidatedGatewayUrl(rawGateway: string): string | null {
+  if (!rawGateway) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(rawGateway);
+  } catch {
+    return null;
+  }
+
+  const isProd = process.env.NODE_ENV === "production";
+  if (isProd) {
+    if (parsed.protocol !== "https:") return null;
+  } else if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+    return null;
+  }
+
+  if (parsed.username || parsed.password) {
+    return null;
+  }
+
+  return parsed.toString().replace(/\/+$/, "");
+}
+
 async function tryGatewayCorporateLookup(
   corporateNumber: string,
   timeoutMs = 2000,
 ): Promise<CorporateNumberLookupResult | null> {
   const rawGateway = (process.env.PUBLIC_MCP_JP_GATEWAY_URL ?? "").trim();
-  if (!rawGateway) {
+  const baseUrl = parseValidatedGatewayUrl(rawGateway);
+  if (!baseUrl) {
     return null;
   }
 
-  const baseUrl = rawGateway.replace(/\/+$/, "");
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort("gateway_timeout"), timeoutMs);
 
@@ -197,6 +220,7 @@ async function tryGatewayCorporateLookup(
       {
         method: "GET",
         headers: { Accept: "application/json" },
+        redirect: "error",
         signal: controller.signal,
       },
     );

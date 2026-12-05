@@ -12,10 +12,15 @@
       "import": "./dist/index.js",
       "default": "./dist/index.js"
     },
-    "./standalone": "./dist/sugukuru-workforce-embed.standalone.js"
+    "./standalone": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/sugukuru-workforce-embed.standalone.js",
+      "default": "./dist/sugukuru-workforce-embed.standalone.js"
+    }
   },
   "files": [
     "dist",
+    "src",
     "demo.html",
     "package.json"
   ],

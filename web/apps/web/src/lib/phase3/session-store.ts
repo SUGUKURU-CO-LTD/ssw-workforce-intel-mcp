@@ -13,7 +13,7 @@
  *   `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are configured.
  */
 
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import {
   containsPiiInValue,
   evaluateMinWageCompliance,
@@ -27,8 +27,10 @@ import {
   type ComplianceCalendarEvaluation,
   type DispatchThreeDocsPreview,
   evaluateComplianceCalendar,
+  getTodayJstYmd,
 } from "./compliance-calendar";
 import { validateCorporateNumber } from "./corporate-number";
+import { normalizeClientIp } from "./http-helpers";
 import {
   type OvertimeBillingSimulationResult,
   simulateMonthlyOvertimeAndBilling,
@@ -38,16 +40,22 @@ import {
   type ClientPortalSession,
   type CompanyAttendanceRule,
   type CompanyRecord,
+  type DealActivity,
   type DealRecord,
+  type DealStage,
   type DispatchSiteRecord,
   OvertimeCalculationSchema,
   type PatrolVisitInput,
   PatrolVisitInputSchema,
   type PatrolVisitRecord,
+  type PortalDocumentCategory,
+  PortalDocumentCategorySchema,
   type PortalDocumentRecord,
   type ProposalRoomRecord,
   type ProposalTermsPatch,
   ProposalTermsPatchSchema,
+  REQUIRED_PORTAL_DOCUMENT_CATEGORIES,
+  VISA_CASE_STEP_RANK,
   type VisaCaseStep,
   VisaCaseStepSchema,
   type VisaFilingDeadlineRecord,
@@ -99,6 +107,16 @@ export class Phase3ValidationError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "Phase3ValidationError";
+  }
+}
+
+export class Phase3ConflictError extends Error {
+  readonly code = "CONFLICT" as const;
+  readonly httpStatus = 409 as const;
+
+  constructor(message: string) {
+    super(message);
+    this.name = "Phase3ConflictError";
   }
 }
 
@@ -222,7 +240,7 @@ export function solveRecommendedBillingRateYen(params: {
 // Store Interfaces & Bundle Types
 // ============================================================================
 
-export type PersistenceMode = "supabase" | "memory";
+export type PersistenceMode = "memory_with_supabase_sync" | "memory";
 
 export interface ProposalBundle {
   proposal: ProposalRoomRecord;
@@ -290,7 +308,7 @@ function getSupabaseConfig(): { url: string; serviceRoleKey: string } | null {
 }
 
 function getPersistenceMode(): PersistenceMode {
-  return getSupabaseConfig() ? "supabase" : "memory";
+  return getSupabaseConfig() ? "memory_with_supabase_sync" : "memory";
 }
 
 async function syncSupabaseTable(
@@ -314,12 +332,84 @@ async function syncSupabaseTable(
       body: JSON.stringify(row),
       signal: controller.signal,
     });
-    return res.ok;
-  } catch {
+    if (!res.ok) {
+      console.error(
+        `[phase3-supabase-sync] Failed to sync table "${table}": HTTP ${res.status}`,
+      );
+      return false;
+    }
+    return true;
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
+    console.error(
+      `[phase3-supabase-sync] Network/timeout error syncing table "${table}": ${reason}`,
+    );
     return false;
   } finally {
     clearTimeout(timer);
   }
+}
+
+// ============================================================================
+// Memory Bounds & Input Validation Helpers
+// ============================================================================
+
+const MAX_PORTAL_DOCUMENTS = 50;
+const MAX_PATROL_VISITS_PER_COMPANY = 500;
+const MAX_DEAL_ACTIVITIES = 500;
+
+const ACCEPTABLE_DEAL_STAGES = new Set<DealStage>(["lead", "proposal", "negotiation"]);
+
+const REQUIRED_DOC_CATEGORY_LABELS: Record<PortalDocumentCategory, string> = {
+  business_license: "登記事項証明書 / 事業許可証 (business_license)",
+  labor_agreement: "就業規則・労使協定確認資料 (labor_agreement)",
+  agriculture_council: "農業特定技能協議会 加入証明書 (agriculture_council)",
+  general: "その他添付書類 (general)",
+};
+
+function assertMaxLength(value: string, max: number, label: string): string {
+  const trimmed = value.trim();
+  if (trimmed.length > max) {
+    throw new Phase3ValidationError(`${label}は${max}文字以内で入力してください。`);
+  }
+  return trimmed;
+}
+
+function appendDealActivity(deal: DealRecord, activity: DealActivity): void {
+  deal.activities.push(activity);
+  if (deal.activities.length > MAX_DEAL_ACTIVITIES) {
+    deal.activities.splice(0, deal.activities.length - MAX_DEAL_ACTIVITIES);
+  }
+}
+
+function pruneExpiredPortalSessions(state: Phase3StoreState, nowMs = Date.now()): void {
+  for (const [tokenKey, sess] of state.portalSessionsByToken.entries()) {
+    const expMs = Date.parse(sess.expires_at);
+    if (!Number.isFinite(expMs) || expMs < nowMs) {
+      state.portalSessionsByToken.delete(tokenKey);
+    }
+  }
+}
+
+function requireActivePortalSession(
+  state: Phase3StoreState,
+  token: string,
+): ClientPortalSession {
+  const nowMs = Date.now();
+  pruneExpiredPortalSessions(state, nowMs);
+  const trimmed = token.trim();
+  const session = state.portalSessionsByToken.get(trimmed);
+  if (!session) {
+    throw new Phase3NotFoundError(
+      `ポータルセッション「${trimmed}」が見つからないか、有効期限が切れています。`,
+    );
+  }
+  const expMs = Date.parse(session.expires_at);
+  if (!Number.isFinite(expMs) || expMs < nowMs) {
+    state.portalSessionsByToken.delete(trimmed);
+    throw new Phase3NotFoundError("ポータルセッションの有効期限が切れています。");
+  }
+  return session;
 }
 
 // ============================================================================
@@ -333,21 +423,18 @@ export const DEMO_PROPOSAL_TOKENS = {
 
 export const DEMO_PORTAL_TOKENS = {
   kumamoto: "demo-portal-kumamoto",
+  active: "demo-portal-active",
 } as const;
-
-function getTodayYmd(): string {
-  return new Date().toISOString().slice(0, 10);
-}
 
 function cloneValue<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
 }
 
-function createInitialSeededState(): Phase3StoreState {
-  const today = getTodayYmd();
-  const nowIso = new Date().toISOString();
-  const expiresIso = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+function isDemoSeedingEnabled(): boolean {
+  return (process.env.ENABLE_PHASE3_DEMO_SEEDS ?? "true").trim().toLowerCase() !== "false";
+}
 
+function createInitialSeededState(): Phase3StoreState {
   const companies = new Map<string, CompanyRecord>();
   const sitesByCompany = new Map<string, DispatchSiteRecord[]>();
   const deals = new Map<string, DealRecord>();
@@ -356,6 +443,23 @@ function createInitialSeededState(): Phase3StoreState {
   const proposalsByToken = new Map<string, ProposalRoomRecord>();
   const patrolVisitsByCompany = new Map<string, PatrolVisitRecord[]>();
   const filingsByCompany = new Map<string, VisaFilingDeadlineRecord[]>();
+
+  if (!isDemoSeedingEnabled()) {
+    return {
+      companies,
+      sitesByCompany,
+      deals,
+      attendanceRulesByCompany,
+      portalSessionsByToken,
+      proposalsByToken,
+      patrolVisitsByCompany,
+      filingsByCompany,
+    };
+  }
+
+  const today = getTodayJstYmd();
+  const nowIso = new Date().toISOString();
+  const expiresIso = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
 
   // --------------------------------------------------------------------------
   // Demo 1: Kumamoto Proposal (`demo-kumamoto`)
@@ -719,6 +823,175 @@ function createInitialSeededState(): Phase3StoreState {
     },
   ]);
 
+  // --------------------------------------------------------------------------
+  // Demo 4: Completed Onboarding & Ready-for-Ops Portal (`demo-portal-active`)
+  // --------------------------------------------------------------------------
+  const activeOpsCompany: CompanyRecord = {
+    id: "comp_portal_active",
+    name: "株式会社いばらきアグリリレー",
+    name_kana: "カブシキガイシャイバラキアグリリレー",
+    corporate_number: "5050001031415",
+    representative: "常陸 誠",
+    address: "茨城県鉾田市塔ケ崎789-2",
+    phone: "0291-33-4455",
+    email: "makoto@ibaraki-agri.example.jp",
+    freee_partner_id: 4012110,
+    contract_type: "dispatch",
+    hourly_rate: 1220,
+    billing_rate: 1920,
+    payment_terms: "月末締め翌月末払い",
+    crop_types: ["レタス", "さつまいも", "露地野菜"],
+    region: "茨城県",
+    portal_completed: true,
+    status: "active",
+  };
+  companies.set(activeOpsCompany.id, activeOpsCompany);
+
+  const activeOpsDeal: DealRecord = {
+    id: "deal_portal_active",
+    company_id: activeOpsCompany.id,
+    title: "茨城・鉾田 露地野菜・レタス季節リレー派遣（5名・稼働後運用）",
+    stage: "preparation",
+    assigned_sales: "クレモ",
+    requested_count: 5,
+    expected_revenue: 1920 * STANDARD_MONTHLY_BILLABLE_HOURS * 5,
+    portal_session_id: "portal_sess_active_demo",
+    portal_progress: 100,
+    notes: "Steps 1–6 電子署名完了済。稼働後・法令運用ハブ開放中。",
+    activities: [
+      {
+        date: addCalendarDays(today, -10),
+        type: "agreement",
+        content: "基本条件合意完了。",
+      },
+      {
+        date: addCalendarDays(today, -5),
+        type: "portal_signed",
+        content: "常陸 誠様による電子署名完了。配属準備ステージ（preparation）へ移行。",
+      },
+    ],
+  };
+  deals.set(activeOpsDeal.id, activeOpsDeal);
+
+  const activeOpsSession: ClientPortalSession = {
+    id: "portal_sess_active_demo",
+    company_id: activeOpsCompany.id,
+    deal_id: activeOpsDeal.id,
+    token: DEMO_PORTAL_TOKENS.active,
+    contact_email: "makoto@ibaraki-agri.example.jp",
+    contact_name: "常陸 誠",
+    step1_completed: true,
+    step2_completed: true,
+    step3_completed: true,
+    step4_completed: true,
+    step5_completed: true,
+    step6_completed: true,
+    documents: [
+      {
+        id: "doc_active_01",
+        category: "business_license",
+        fileName: "business_registry_ibaraki.pdf",
+        gcsPath:
+          "gs://sugukuru-visa-docs/portal_sess_active_demo/business_license_business_registry_ibaraki.pdf",
+        uploadedAt: nowIso,
+        status: "verified",
+      },
+      {
+        id: "doc_active_02",
+        category: "labor_agreement",
+        fileName: "labor_agreement_ibaraki.pdf",
+        gcsPath:
+          "gs://sugukuru-visa-docs/portal_sess_active_demo/labor_agreement_labor_agreement_ibaraki.pdf",
+        uploadedAt: nowIso,
+        status: "verified",
+      },
+      {
+        id: "doc_active_03",
+        category: "agriculture_council",
+        fileName: "agri_council_ibaraki.pdf",
+        gcsPath:
+          "gs://sugukuru-visa-docs/portal_sess_active_demo/agriculture_council_agri_council_ibaraki.pdf",
+        uploadedAt: nowIso,
+        status: "verified",
+      },
+    ],
+    explanation_confirmed_at: nowIso,
+    explanation_ip_address: "203.0.113.50",
+    explanation_pdf_gcs: `gs://sugukuru-visa-docs/portal_sess_active_demo/explanation_art36_${today}.pdf`,
+    signed_at: nowIso,
+    signer_name: "常陸 誠",
+    expires_at: expiresIso,
+    last_accessed_at: nowIso,
+  };
+  portalSessionsByToken.set(activeOpsSession.token, activeOpsSession);
+
+  sitesByCompany.set(activeOpsCompany.id, [
+    {
+      id: "site_portal_active_01",
+      company_id: activeOpsCompany.id,
+      site_name: "鉾田第1レタス選果センター・露地圃場",
+      address: "茨城県鉾田市塔ケ崎789-2",
+      supervisor_name: "常陸 誠",
+      supervisor_contact: "0291-33-4455",
+      complaint_handler_name: "常陸 真由美",
+      work_description: "露地レタス・さつまいもの定植・収穫・選果・予冷出荷作業",
+      working_hours: { start: "07:30", end: "16:30", break_minutes: 60 },
+      working_days: "月〜金（繁忙期シフト交代制）",
+      overtime_expected_hours: 15,
+    },
+  ]);
+
+  attendanceRulesByCompany.set(activeOpsCompany.id, {
+    id: "rule_portal_active_01",
+    company_id: activeOpsCompany.id,
+    method: "app",
+    method_details: "ジョブカン勤怠管理（GPS打刻）",
+    standard_start: "07:30",
+    standard_end: "16:30",
+    standard_break: 60,
+    standard_days_per_week: 5,
+    overtime_calculation: "1日8時間超",
+    night_premium_start: "22:00",
+    night_premium_end: "05:00",
+    report_method: "CSV自動出力 + 月末承認",
+    report_deadline: "翌月第2営業日 17:00",
+  });
+
+  patrolVisitsByCompany.set(activeOpsCompany.id, [
+    {
+      id: "patrol_ib_01",
+      company_id: activeOpsCompany.id,
+      visit_date: addCalendarDays(today, -22),
+      inspector_name: "ヨファ",
+      status: "completed",
+      summary: "初回受入後巡回訪問・安全衛生および宿舎設備点検完了。",
+      next_visit_due: addCalendarDays(today, 8),
+    },
+  ]);
+
+  filingsByCompany.set(activeOpsCompany.id, [
+    {
+      id: "filing_ib_dc_01",
+      company_id: activeOpsCompany.id,
+      case_type: "dispatch_change",
+      cohort_label: "茨城レタス班 (3名)",
+      trigger_date: addCalendarDays(today, -9),
+      deadline: addCalendarDays(today, 5),
+      step: "PREPARING",
+      note: "宮崎冬ピーマン班からの季節リレー異動に伴う派遣先変更随時届出（14日以内）。",
+    },
+    {
+      id: "filing_ib_rn_01",
+      company_id: activeOpsCompany.id,
+      case_type: "renewal",
+      cohort_label: "茨城さつまいも班 (2名)",
+      trigger_date: addCalendarDays(today, -15),
+      deadline: addCalendarDays(today, 62),
+      step: "PENDING",
+      note: "在留期間更新許可申請（OSASオンライン申請準備中）。",
+    },
+  ]);
+
   return {
     companies,
     sitesByCompany,
@@ -876,7 +1149,12 @@ export class Phase3Zone1Store {
     const deal = state.deals.get(proposal.deal_id);
     if (!company || !deal) return null;
 
-    const minWage2026Yen = getPrefectureMinWage2026(proposal.prefecture) ?? 1085;
+    const minWage2026Yen = getPrefectureMinWage2026(proposal.prefecture);
+    if (minWage2026Yen === null) {
+      throw new Phase3ValidationError(
+        `対象都道府県「${proposal.prefecture}」の令和8年度地域別最低賃金データが確認できません。`,
+      );
+    }
     const minWageEvaluation = evaluateMinWageCompliance(
       proposal.hourly_rate_yen,
       minWage2026Yen,
@@ -894,6 +1172,7 @@ export class Phase3Zone1Store {
 
   /**
    * Updates live terms on a proposal room and syncs `companies` + `deals.expected_revenue`.
+   * Rejects mutations on already-accepted proposals (HTTP 409) and validates PII BEFORE writing.
    */
   async updateProposalTerms(
     token: string,
@@ -905,6 +1184,13 @@ export class Phase3Zone1Store {
       throw new Phase3NotFoundError(`提案ルーム「${token}」が見つかりません。`);
     }
 
+    // C2: Immutability after proposal acceptance
+    if (proposal.status === "accepted") {
+      throw new Phase3ConflictError(
+        "基本合意済みの提案条件は変更できません。条件を変更する場合は新しい提案ルームを発行してください。",
+      );
+    }
+
     const parsed = ProposalTermsPatchSchema.safeParse(rawPatch);
     if (!parsed.success) {
       throw new Phase3ValidationError(
@@ -913,36 +1199,56 @@ export class Phase3Zone1Store {
     }
     const patch = parsed.data;
 
+    // H3: Zero-PII check BEFORE mutating Zone 1 store (prevent write-before-check poisoning)
+    const patchPiiCheck = containsPiiInValue(patch);
+    if (patchPiiCheck.detected) {
+      throw new ZeroPiiViolationError(
+        patchPiiCheck.reason ?? "提案条件パッチに個人情報（PII）が含まれているため更新を拒否しました。",
+        patchPiiCheck.pattern,
+      );
+    }
+
     const company = state.companies.get(proposal.company_id);
     const deal = state.deals.get(proposal.deal_id);
     if (!company || !deal) {
       throw new Phase3NotFoundError("提案に紐づく取引先または商談が見つかりません。");
     }
 
-    if (patch.requestedCount !== undefined) {
-      proposal.requested_count = patch.requestedCount;
-      deal.requested_count = patch.requestedCount;
-    }
-    if (patch.hourlyRateYen !== undefined) {
-      proposal.hourly_rate_yen = Math.round(patch.hourlyRateYen);
-      company.hourly_rate = proposal.hourly_rate_yen;
-    }
-    if (patch.expectedAnnualStandbyDays !== undefined) {
-      proposal.expected_annual_standby_days = Math.round(patch.expectedAnnualStandbyDays);
-    }
-    if (patch.targetNetMarginRate !== undefined) {
-      proposal.target_net_margin_rate = patch.targetNetMarginRate;
-    }
-    if (patch.targetStartDate !== undefined) {
-      proposal.target_start_date = patch.targetStartDate;
-    }
-    if (patch.cropTypes !== undefined) {
-      proposal.crop_types = [...patch.cropTypes];
-      company.crop_types = [...patch.cropTypes];
-    }
-    if (patch.recommendedTrack !== undefined) {
-      proposal.recommended_track = patch.recommendedTrack;
-    }
+    // Build candidate proposal and verify full Zero-PII airlock BEFORE mutating state
+    const nextRequestedCount = patch.requestedCount ?? proposal.requested_count;
+    const nextHourlyRate =
+      patch.hourlyRateYen !== undefined ? Math.round(patch.hourlyRateYen) : proposal.hourly_rate_yen;
+    const nextStandbyDays =
+      patch.expectedAnnualStandbyDays !== undefined
+        ? Math.round(patch.expectedAnnualStandbyDays)
+        : proposal.expected_annual_standby_days;
+    const nextTargetMargin = patch.targetNetMarginRate ?? proposal.target_net_margin_rate;
+    const nextTargetStartDate = patch.targetStartDate ?? proposal.target_start_date;
+    const nextCropTypes = patch.cropTypes !== undefined ? [...patch.cropTypes] : proposal.crop_types;
+    const nextRecommendedTrack = patch.recommendedTrack ?? proposal.recommended_track;
+
+    buildAnonymousIntelArgs({
+      prefecture: proposal.prefecture,
+      municipality: proposal.municipality,
+      crop_types: nextCropTypes,
+      requested_count: nextRequestedCount,
+      hourly_rate_yen: nextHourlyRate,
+      target_net_margin_rate: nextTargetMargin,
+      expected_annual_standby_days: nextStandbyDays,
+      target_start_date: nextTargetStartDate,
+    });
+
+    // Apply validated mutations atomically
+    proposal.requested_count = nextRequestedCount;
+    deal.requested_count = nextRequestedCount;
+    proposal.hourly_rate_yen = nextHourlyRate;
+    company.hourly_rate = nextHourlyRate;
+    proposal.expected_annual_standby_days = nextStandbyDays;
+    proposal.target_net_margin_rate = nextTargetMargin;
+    proposal.target_start_date = nextTargetStartDate;
+    proposal.crop_types = nextCropTypes;
+    company.crop_types = [...nextCropTypes];
+    proposal.recommended_track = nextRecommendedTrack;
 
     if (patch.billingRateYen !== undefined) {
       proposal.billing_rate_yen = Math.round(patch.billingRateYen);
@@ -963,7 +1269,7 @@ export class Phase3Zone1Store {
       proposal.billing_rate_yen * STANDARD_MONTHLY_BILLABLE_HOURS * proposal.requested_count,
     );
 
-    if (getPersistenceMode() === "supabase") {
+    if (getPersistenceMode() === "memory_with_supabase_sync") {
       await Promise.all([
         syncSupabaseTable("companies", company as unknown as Record<string, unknown>),
         syncSupabaseTable("deals", deal as unknown as Record<string, unknown>),
@@ -979,15 +1285,15 @@ export class Phase3Zone1Store {
 
   /**
    * Accepts proposal terms:
-   * - Enforces hard FY2026 regional minimum wage check (`MinWageViolationError` -> 422).
+   * - Enforces C2 transition guard (only from `lead | proposal | negotiation`, rejects already-accepted -> 409).
+   * - Enforces M3 fail-closed authoritative FY2026 regional minimum wage check (`MinWageViolationError` -> 422).
    * - Transitions `deals.stage` -> `"agreement"`.
-   * - Auto-creates `client_portal_sessions` and returns the new `portalToken`.
+   * - Auto-creates `client_portal_sessions` with 192-bit token & 128-bit session ID.
    */
   async acceptProposalTerms(
     token: string,
     params: {
       acceptedBy: string;
-      minWage2026Yen?: number;
       contactEmail?: string;
     },
   ): Promise<AcceptProposalResult> {
@@ -997,112 +1303,125 @@ export class Phase3Zone1Store {
       throw new Phase3NotFoundError(`提案ルーム「${token}」が見つかりません。`);
     }
 
-    const acceptedBy = params.acceptedBy?.trim() ?? "";
-    if (!acceptedBy) {
-      throw new Phase3ValidationError("合意担当者名（acceptedBy）は必須です。");
-    }
-
     const company = state.companies.get(proposal.company_id);
     const deal = state.deals.get(proposal.deal_id);
     if (!company || !deal) {
       throw new Phase3NotFoundError("提案に紐づく取引先または商談が見つかりません。");
     }
 
-    const authoritativeMinWage = getPrefectureMinWage2026(proposal.prefecture) ?? 0;
-    const effectiveMinWage = Math.max(params.minWage2026Yen ?? 0, authoritativeMinWage);
+    // C2: Prevent duplicate acceptance / stage regression beyond "agreement"
+    if (proposal.status === "accepted") {
+      throw new Phase3ConflictError(
+        "この提案ルームはすでに基本合意済みです（合意日時・担当者および商談ステージは上書きできません）。",
+      );
+    }
+    if (!ACCEPTABLE_DEAL_STAGES.has(deal.stage)) {
+      throw new Phase3ConflictError(
+        `現在の商談ステージ（${deal.stage}）からは基本合意へ遷移できません（許可ステージ: lead / proposal / negotiation）。`,
+      );
+    }
+
+    const acceptedBy = assertMaxLength(params.acceptedBy ?? "", 120, "合意担当者名");
+    if (!acceptedBy) {
+      throw new Phase3ValidationError("合意担当者名（acceptedBy）は必須です。");
+    }
+
+    // M3: Authoritative fail-closed FY2026 regional minimum wage lookup
+    const authoritativeMinWage = getPrefectureMinWage2026(proposal.prefecture);
+    if (authoritativeMinWage === null) {
+      throw new Phase3ValidationError(
+        `対象都道府県「${proposal.prefecture}」の令和8年度地域別最低賃金データが取得できないため、基本合意を実行できません。`,
+      );
+    }
 
     // HARD STATUTORY BLOCK: FY2026 Regional Minimum Wage Violation
-    if (proposal.hourly_rate_yen < effectiveMinWage) {
+    if (proposal.hourly_rate_yen < authoritativeMinWage) {
       throw new MinWageViolationError({
         prefecture: proposal.prefecture,
         hourlyRateYen: proposal.hourly_rate_yen,
-        minWage2026Yen: effectiveMinWage,
+        minWage2026Yen: authoritativeMinWage,
       });
     }
 
     const acceptedAt = new Date().toISOString();
+    const todayJst = getTodayJstYmd();
     proposal.status = "accepted";
     proposal.accepted_at = acceptedAt;
     proposal.accepted_by = acceptedBy;
 
     deal.stage = "agreement";
-    deal.activities.push({
-      date: acceptedAt.slice(0, 10),
+    appendDealActivity(deal, {
+      date: todayJst,
       type: "agreement",
       content: `${acceptedBy}様よりB2Bライブ提案条件（${proposal.requested_count}名・時給${proposal.hourly_rate_yen}円・請求単価${proposal.billing_rate_yen}円）の基本合意を受領。`,
     });
 
-    // Reuse existing portal session if already issued, otherwise create a fresh one
-    let session: ClientPortalSession | undefined;
-    if (proposal.portal_token) {
-      session = state.portalSessionsByToken.get(proposal.portal_token);
+    // Prune expired sessions before inserting new session
+    pruneExpiredPortalSessions(state);
+
+    // H1: High-entropy portal token (192 bits) & session ID (128 bits)
+    const portalToken = `portal_${randomBytes(24).toString("base64url")}`;
+    const sessionId = `portal_sess_${randomBytes(16).toString("hex")}`;
+    const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+
+    const session: ClientPortalSession = {
+      id: sessionId,
+      company_id: company.id,
+      deal_id: deal.id,
+      token: portalToken,
+      contact_email: params.contactEmail?.trim() || company.email,
+      contact_name: acceptedBy,
+      step1_completed: false,
+      step2_completed: false,
+      step3_completed: false,
+      step4_completed: false,
+      step5_completed: false,
+      step6_completed: false,
+      documents: [],
+      explanation_confirmed_at: null,
+      explanation_ip_address: null,
+      explanation_pdf_gcs: null,
+      signed_at: null,
+      signer_name: null,
+      expires_at: expiresAt,
+      last_accessed_at: acceptedAt,
+    };
+    state.portalSessionsByToken.set(portalToken, session);
+    proposal.portal_token = portalToken;
+    deal.portal_session_id = session.id;
+    deal.portal_progress = 0;
+
+    // Ensure site, attendance rule, and initial patrol/filing lists exist
+    ensureDefaultSiteAndRule(state, company);
+    if (!state.patrolVisitsByCompany.has(company.id)) {
+      state.patrolVisitsByCompany.set(company.id, [
+        {
+          id: `patrol_init_${randomUUID().slice(0, 6)}`,
+          company_id: company.id,
+          visit_date: addCalendarDays(todayJst, 14),
+          inspector_name: "ヨファ",
+          status: "scheduled",
+          summary: "受入開始前 初回巡回訪問・安全衛生確認予定。",
+          next_visit_due: addCalendarDays(todayJst, 30),
+        },
+      ]);
+    }
+    if (!state.filingsByCompany.has(company.id)) {
+      state.filingsByCompany.set(company.id, [
+        {
+          id: `filing_init_${randomUUID().slice(0, 6)}`,
+          company_id: company.id,
+          case_type: proposal.recommended_track === "lombok_lpk" ? "coe" : "change",
+          cohort_label: `${proposal.prefecture}${proposal.crop_types[0] ?? "農業"}班 (${proposal.requested_count}名)`,
+          trigger_date: todayJst,
+          deadline: addCalendarDays(proposal.target_start_date, -30),
+          step: "PREPARING",
+          note: "基本合意に伴う受入入管申請準備。",
+        },
+      ]);
     }
 
-    if (!session) {
-      const portalToken = `portal_${randomUUID().replace(/-/g, "").slice(0, 12)}`;
-      const sessionId = `portal_sess_${randomUUID().replace(/-/g, "").slice(0, 10)}`;
-      const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
-
-      session = {
-        id: sessionId,
-        company_id: company.id,
-        deal_id: deal.id,
-        token: portalToken,
-        contact_email: params.contactEmail?.trim() || company.email,
-        contact_name: acceptedBy,
-        step1_completed: false,
-        step2_completed: false,
-        step3_completed: false,
-        step4_completed: false,
-        step5_completed: false,
-        step6_completed: false,
-        documents: [],
-        explanation_confirmed_at: null,
-        explanation_ip_address: null,
-        explanation_pdf_gcs: null,
-        signed_at: null,
-        signer_name: null,
-        expires_at: expiresAt,
-        last_accessed_at: acceptedAt,
-      };
-      state.portalSessionsByToken.set(portalToken, session);
-      proposal.portal_token = portalToken;
-      deal.portal_session_id = session.id;
-      deal.portal_progress = 0;
-
-      // Ensure site, attendance rule, and initial patrol/filing lists exist
-      ensureDefaultSiteAndRule(state, company);
-      if (!state.patrolVisitsByCompany.has(company.id)) {
-        state.patrolVisitsByCompany.set(company.id, [
-          {
-            id: `patrol_init_${randomUUID().slice(0, 6)}`,
-            company_id: company.id,
-            visit_date: addCalendarDays(acceptedAt.slice(0, 10), 14),
-            inspector_name: "ヨファ",
-            status: "scheduled",
-            summary: "受入開始前 初回巡回訪問・安全衛生確認予定。",
-            next_visit_due: addCalendarDays(acceptedAt.slice(0, 10), 30),
-          },
-        ]);
-      }
-      if (!state.filingsByCompany.has(company.id)) {
-        state.filingsByCompany.set(company.id, [
-          {
-            id: `filing_init_${randomUUID().slice(0, 6)}`,
-            company_id: company.id,
-            case_type:
-              proposal.recommended_track === "lombok_lpk" ? "coe" : "change",
-            cohort_label: `${proposal.prefecture}${proposal.crop_types[0] ?? "農業"}班 (${proposal.requested_count}名)`,
-            trigger_date: acceptedAt.slice(0, 10),
-            deadline: addCalendarDays(proposal.target_start_date, -30),
-            step: "PREPARING",
-            note: "基本合意に伴う受入入管申請準備。",
-          },
-        ]);
-      }
-    }
-
-    if (getPersistenceMode() === "supabase") {
+    if (getPersistenceMode() === "memory_with_supabase_sync") {
       await Promise.all([
         syncSupabaseTable("deals", deal as unknown as Record<string, unknown>),
         syncSupabaseTable(
@@ -1129,11 +1448,14 @@ export class Phase3Zone1Store {
    */
   async getPortalBundle(token: string): Promise<PortalBundle | null> {
     const state = getStoreState();
-    const session = state.portalSessionsByToken.get(token.trim());
-    if (!session) return null;
-
-    if (new Date(session.expires_at).getTime() < Date.now()) {
-      return null;
+    let session: ClientPortalSession;
+    try {
+      session = requireActivePortalSession(state, token);
+    } catch (err) {
+      if (err instanceof Phase3NotFoundError) {
+        return null;
+      }
+      throw err;
     }
 
     session.last_accessed_at = new Date().toISOString();
@@ -1142,25 +1464,21 @@ export class Phase3Zone1Store {
 
   /**
    * Updates onboarding Step 1–6 on a client portal session:
-   * - Updates `step1_completed`..`step6_completed`
-   * - Recalculates `deals.portal_progress = Math.round(completedCount / 6 * 100)`
-   * - Stamps `explanation_confirmed_at` + `explanation_ip_address` on Step 4
-   * - Advances `deals.stage` -> `"preparation"` & `company.portal_completed = true` on Step 6
+   * - Enforces session expiry via `requireActivePortalSession`
+   * - Locks Steps 1–6 once `step6_completed === true` (C4)
+   * - Enforces server-side Step 3 GCS path construction, category allowlist, forced `status: "uploaded"`,
+   *   and all 3 mandatory document categories before `step3_completed = true` (C4)
+   * - Makes Step 4 audit stamps immutable once recorded and validates IP with `node:net` `isIP` (C4, H2)
+   * - Strictly requires Steps 1–5 + Step 4 audit + `threeDocsPreview.readyToIssue` before Step 6 (C1)
    */
   async updatePortalStep(
     token: string,
     step: PortalStepNumber,
     payload: Record<string, unknown>,
-    clientIp = "127.0.0.1",
+    clientIp = "unknown",
   ): Promise<PortalBundle> {
     const state = getStoreState();
-    const session = state.portalSessionsByToken.get(token.trim());
-    if (!session) {
-      throw new Phase3NotFoundError(`ポータルセッション「${token}」が見つかりません。`);
-    }
-    if (new Date(session.expires_at).getTime() < Date.now()) {
-      throw new Phase3NotFoundError("ポータルセッションの有効期限が切れています。");
-    }
+    const session = requireActivePortalSession(state, token);
 
     const company = state.companies.get(session.company_id);
     const deal = state.deals.get(session.deal_id);
@@ -1168,8 +1486,16 @@ export class Phase3Zone1Store {
       throw new Phase3NotFoundError("ポータルに紐づく取引先または商談が見つかりません。");
     }
 
+    // C4: Post-sign immutability — lock all onboarding Steps 1–6 once Step 6 is signed
+    if (session.step6_completed || session.signed_at !== null) {
+      throw new Phase3ConflictError(
+        "電子署名（Step 6）完了済みのポータルは改ざん防止のため変更できません。",
+      );
+    }
+
     const { sites, rule } = ensureDefaultSiteAndRule(state, company);
     const nowIso = new Date().toISOString();
+    const todayJst = getTodayJstYmd();
     session.last_accessed_at = nowIso;
 
     let simulationOverrides:
@@ -1189,42 +1515,70 @@ export class Phase3Zone1Store {
             corpCheck.error ?? "法人番号（13桁）の形式またはチェックデジットが不正です。",
           );
         }
-        company.corporate_number = corpCheck.normalized;
 
-        if (typeof payload.name === "string" && payload.name.trim()) {
-          company.name = payload.name.trim();
-        }
-        if (typeof payload.name_kana === "string") {
-          company.name_kana = payload.name_kana.trim();
-        }
-        if (typeof payload.representative === "string" && payload.representative.trim()) {
-          company.representative = payload.representative.trim();
-        }
-        if (typeof payload.address === "string" && payload.address.trim()) {
-          company.address = payload.address.trim();
-        }
-        if (typeof payload.phone === "string" && payload.phone.trim()) {
-          company.phone = payload.phone.trim();
-        }
+        const nextName =
+          typeof payload.name === "string" && payload.name.trim()
+            ? assertMaxLength(payload.name, 120, "企業名")
+            : company.name;
+        const nextNameKana =
+          typeof payload.name_kana === "string"
+            ? assertMaxLength(payload.name_kana, 160, "企業名フリガナ")
+            : company.name_kana;
+        const nextRep =
+          typeof payload.representative === "string" && payload.representative.trim()
+            ? assertMaxLength(payload.representative, 80, "代表者名")
+            : company.representative;
+        const nextAddress =
+          typeof payload.address === "string" && payload.address.trim()
+            ? assertMaxLength(payload.address, 250, "本社所在地")
+            : company.address;
+        const nextPhone =
+          typeof payload.phone === "string" && payload.phone.trim()
+            ? assertMaxLength(payload.phone, 32, "電話番号")
+            : company.phone;
+        let nextEmail = company.email;
         if (typeof payload.email === "string" && payload.email.trim()) {
-          if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payload.email.trim())) {
+          const candidateEmail = assertMaxLength(payload.email, 254, "メールアドレス");
+          if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(candidateEmail)) {
             throw new Phase3ValidationError("有効なメールアドレスを入力してください。");
           }
-          company.email = payload.email.trim();
+          nextEmail = candidateEmail;
         }
-        if (typeof payload.payment_terms === "string" && payload.payment_terms.trim()) {
-          company.payment_terms = payload.payment_terms.trim();
-        }
-        if (typeof payload.contact_name === "string" && payload.contact_name.trim()) {
-          session.contact_name = payload.contact_name.trim();
-        }
+        const nextPaymentTerms =
+          typeof payload.payment_terms === "string" && payload.payment_terms.trim()
+            ? assertMaxLength(payload.payment_terms, 120, "支払条件")
+            : company.payment_terms;
+        const nextContactName =
+          typeof payload.contact_name === "string" && payload.contact_name.trim()
+            ? assertMaxLength(payload.contact_name, 80, "担当者名")
+            : session.contact_name;
+        let nextContactEmail = session.contact_email;
         if (typeof payload.contact_email === "string" && payload.contact_email.trim()) {
-          session.contact_email = payload.contact_email.trim();
+          const candidateContactEmail = assertMaxLength(
+            payload.contact_email,
+            254,
+            "担当者メールアドレス",
+          );
+          if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(candidateContactEmail)) {
+            throw new Phase3ValidationError("有効な担当者メールアドレスを入力してください。");
+          }
+          nextContactEmail = candidateContactEmail;
         }
 
-        if (!company.name || !company.representative || !company.address) {
+        if (!nextName || !nextRep || !nextAddress) {
           throw new Phase3ValidationError("企業名・代表者名・所在地は必須です。");
         }
+
+        company.corporate_number = corpCheck.normalized;
+        company.name = nextName;
+        company.name_kana = nextNameKana;
+        company.representative = nextRep;
+        company.address = nextAddress;
+        company.phone = nextPhone;
+        company.email = nextEmail;
+        company.payment_terms = nextPaymentTerms;
+        session.contact_name = nextContactName;
+        session.contact_email = nextContactEmail;
         session.step1_completed = true;
         break;
       }
@@ -1235,69 +1589,119 @@ export class Phase3Zone1Store {
         const site =
           (targetSiteId ? sites.find((s) => s.id === targetSiteId) : sites[0]) ?? sites[0];
 
-        if (typeof payload.site_name === "string") site.site_name = payload.site_name.trim();
-        if (typeof payload.address === "string") site.address = payload.address.trim();
-        if (typeof payload.supervisor_name === "string") {
-          site.supervisor_name = payload.supervisor_name.trim();
+        const nextSiteName =
+          typeof payload.site_name === "string"
+            ? assertMaxLength(payload.site_name, 120, "事業所名")
+            : site.site_name;
+        const nextAddress =
+          typeof payload.address === "string"
+            ? assertMaxLength(payload.address, 250, "事業所所在地")
+            : site.address;
+        const nextSupervisorName =
+          typeof payload.supervisor_name === "string"
+            ? assertMaxLength(payload.supervisor_name, 80, "指揮命令者")
+            : site.supervisor_name;
+        const nextSupervisorContact =
+          typeof payload.supervisor_contact === "string"
+            ? assertMaxLength(payload.supervisor_contact, 64, "指揮命令者連絡先")
+            : site.supervisor_contact;
+        const nextComplaintHandler =
+          typeof payload.complaint_handler_name === "string"
+            ? assertMaxLength(payload.complaint_handler_name, 80, "苦情申出先")
+            : site.complaint_handler_name;
+        const nextWorkDescription =
+          typeof payload.work_description === "string"
+            ? assertMaxLength(payload.work_description, 500, "業務内容")
+            : site.work_description;
+        const nextWorkingDays =
+          typeof payload.working_days === "string"
+            ? assertMaxLength(payload.working_days, 120, "就業日")
+            : site.working_days;
+
+        let nextOvertimeExpected = site.overtime_expected_hours;
+        if (payload.overtime_expected_hours !== undefined) {
+          if (
+            typeof payload.overtime_expected_hours !== "number" ||
+            !Number.isFinite(payload.overtime_expected_hours) ||
+            payload.overtime_expected_hours < 0 ||
+            payload.overtime_expected_hours > 120
+          ) {
+            throw new Phase3ValidationError("想定残業時間は0〜120時間の範囲で指定してください。");
+          }
+          nextOvertimeExpected = Math.round(payload.overtime_expected_hours);
         }
-        if (typeof payload.supervisor_contact === "string") {
-          site.supervisor_contact = payload.supervisor_contact.trim();
-        }
-        if (typeof payload.complaint_handler_name === "string") {
-          site.complaint_handler_name = payload.complaint_handler_name.trim();
-        }
-        if (typeof payload.work_description === "string") {
-          site.work_description = payload.work_description.trim();
-        }
-        if (typeof payload.working_days === "string") {
-          site.working_days = payload.working_days.trim();
-        }
-        if (
-          typeof payload.overtime_expected_hours === "number" &&
-          Number.isFinite(payload.overtime_expected_hours) &&
-          payload.overtime_expected_hours >= 0
-        ) {
-          site.overtime_expected_hours = Math.round(payload.overtime_expected_hours);
-        }
+
+        let nextStart = site.working_hours.start;
+        let nextEnd = site.working_hours.end;
+        let nextBreak = site.working_hours.break_minutes;
         if (
           payload.working_hours &&
           typeof payload.working_hours === "object" &&
           !Array.isArray(payload.working_hours)
         ) {
           const wh = payload.working_hours as Record<string, unknown>;
-          if (typeof wh.start === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(wh.start)) {
-            site.working_hours.start = wh.start;
+          if (typeof wh.start === "string") {
+            if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(wh.start)) {
+              throw new Phase3ValidationError("始業時刻は HH:MM 形式で入力してください。");
+            }
+            nextStart = wh.start;
           }
-          if (typeof wh.end === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(wh.end)) {
-            site.working_hours.end = wh.end;
+          if (typeof wh.end === "string") {
+            if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(wh.end)) {
+              throw new Phase3ValidationError("終業時刻は HH:MM 形式で入力してください。");
+            }
+            nextEnd = wh.end;
           }
-          if (
-            typeof wh.break_minutes === "number" &&
-            Number.isFinite(wh.break_minutes) &&
-            wh.break_minutes >= 0
-          ) {
-            site.working_hours.break_minutes = Math.round(wh.break_minutes);
+          if (wh.break_minutes !== undefined) {
+            if (
+              typeof wh.break_minutes !== "number" ||
+              !Number.isFinite(wh.break_minutes) ||
+              wh.break_minutes < 0 ||
+              wh.break_minutes > 240
+            ) {
+              throw new Phase3ValidationError("休憩時間は0〜240分の範囲で指定してください。");
+            }
+            nextBreak = Math.round(wh.break_minutes);
           }
         }
 
         if (
-          !site.site_name ||
-          !site.supervisor_name ||
-          !site.complaint_handler_name ||
-          !site.work_description
+          !nextSiteName ||
+          !nextSupervisorName ||
+          !nextComplaintHandler ||
+          !nextWorkDescription
         ) {
           throw new Phase3ValidationError(
             "事業所名・指揮命令者・苦情申出先・業務内容は労働者派遣法上の必須項目です。",
           );
         }
+
+        site.site_name = nextSiteName;
+        site.address = nextAddress;
+        site.supervisor_name = nextSupervisorName;
+        site.supervisor_contact = nextSupervisorContact;
+        site.complaint_handler_name = nextComplaintHandler;
+        site.work_description = nextWorkDescription;
+        site.working_days = nextWorkingDays;
+        site.overtime_expected_hours = nextOvertimeExpected;
+        site.working_hours = {
+          start: nextStart,
+          end: nextEnd,
+          break_minutes: nextBreak,
+        };
         session.step2_completed = true;
         break;
       }
 
       case 3: {
-        // Step 3: 必要書類アップロード（gs://sugukuru-visa-docs/{sessionId}/...）
+        // Step 3: 必要書類アップロード（厳格なカテゴリ許可リスト・GCSパスサーバ生成・status強制uploaded）
         const incomingList: Array<Record<string, unknown>> = [];
         if (Array.isArray(payload.documents)) {
+          if (payload.documents.length > MAX_PORTAL_DOCUMENTS) {
+            throw new Phase3ValidationError(
+              `一度に登録できる書類数は最大${MAX_PORTAL_DOCUMENTS}件です。`,
+            );
+          }
           for (const item of payload.documents) {
             if (item && typeof item === "object" && !Array.isArray(item)) {
               incomingList.push(item as Record<string, unknown>);
@@ -1316,58 +1720,113 @@ export class Phase3Zone1Store {
           incomingList.push(payload);
         }
 
+        const preparedDocs: PortalDocumentRecord[] = [];
         for (const item of incomingList) {
-          const category =
-            typeof item.category === "string" && item.category.trim()
-              ? item.category.trim()
-              : "general";
-          const fileName =
-            typeof item.fileName === "string" && item.fileName.trim()
-              ? item.fileName.trim()
-              : "";
-          if (!fileName) continue;
+          const rawCategory =
+            typeof item.category === "string" ? item.category.trim() : "general";
+          const parsedCategory = PortalDocumentCategorySchema.safeParse(rawCategory);
+          if (!parsedCategory.success) {
+            throw new Phase3ValidationError(
+              `許可されていない書類カテゴリです: "${rawCategory}"（許可値: business_license / labor_agreement / agriculture_council / general）`,
+            );
+          }
+          const category = parsedCategory.data;
 
-          const safeFileName = fileName.replace(/[^A-Za-z0-9._\-\u3040-\u30ff\u4e00-\u9faf]/g, "_");
-          const gcsPath =
-            typeof item.gcsPath === "string" && item.gcsPath.startsWith("gs://")
-              ? item.gcsPath
-              : `gs://sugukuru-visa-docs/${session.id}/${category}_${safeFileName}`;
+          const rawFileName =
+            typeof item.fileName === "string" ? item.fileName.trim() : "";
+          if (!rawFileName) {
+            throw new Phase3ValidationError("書類ファイル名（fileName）は必須です。");
+          }
+          if (rawFileName.length > 120) {
+            throw new Phase3ValidationError("書類ファイル名は120文字以内で指定してください。");
+          }
+          // C4: Block path traversal attempts strictly before sanitization
+          if (
+            rawFileName.includes("..") ||
+            rawFileName.includes("/") ||
+            rawFileName.includes("\\") ||
+            rawFileName.startsWith(".")
+          ) {
+            throw new Phase3ValidationError(
+              `不正なファイル名（パストラバーサル文字を含む）は登録できません: "${rawFileName}"`,
+            );
+          }
 
-          const docRecord: PortalDocumentRecord = {
-            id:
-              typeof item.id === "string" && item.id.trim()
-                ? item.id.trim()
-                : `doc_${randomUUID().slice(0, 8)}`,
+          const safeFileName = rawFileName.replace(
+            /[^A-Za-z0-9._\-\u3040-\u30ff\u4e00-\u9faf]/g,
+            "_",
+          );
+          if (!safeFileName || safeFileName === "." || safeFileName === "..") {
+            throw new Phase3ValidationError("有効な書類ファイル名を指定してください。");
+          }
+
+          // C4: ALWAYS construct GCS path strictly server-side (ignore client-provided gcsPath)
+          const gcsPath = `gs://sugukuru-visa-docs/${session.id}/${category}_${safeFileName}`;
+
+          // C4: ALWAYS force status = "uploaded" server-side (prevent self-verification)
+          preparedDocs.push({
+            id: `doc_${randomUUID().slice(0, 8)}`,
             category,
             fileName: safeFileName,
             gcsPath,
             uploadedAt: nowIso,
-            status: item.status === "verified" ? "verified" : "uploaded",
-          };
+            status: "uploaded",
+          });
+        }
 
-          const existingIdx = session.documents.findIndex(
+        // Apply prepared docs with cap check
+        const nextDocs = [...session.documents];
+        for (const docRecord of preparedDocs) {
+          const existingIdx = nextDocs.findIndex(
             (d) => d.category === docRecord.category && d.fileName === docRecord.fileName,
           );
           if (existingIdx >= 0) {
-            session.documents[existingIdx] = docRecord;
+            nextDocs[existingIdx] = docRecord;
           } else {
-            session.documents.push(docRecord);
+            if (nextDocs.length >= MAX_PORTAL_DOCUMENTS) {
+              throw new Phase3ValidationError(
+                `保管可能な書類数の上限（${MAX_PORTAL_DOCUMENTS}件）を超えています。`,
+              );
+            }
+            nextDocs.push(docRecord);
           }
         }
 
-        if (session.documents.length === 0) {
+        if (nextDocs.length === 0) {
           throw new Phase3ValidationError(
-            "必要書類（事業許可証・労使協定・協議会加入証等）を1件以上アップロードしてください。",
+            "必要書類（事業許可証・労使協定・農業特定技能協議会加入証）をアップロードしてください。",
           );
         }
 
+        const uploadedCategories = new Set(nextDocs.map((d) => d.category));
+        const missingRequiredCategories = REQUIRED_PORTAL_DOCUMENT_CATEGORIES.filter(
+          (cat) => !uploadedCategories.has(cat),
+        );
+
+        // Save uploaded docs first; require all 3 mandatory categories to complete Step 3
+        session.documents = nextDocs;
         if (payload.markComplete !== false) {
+          if (missingRequiredCategories.length > 0) {
+            const labels = missingRequiredCategories
+              .map((cat) => REQUIRED_DOC_CATEGORY_LABELS[cat])
+              .join("・");
+            throw new Phase3ValidationError(
+              `Step 3 を完了するには必須3書類すべての提出が必要です（未提出: ${labels}）。`,
+            );
+          }
           session.step3_completed = true;
         }
         break;
       }
 
       case 4: {
+        // C4: Step 4 audit stamps are immutable once recorded
+        if (session.step4_completed || session.explanation_confirmed_at !== null) {
+          throw new Phase3ConflictError(
+            "Step 4（労働者派遣法第36条重要事項説明）の確認証跡はすでに記録済みのため上書きできません。",
+          );
+        }
+
         // Step 4: 重要事項説明確認（労働者派遣法第36条・第23条第5項・第30条の4・協議会加入）
         const confirmedAll = payload.confirmedAll === true;
         const confirmedAllFour =
@@ -1382,18 +1841,12 @@ export class Phase3Zone1Store {
           );
         }
 
-        const normalizedIp =
-          typeof clientIp === "string" && clientIp.trim()
-            ? clientIp.split(",")[0].trim()
-            : "127.0.0.1";
+        const normalizedIp = normalizeClientIp(clientIp);
 
         session.explanation_confirmed_at = nowIso;
         session.explanation_ip_address = normalizedIp;
-        session.explanation_pdf_gcs =
-          typeof payload.explanationPdfGcs === "string" &&
-          payload.explanationPdfGcs.startsWith("gs://")
-            ? payload.explanationPdfGcs
-            : `gs://sugukuru-visa-docs/${session.id}/explanation_art36_${nowIso.slice(0, 10)}.pdf`;
+        // C4: Ignore any client-provided explanationPdfGcs; always generate server-side
+        session.explanation_pdf_gcs = `gs://sugukuru-visa-docs/${session.id}/explanation_art36_${todayJst}.pdf`;
         session.step4_completed = true;
         break;
       }
@@ -1408,33 +1861,44 @@ export class Phase3Zone1Store {
           rule.method = parsedMethod.data;
         }
         if (typeof payload.method_details === "string") {
-          rule.method_details = payload.method_details.trim();
+          rule.method_details = assertMaxLength(
+            payload.method_details,
+            200,
+            "打刻機器・アプリ詳細",
+          );
         }
-        if (
-          typeof payload.standard_start === "string" &&
-          /^([01]\d|2[0-3]):[0-5]\d$/.test(payload.standard_start)
-        ) {
+        if (typeof payload.standard_start === "string") {
+          if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(payload.standard_start)) {
+            throw new Phase3ValidationError("標準始業時刻は HH:MM 形式で入力してください。");
+          }
           rule.standard_start = payload.standard_start;
         }
-        if (
-          typeof payload.standard_end === "string" &&
-          /^([01]\d|2[0-3]):[0-5]\d$/.test(payload.standard_end)
-        ) {
+        if (typeof payload.standard_end === "string") {
+          if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(payload.standard_end)) {
+            throw new Phase3ValidationError("標準終業時刻は HH:MM 形式で入力してください。");
+          }
           rule.standard_end = payload.standard_end;
         }
-        if (
-          typeof payload.standard_break === "number" &&
-          Number.isFinite(payload.standard_break) &&
-          payload.standard_break >= 0
-        ) {
+        if (payload.standard_break !== undefined) {
+          if (
+            typeof payload.standard_break !== "number" ||
+            !Number.isFinite(payload.standard_break) ||
+            payload.standard_break < 0 ||
+            payload.standard_break > 240
+          ) {
+            throw new Phase3ValidationError("標準休憩時間は0〜240分の範囲で指定してください。");
+          }
           rule.standard_break = Math.round(payload.standard_break);
         }
-        if (
-          typeof payload.standard_days_per_week === "number" &&
-          Number.isFinite(payload.standard_days_per_week) &&
-          payload.standard_days_per_week >= 1 &&
-          payload.standard_days_per_week <= 7
-        ) {
+        if (payload.standard_days_per_week !== undefined) {
+          if (
+            typeof payload.standard_days_per_week !== "number" ||
+            !Number.isFinite(payload.standard_days_per_week) ||
+            payload.standard_days_per_week < 1 ||
+            payload.standard_days_per_week > 7
+          ) {
+            throw new Phase3ValidationError("週勤務日数は1〜7日の範囲で指定してください。");
+          }
           rule.standard_days_per_week = Math.round(payload.standard_days_per_week);
         }
         if (typeof payload.overtime_calculation === "string") {
@@ -1446,40 +1910,54 @@ export class Phase3Zone1Store {
           }
           rule.overtime_calculation = parsedOt.data;
         }
-        if (
-          typeof payload.night_premium_start === "string" &&
-          /^([01]\d|2[0-3]):[0-5]\d$/.test(payload.night_premium_start)
-        ) {
+        if (typeof payload.night_premium_start === "string") {
+          if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(payload.night_premium_start)) {
+            throw new Phase3ValidationError("深夜割増開始時刻は HH:MM 形式で入力してください。");
+          }
           rule.night_premium_start = payload.night_premium_start;
         }
-        if (
-          typeof payload.night_premium_end === "string" &&
-          /^([01]\d|2[0-3]):[0-5]\d$/.test(payload.night_premium_end)
-        ) {
+        if (typeof payload.night_premium_end === "string") {
+          if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(payload.night_premium_end)) {
+            throw new Phase3ValidationError("深夜割増終了時刻は HH:MM 形式で入力してください。");
+          }
           rule.night_premium_end = payload.night_premium_end;
         }
         if (typeof payload.report_method === "string") {
-          rule.report_method = payload.report_method.trim();
+          rule.report_method = assertMaxLength(payload.report_method, 200, "月末勤怠報告方式");
         }
         if (typeof payload.report_deadline === "string") {
-          rule.report_deadline = payload.report_deadline.trim();
+          rule.report_deadline = assertMaxLength(payload.report_deadline, 120, "勤怠提出締切");
         }
 
-        if (
-          typeof payload.reportedMonthlyHoursPerPerson === "number" &&
-          Number.isFinite(payload.reportedMonthlyHoursPerPerson)
-        ) {
+        if (payload.reportedMonthlyHoursPerPerson !== undefined) {
+          if (
+            typeof payload.reportedMonthlyHoursPerPerson !== "number" ||
+            !Number.isFinite(payload.reportedMonthlyHoursPerPerson) ||
+            payload.reportedMonthlyHoursPerPerson < 0 ||
+            payload.reportedMonthlyHoursPerPerson > 744
+          ) {
+            throw new Phase3ValidationError(
+              "提出勤怠表の月間報告時間は0〜744時間の範囲で指定してください。",
+            );
+          }
           simulationOverrides = {
             ...(simulationOverrides ?? {}),
             reportedMonthlyHoursPerPerson: payload.reportedMonthlyHoursPerPerson,
           };
         }
-        if (
-          Array.isArray(payload.sampleWeeklyShiftHours) &&
-          payload.sampleWeeklyShiftHours.every(
-            (n) => typeof n === "number" && Number.isFinite(n),
-          )
-        ) {
+        if (payload.sampleWeeklyShiftHours !== undefined) {
+          if (
+            !Array.isArray(payload.sampleWeeklyShiftHours) ||
+            payload.sampleWeeklyShiftHours.length === 0 ||
+            payload.sampleWeeklyShiftHours.length > 7 ||
+            !payload.sampleWeeklyShiftHours.every(
+              (n) => typeof n === "number" && Number.isFinite(n) && n >= 0 && n <= 24,
+            )
+          ) {
+            throw new Phase3ValidationError(
+              "サンプル週次シフト時間は1〜7日・各0〜24時間の数値配列で指定してください。",
+            );
+          }
           simulationOverrides = {
             ...(simulationOverrides ?? {}),
             sampleWeeklyShiftHours: payload.sampleWeeklyShiftHours as number[],
@@ -1491,13 +1969,43 @@ export class Phase3Zone1Store {
       }
 
       case 6: {
+        // C1: Strictly require Steps 1–5 (especially Step 4 Art. 36 explanation + timestamp) & 派遣3点セット readyToIssue
+        const missingSteps: string[] = [];
+        if (!session.step1_completed) missingSteps.push("Step 1（法人基本情報）");
+        if (!session.step2_completed) missingSteps.push("Step 2（派遣先事業所情報）");
+        if (!session.step3_completed) missingSteps.push("Step 3（必要書類）");
+        if (!session.step4_completed || !session.explanation_confirmed_at) {
+          missingSteps.push("Step 4（労働者派遣法第36条重要事項説明・IP証跡）");
+        }
+        if (!session.step5_completed) missingSteps.push("Step 5（勤怠管理ルール）");
+
+        if (missingSteps.length > 0) {
+          throw new Phase3ValidationError(
+            `電子署名（Step 6）を実行する前に、未完了の必須ステップを完了してください: ${missingSteps.join("・")}`,
+          );
+        }
+
+        const threeDocsPreview = buildDispatchThreeDocsPreview({
+          company,
+          site: sites[0],
+          rule,
+          deal,
+        });
+        if (!threeDocsPreview.readyToIssue) {
+          const missingLabels = threeDocsPreview.missingFields.map((m) => m.label).join("・");
+          throw new Phase3ValidationError(
+            `派遣3点セットの必須法定項目が未充足のため電子署名できません: ${missingLabels}`,
+          );
+        }
+
         // Step 6: 電子署名（基本契約・個別契約締結 -> deals.stage = "preparation"）
-        const signerName =
+        const rawSignerName =
           typeof payload.signerName === "string"
-            ? payload.signerName.trim()
+            ? payload.signerName
             : typeof payload.signer_name === "string"
-              ? payload.signer_name.trim()
+              ? payload.signer_name
               : "";
+        const signerName = assertMaxLength(rawSignerName, 120, "電子署名者氏名");
         const agreed =
           payload.agreedToContracts === true || payload.agreed === true;
 
@@ -1520,8 +2028,8 @@ export class Phase3Zone1Store {
         ) {
           deal.stage = "preparation";
         }
-        deal.activities.push({
-          date: nowIso.slice(0, 10),
+        appendDealActivity(deal, {
+          date: todayJst,
           type: "portal_signed",
           content: `${signerName}様による電子署名完了。配属準備ステージ（preparation）へ移行。`,
         });
@@ -1532,7 +2040,7 @@ export class Phase3Zone1Store {
     // Recalculate deals.portal_progress (0..100)
     deal.portal_progress = computePortalProgress(session);
 
-    if (getPersistenceMode() === "supabase") {
+    if (getPersistenceMode() === "memory_with_supabase_sync") {
       await Promise.all([
         syncSupabaseTable("companies", company as unknown as Record<string, unknown>),
         syncSupabaseTable("deals", deal as unknown as Record<string, unknown>),
@@ -1553,15 +2061,20 @@ export class Phase3Zone1Store {
 
   /**
    * Logs a monthly mandatory patrol visit (`月1回巡回訪問`) on the company associated with `token`.
+   * Requires active (non-expired) session AND Step 6 completion (C3).
    */
   async addPatrolVisit(
     token: string,
     rawVisit: PatrolVisitInput,
   ): Promise<PortalBundle> {
     const state = getStoreState();
-    const session = state.portalSessionsByToken.get(token.trim());
-    if (!session) {
-      throw new Phase3NotFoundError(`ポータルセッション「${token}」が見つかりません。`);
+    const session = requireActivePortalSession(state, token);
+
+    // C3: Require Step 6 completion before Active Ops mutations
+    if (!session.step6_completed) {
+      throw new Phase3ConflictError(
+        "Step 6（電子署名）の完了前は月1回巡回訪問の登録を行えません。",
+      );
     }
 
     const parsed = PatrolVisitInputSchema.safeParse(rawVisit);
@@ -1572,12 +2085,22 @@ export class Phase3Zone1Store {
     }
 
     const visitData = parsed.data;
+    const status = visitData.status ?? "completed";
+    const todayJst = getTodayJstYmd();
+
+    // H5/M5: Reject future visit_date when status === "completed"
+    if (status === "completed" && visitData.visit_date > todayJst) {
+      throw new Phase3ValidationError(
+        `完了済みの巡回訪問日（${visitData.visit_date}）に未来の日付（本日 ${todayJst} 以降）は指定できません。`,
+      );
+    }
+
     const record: PatrolVisitRecord = {
       id: `patrol_${randomUUID().slice(0, 8)}`,
       company_id: session.company_id,
       visit_date: visitData.visit_date,
       inspector_name: visitData.inspector_name,
-      status: visitData.status ?? "completed",
+      status,
       summary: visitData.summary,
       next_visit_due:
         visitData.next_visit_due ?? addCalendarDays(visitData.visit_date, 30),
@@ -1585,13 +2108,30 @@ export class Phase3Zone1Store {
 
     const existing = state.patrolVisitsByCompany.get(session.company_id) ?? [];
     existing.unshift(record);
+    if (existing.length > MAX_PATROL_VISITS_PER_COMPANY) {
+      existing.length = MAX_PATROL_VISITS_PER_COMPANY;
+    }
     state.patrolVisitsByCompany.set(session.company_id, existing);
+
+    // H6: Sync patrol visit to Supabase when configured
+    if (getPersistenceMode() === "memory_with_supabase_sync") {
+      await syncSupabaseTable("patrol_visits", {
+        id: record.id,
+        company_id: record.company_id,
+        visit_date: record.visit_date,
+        inspector_name: record.inspector_name,
+        status: record.status,
+        summary: record.summary,
+        next_visit_due: record.next_visit_due,
+      });
+    }
 
     return buildPortalBundleFromState(state, session);
   }
 
   /**
-   * Advances or updates the step of a visa filing (`dispatch_change`, `zuiji`, `renewal`, etc.).
+   * Advances the step of a visa filing (`dispatch_change`, `zuiji`, `renewal`, etc.).
+   * Requires active session, Step 6 completion, and monotonic forward VisaCaseStep progression (C3).
    */
   async updateFilingStep(
     token: string,
@@ -1600,9 +2140,13 @@ export class Phase3Zone1Store {
     note?: string,
   ): Promise<PortalBundle> {
     const state = getStoreState();
-    const session = state.portalSessionsByToken.get(token.trim());
-    if (!session) {
-      throw new Phase3NotFoundError(`ポータルセッション「${token}」が見つかりません。`);
+    const session = requireActivePortalSession(state, token);
+
+    // C3: Require Step 6 completion before Active Ops mutations
+    if (!session.step6_completed) {
+      throw new Phase3ConflictError(
+        "Step 6（電子署名）の完了前はビザ・届出ステップの更新を行えません。",
+      );
     }
 
     const parsedStep = VisaCaseStepSchema.safeParse(step);
@@ -1616,13 +2160,59 @@ export class Phase3Zone1Store {
       throw new Phase3NotFoundError(`届出・ビザ案件「${filingId}」が見つかりません。`);
     }
 
-    target.step = parsedStep.data;
-    if (typeof note === "string" && note.trim()) {
-      target.note = note.trim();
+    // C3: Enforce monotonic forward VisaCaseStep progression (reject backward regression)
+    const currentRank = VISA_CASE_STEP_RANK[target.step];
+    const nextRank = VISA_CASE_STEP_RANK[parsedStep.data];
+    if (nextRank < currentRank) {
+      throw new Phase3ConflictError(
+        `ビザ・届出ステップを「${target.step}」から前段階「${parsedStep.data}」へ巻き戻すことはできません。`,
+      );
     }
 
-    if (getPersistenceMode() === "supabase") {
-      await syncSupabaseTable("visa_cases", target as unknown as Record<string, unknown>);
+    const trimmedNote =
+      typeof note === "string" && note.trim()
+        ? assertMaxLength(note, 500, "届出メモ")
+        : undefined;
+
+    const previousStep = target.step;
+    target.step = parsedStep.data;
+    if (trimmedNote) {
+      target.note = trimmedNote;
+    }
+
+    // H6: Map strictly to real Supabase `visa_cases` columns (Data Dict §2.7)
+    if (getPersistenceMode() === "memory_with_supabase_sync") {
+      const nowIso = new Date().toISOString();
+      const visaCaseRow: Record<string, unknown> = {
+        id: target.id,
+        case_type: target.case_type,
+        step: target.step,
+        deadline: target.deadline,
+        updated_at: nowIso,
+        ...(target.step === "SUBMITTED" ? { submitted_at: nowIso } : {}),
+        ...(target.step === "APPROVED" ? { approved_at: nowIso } : {}),
+        ...(target.step === "COMPLETED" ? { completed_at: nowIso } : {}),
+        history: [
+          {
+            step_from: previousStep,
+            step_to: target.step,
+            changed_at: nowIso,
+            changed_by: session.contact_name || "portal_user",
+          },
+        ],
+        ...(trimmedNote
+          ? {
+              comments: [
+                {
+                  author: session.contact_name || "portal_user",
+                  content: trimmedNote,
+                  created_at: nowIso,
+                },
+              ],
+            }
+          : {}),
+      };
+      await syncSupabaseTable("visa_cases", visaCaseRow);
     }
 
     return buildPortalBundleFromState(state, session);

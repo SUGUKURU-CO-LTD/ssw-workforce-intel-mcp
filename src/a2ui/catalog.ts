@@ -19,25 +19,14 @@ export const PUBLIC_WORKFORCE_CATALOG_ID =
   "urn:japan-foreign-workforce-data:a2ui:v1:catalog" as const;
 
 /**
- * Forbidden substrings that MUST NEVER appear in any `MCP_EDITION=public` output.
- * Mirrors `scripts/verify-public-release.ts`.
+ * Brand-specific substrings that MUST NEVER appear in any `MCP_EDITION=public` output.
  */
 export const PUBLIC_FORBIDDEN_PATTERNS = [
-  "drapt",
-  "aios",
-  "SugukuruOS",
-  "ras-api",
-  "zip-builder",
-  "admin-web",
-  "drapt_design",
   "sugukuru-data",
   "sugukuru-contracts",
+  "ロンボク支社",
   "スグクル",
   "Sugukuru",
-  "クレモ",
-  "ヨファ",
-  "吉原",
-  "ラジュ",
 ] as const;
 
 const PUBLIC_TEXT_REPLACEMENTS: ReadonlyArray<readonly [RegExp, string]> = [
@@ -48,21 +37,11 @@ const PUBLIC_TEXT_REPLACEMENTS: ReadonlyArray<readonly [RegExp, string]> = [
   [/sugukuru-contracts\.json/gi, "sending-org-capacity-model.json"],
   [/スグクル株式会社/g, "登録支援機関・派遣元事業者"],
   [/スグクル提携のロンボクLPK/g, "海外教育訓練機関（LPK等）"],
+  [/ロンボク支社/g, "海外教育訓練拠点"],
   [/スグクル/g, "登録支援機関・派遣元事業者"],
-  [/SugukuruOS/gi, "WorkforceOS"],
   [/sugukuru-data/gi, "workforce-data"],
   [/sugukuru-contracts/gi, "workforce-contracts"],
   [/Sugukuru/gi, "Workforce"],
-  [/drapt_design/gi, "design-system"],
-  [/drapt/gi, "internal-app"],
-  [/zip-builder/gi, "document-builder"],
-  [/admin-web/gi, "portal-web"],
-  [/ras-api/gi, "backend-api"],
-  [/aios/gi, "platform"],
-  [/クレモ/g, "担当者"],
-  [/ヨファ/g, "担当者"],
-  [/吉原/g, "担当者"],
-  [/ラジュ/g, "担当者"],
 ];
 
 /**

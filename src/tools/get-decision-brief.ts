@@ -11,6 +11,7 @@ import type { MinimumWageBundledCsvFetcher } from "../adapters/minimum-wage-bund
 import { ConfidenceSchema, IntelAttributionSchema } from "../types/intel.js";
 import {
   getEStatFallbackStatus,
+  getServerEdition,
   mergeDegradedState,
   registerStandardTool,
 } from "./register-standard-tool.js";
@@ -238,7 +239,10 @@ export function registerGetDecisionBrief(
         attribution: {
           source:
             "Workforce Intel composite brief（MOJ 2026-06 / MAFF 令和6年 / MHLW 令和8年度最賃・令和7年賃金）",
-          license: "政府標準利用規約 第2.0版（CC BY 4.0 互換）+ Proprietary",
+          license:
+            getServerEdition(server) === "public"
+              ? "政府標準利用規約 第2.0版（CC BY 4.0 互換）"
+              : "政府標準利用規約 第2.0版（CC BY 4.0 互換）+ Proprietary",
           asOf: new Date().toISOString().slice(0, 10),
         },
       };

@@ -21,13 +21,13 @@
 ## 2. Copy-Paste Form Answers (Pages 1–4)
 
 ### Page 1 — Submitter Email
-- **Email `*`:** `a_kabe@sugu-kuru.co.jp`
+- **Email `*`:** `info@sugu-kuru.co.jp`
 
 ### Page 2 — Company Information
 - **Company Name `*`:** `SUGUKURU Co., Ltd.`
 - **Company Primary Website (Domain) `*`:** `https://sugu-kuru.co.jp`
 - **Primary Contact Name `*`:** *(Publisher full name — confirm before clicking Submit)*
-- **Primary Contact Email `*`:** `a_kabe@sugu-kuru.co.jp`
+- **Primary Contact Email `*`:** `info@sugu-kuru.co.jp`
 - **Public-facing support email or helpdesk URL `*`:** `info@sugu-kuru.co.jp` *(or `https://sugu-kuru.co.jp/contact`)*
 
 ### Page 3 — Plugin Information

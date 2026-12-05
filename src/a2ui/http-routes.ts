@@ -18,11 +18,15 @@ import type { McpEdition } from "../core/index.js";
 import {
   checkRateLimit,
   createCorsPreflightResponse,
+  createPayloadTooLargeResponse,
   getClientIp,
   isAllowedOrigin,
+  MAX_REQUEST_BODY_BYTES,
+  readBoundedRequestText,
   verifyBearerToken,
   withCorsHeaders,
 } from "../http-security.js";
+import { logger } from "../logging/pino-logger.js";
 import { containsPiiInValue } from "../security/index.js";
 import {
   dispatchToolCall,
@@ -45,6 +49,8 @@ export interface A2uiHttpRouteOptions {
   edition: McpEdition;
   bearerToken?: string;
 }
+
+const SURFACE_ID_REGEX = /^[a-zA-Z0-9_.:-]{1,128}$/;
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -125,18 +131,46 @@ export function registerA2uiHttpRoutes(app: Hono, options: A2uiHttpRouteOptions)
   app.use("/a2ui/*", async (c, next) => {
     const origin = c.req.header("origin");
     if (origin && !isAllowedOrigin(origin)) {
-      return c.json(
-        {
+      return new Response(
+        JSON.stringify({
           error: "forbidden_origin",
           message: `Invalid Origin header: ${origin}`,
+        }),
+        {
+          status: 403,
+          headers: {
+            "content-type": "application/json; charset=utf-8",
+            "x-content-type-options": "nosniff",
+          },
         },
-        403,
       );
     }
 
-    // Handle CORS preflight BEFORE Bearer token check
+    // Handle CORS preflight BEFORE rate limit & Bearer token check
     if (c.req.method === "OPTIONS") {
       return createCorsPreflightResponse(origin);
+    }
+
+    // Rate limit BEFORE Bearer auth to protect against token brute-force & flood
+    const rateLimit = checkRateLimit(getClientIp(c));
+    if (!rateLimit.allowed) {
+      return withCorsHeaders(
+        new Response(
+          JSON.stringify({
+            error: "rate_limit_exceeded",
+            message: "Rate limit exceeded",
+          }),
+          {
+            status: 429,
+            headers: {
+              "content-type": "application/json; charset=utf-8",
+              "retry-after": String(rateLimit.retryAfterSec ?? 60),
+              "x-content-type-options": "nosniff",
+            },
+          },
+        ),
+        origin,
+      );
     }
 
     if (bearerToken) {
@@ -153,26 +187,6 @@ export function registerA2uiHttpRoutes(app: Hono, options: A2uiHttpRouteOptions)
       }
     }
 
-    const rateLimit = checkRateLimit(getClientIp(c));
-    if (!rateLimit.allowed) {
-      return withCorsHeaders(
-        new Response(
-          JSON.stringify({
-            error: "rate_limit_exceeded",
-            message: "Rate limit exceeded",
-          }),
-          {
-            status: 429,
-            headers: {
-              "content-type": "application/json; charset=utf-8",
-              "retry-after": String(rateLimit.retryAfterSec ?? 60),
-            },
-          },
-        ),
-        origin,
-      );
-    }
-
     await next();
     return;
   });
@@ -187,12 +201,34 @@ export function registerA2uiHttpRoutes(app: Hono, options: A2uiHttpRouteOptions)
   app.post("/a2ui/surface", async (c) => {
     const origin = c.req.header("origin");
 
+    const bodyResult = await readBoundedRequestText(c.req.raw, MAX_REQUEST_BODY_BYTES);
+    if (!bodyResult.ok) {
+      return createPayloadTooLargeResponse(origin, false);
+    }
+
     let body: unknown;
     try {
-      body = await c.req.json();
+      body = JSON.parse(bodyResult.text);
     } catch {
       return jsonWithCors(
         { error: "invalid_json", message: "Request body must be valid JSON." },
+        400,
+        origin,
+      );
+    }
+
+    // Defense-in-depth Zero-PII guard across the full POST /a2ui/surface payload
+    const rawPii = containsPiiInValue(body);
+    if (rawPii.detected) {
+      return jsonWithCors(
+        {
+          error: "PII detected in input",
+          reason: rawPii.reason,
+          detail: {
+            error: "PII detected in input",
+            reason: rawPii.reason,
+          },
+        },
         400,
         origin,
       );
@@ -216,10 +252,20 @@ export function registerA2uiHttpRoutes(app: Hono, options: A2uiHttpRouteOptions)
       );
     }
 
-    const surfaceId =
-      typeof body.surfaceId === "string" && body.surfaceId.trim().length > 0
-        ? body.surfaceId.trim()
-        : undefined;
+    let surfaceId: string | undefined;
+    if (body.surfaceId !== undefined) {
+      if (typeof body.surfaceId !== "string" || !SURFACE_ID_REGEX.test(body.surfaceId.trim())) {
+        return jsonWithCors(
+          {
+            error: "invalid_surface_id",
+            message: "`surfaceId` must match /^[a-zA-Z0-9_.:-]{1,128}$/.",
+          },
+          400,
+          origin,
+        );
+      }
+      surfaceId = body.surfaceId.trim();
+    }
     const streamFlag = body.stream === true;
 
     // Validate toolName is one of the 29 registered tools
@@ -231,46 +277,64 @@ export function registerA2uiHttpRoutes(app: Hono, options: A2uiHttpRouteOptions)
       );
     }
 
-    // Dispatch through the standard tool pipeline (NFKC Zero-PII + Zod .strict() + OTel + outputSchema)
-    const dispatchResult = await dispatchToolCall(server, toolName, rawArgs);
-    if (dispatchResult.isError === true || !dispatchResult.structuredContent) {
+    try {
+      // Dispatch through the standard tool pipeline (NFKC Zero-PII + Zod .strict() + OTel + outputSchema)
+      const dispatchResult = await dispatchToolCall(server, toolName, rawArgs);
+      if (dispatchResult.isError === true || !dispatchResult.structuredContent) {
+        return jsonWithCors(
+          {
+            error: "tool_error",
+            toolName,
+            detail: extractToolErrorDetail(dispatchResult),
+          },
+          400,
+          origin,
+        );
+      }
+
+      const effectiveArgs = dispatchResult.parsedArgs ?? rawArgs;
+      const messages = buildA2uiFullMessages(
+        toolName,
+        effectiveArgs,
+        dispatchResult.structuredContent,
+        edition,
+        surfaceId,
+      );
+
+      const accept = (c.req.header("accept") ?? "").toLowerCase();
+      if (streamFlag || accept.includes("text/event-stream")) {
+        return streamMessages(messages, "sse", origin);
+      }
+      if (accept.includes("application/x-ndjson") || accept.includes("application/jsonl")) {
+        return streamMessages(messages, "ndjson", origin);
+      }
+
+      return jsonWithCors(messages, 200, origin, A2UI_MIME_TYPE);
+    } catch (err) {
+      logger.error({ err, toolName }, "Unhandled error in POST /a2ui/surface");
       return jsonWithCors(
         {
-          error: "tool_error",
-          toolName,
-          detail: extractToolErrorDetail(dispatchResult),
+          error: "internal_error",
+          message: "Internal error while generating A2UI surface.",
         },
-        400,
+        500,
         origin,
       );
     }
-
-    const messages = buildA2uiFullMessages(
-      toolName,
-      rawArgs,
-      dispatchResult.structuredContent,
-      edition,
-      surfaceId,
-    );
-
-    const accept = (c.req.header("accept") ?? "").toLowerCase();
-    if (streamFlag || accept.includes("text/event-stream")) {
-      return streamMessages(messages, "sse", origin);
-    }
-    if (accept.includes("application/x-ndjson") || accept.includes("application/jsonl")) {
-      return streamMessages(messages, "ndjson", origin);
-    }
-
-    return jsonWithCors(messages, 200, origin, A2UI_MIME_TYPE);
   });
 
   // POST /a2ui/action — Inbound A2UI v1.0 action (or legacy v0.8 userAction) -> [updateDataModel]
   app.post("/a2ui/action", async (c) => {
     const origin = c.req.header("origin");
 
+    const bodyResult = await readBoundedRequestText(c.req.raw, MAX_REQUEST_BODY_BYTES);
+    if (!bodyResult.ok) {
+      return createPayloadTooLargeResponse(origin, false);
+    }
+
     let body: unknown;
     try {
-      body = await c.req.json();
+      body = JSON.parse(bodyResult.text);
     } catch {
       return jsonWithCors(
         { error: "invalid_json", message: "Request body must be valid JSON." },
@@ -305,6 +369,17 @@ export function registerA2uiHttpRoutes(app: Hono, options: A2uiHttpRouteOptions)
       );
     }
 
+    if (!SURFACE_ID_REGEX.test(normalized.action.surfaceId)) {
+      return jsonWithCors(
+        {
+          error: "invalid_surface_id",
+          message: "`action.surfaceId` must match /^[a-zA-Z0-9_.:-]{1,128}$/.",
+        },
+        400,
+        origin,
+      );
+    }
+
     const resolved = resolveActionToToolCall(normalized);
     if (!resolved) {
       return jsonWithCors(
@@ -326,28 +401,44 @@ export function registerA2uiHttpRoutes(app: Hono, options: A2uiHttpRouteOptions)
       );
     }
 
-    const dispatchResult = await dispatchToolCall(server, resolved.toolName, resolved.arguments);
-    if (dispatchResult.isError === true || !dispatchResult.structuredContent) {
+    try {
+      const dispatchResult = await dispatchToolCall(server, resolved.toolName, resolved.arguments);
+      if (dispatchResult.isError === true || !dispatchResult.structuredContent) {
+        return jsonWithCors(
+          {
+            error: "tool_error",
+            toolName: resolved.toolName,
+            actionName: normalized.action.name,
+            detail: extractToolErrorDetail(dispatchResult),
+          },
+          400,
+          origin,
+        );
+      }
+
+      const effectiveArgs = dispatchResult.parsedArgs ?? resolved.arguments;
+      const patch = buildA2uiDataPatch(
+        resolved.toolName,
+        effectiveArgs,
+        dispatchResult.structuredContent,
+        edition,
+        normalized.action.surfaceId,
+      );
+
+      return jsonWithCors(patch, 200, origin, A2UI_MIME_TYPE);
+    } catch (err) {
+      logger.error(
+        { err, toolName: resolved.toolName, actionName: normalized.action.name },
+        "Unhandled error in POST /a2ui/action",
+      );
       return jsonWithCors(
         {
-          error: "tool_error",
-          toolName: resolved.toolName,
-          actionName: normalized.action.name,
-          detail: extractToolErrorDetail(dispatchResult),
+          error: "internal_error",
+          message: "Internal error while processing A2UI action.",
         },
-        400,
+        500,
         origin,
       );
     }
-
-    const patch = buildA2uiDataPatch(
-      resolved.toolName,
-      resolved.arguments,
-      dispatchResult.structuredContent,
-      edition,
-      normalized.action.surfaceId,
-    );
-
-    return jsonWithCors(patch, 200, origin, A2UI_MIME_TYPE);
   });
 }

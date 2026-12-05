@@ -203,6 +203,14 @@ export function DispatchLandingPage(): React.JSX.Element {
               <a href="/.well-known/mcp.json" style={{ color: "#86efac" }}>
                 /.well-known/mcp.json (Agent Discovery)
               </a>
+              <div style={{ display: "flex", gap: "0.85rem", flexWrap: "wrap" }}>
+                <a href="/privacy" style={{ color: "#cbd5e1" }}>
+                  プライバシーポリシー
+                </a>
+                <a href="/terms" style={{ color: "#cbd5e1" }}>
+                  利用規約
+                </a>
+              </div>
               <span style={{ color: "#94a3b8" }}>A2UI Wire Protocol v1.0 (`application/a2ui+json`)</span>
             </div>
           </div>

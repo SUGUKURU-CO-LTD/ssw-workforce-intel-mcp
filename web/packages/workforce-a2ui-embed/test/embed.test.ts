@@ -3,6 +3,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   BASIC_CATALOG_ID,
+  defineSugukuruWorkforceSurface,
   FY2026_SUBSIDY_DISCLAIMER,
   SUGUKURU_SURFACE_TAG,
   SugukuruWorkforceSurface,
@@ -28,7 +29,7 @@ describe("<sugukuru-workforce-surface> (@sugukuru/workforce-a2ui-embed)", () => 
     document.body.appendChild(el);
     await el.updateComplete;
 
-    expect(el.endpoint).toBe("http://127.0.0.1:8080");
+    expect(el.endpoint).toBe("http://127.0.0.1:8081");
     expect(el.tool).toBe("intel_simulate_dispatch_unit_economics");
     expect(el.prefecture).toBe("熊本県");
     expect(el.hourlyRate).toBe(1200);
@@ -203,7 +204,7 @@ describe("<sugukuru-workforce-surface> (@sugukuru/workforce-a2ui-embed)", () => 
 
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
-      if (url === "http://127.0.0.1:8080/a2ui/surface") {
+      if (url === "http://127.0.0.1:8081/a2ui/surface") {
         const reqBody = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
         expect(reqBody.toolName).toBe("intel_simulate_dispatch_unit_economics");
 
@@ -297,7 +298,7 @@ describe("<sugukuru-workforce-surface> (@sugukuru/workforce-a2ui-embed)", () => 
         );
       }
 
-      if (url === "http://127.0.0.1:8080/a2ui/action") {
+      if (url === "http://127.0.0.1:8081/a2ui/action") {
         const actionMsg = JSON.parse(String(init?.body ?? "{}")) as {
           version: string;
           action: { name: string; surfaceId: string; context?: Record<string, unknown> };
@@ -425,5 +426,138 @@ describe("<sugukuru-workforce-surface> (@sugukuru/workforce-a2ui-embed)", () => 
 
     el.remove();
     expect(unregisteredTools).toHaveLength(5);
+  });
+
+  it("supports custom tag subclassing, DOM reparenting with processor disposal/recovery, reactive attributes, and stale action guarding", async () => {
+    // 1. Subclassing for custom tag name must not throw NotSupportedError
+    const customCtor = defineSugukuruWorkforceSurface("partner-agri-surface");
+    expect(customCtor).not.toBe(SugukuruWorkforceSurface);
+    expect(customElements.get("partner-agri-surface")).toBe(customCtor);
+
+    // 2. Dark-mode brand pill uses --a2ui-color-on-primary for readable contrast
+    const styleText = SugukuruWorkforceSurface.styles.cssText;
+    expect(styleText).toContain("var(--a2ui-color-on-primary");
+
+    // 3. DOM reparenting: disposes processor on disconnect and restores surface on reconnect
+    const containerA = document.createElement("div");
+    const containerB = document.createElement("div");
+    document.body.append(containerA, containerB);
+
+    const el = document.createElement("sugukuru-workforce-surface") as SugukuruWorkforceSurface;
+    el.autoLoad = false;
+    containerA.appendChild(el);
+    await el.updateComplete;
+
+    await el.applyMessages([
+      {
+        version: "1.0",
+        createSurface: { surfaceId: "reparent-s", catalogId: BASIC_CATALOG_ID },
+      },
+      {
+        version: "1.0",
+        updateComponents: {
+          surfaceId: "reparent-s",
+          components: [{ id: "root", component: "Text", text: "OK" }],
+        },
+      },
+      {
+        version: "1.0",
+        updateDataModel: {
+          surfaceId: "reparent-s",
+          path: "/",
+          value: { toolName: "intel_simulate_dispatch_unit_economics", title: "Reparent Test" },
+        },
+      },
+    ]);
+    const originalProcessor = el.processor;
+    expect(el.surface?.id).toBe("reparent-s");
+
+    // Move element to containerB -> triggers disconnectedCallback (disposes processor) then connectedCallback
+    containerB.appendChild(el);
+    await el.updateComplete;
+    expect(el.processor).not.toBe(originalProcessor);
+    expect(el.surface?.id).toBe("reparent-s");
+    expect(el.surface?.dataModel.get("/title")).toBe("Reparent Test");
+
+    // 4. Stale action round-trip is dropped when surface generation advances or element disconnects
+    let resolveAction!: (res: Response) => void;
+    const actionFetchMock = vi.fn(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveAction = resolve;
+        }),
+    );
+    vi.stubGlobal("fetch", actionFetchMock);
+
+    const pendingAction = el.sendSurfaceAction({
+      version: "1.0",
+      action: {
+        name: "recalculate_economics",
+        surfaceId: "reparent-s",
+        sourceComponentId: "btn",
+        context: { prefecture: "熊本県", hourlyRateYen: 1200 },
+      },
+    });
+    // Disconnect while action is in flight -> bumps _surfaceGeneration & sets isConnected=false
+    el.remove();
+    resolveAction(
+      new Response(
+        JSON.stringify([
+          {
+            version: "1.0",
+            updateDataModel: {
+              surfaceId: "reparent-s",
+              path: "/",
+              value: { title: "Stale Patch Should Not Apply" },
+            },
+          },
+        ]),
+        { status: 200, headers: { "content-type": "application/a2ui+json" } },
+      ),
+    );
+    const staleResult = await pendingAction;
+    expect(staleResult).toEqual([]);
+    expect(el.loading).toBe(false);
+
+    // 5. Reactive attribute updates trigger reload when autoLoad=true
+    const reactiveFetch = vi.fn(async () =>
+      new Response(
+        JSON.stringify([
+          {
+            version: "1.0",
+            createSurface: { surfaceId: "reactive-s", catalogId: BASIC_CATALOG_ID },
+          },
+          {
+            version: "1.0",
+            updateComponents: {
+              surfaceId: "reactive-s",
+              components: [{ id: "root", component: "Text", text: "Reactive" }],
+            },
+          },
+          {
+            version: "1.0",
+            updateDataModel: {
+              surfaceId: "reactive-s",
+              path: "/",
+              value: { toolName: "intel_simulate_dispatch_unit_economics" },
+            },
+          },
+        ]),
+        { status: 200, headers: { "content-type": "application/a2ui+json" } },
+      ),
+    );
+    vi.stubGlobal("fetch", reactiveFetch);
+
+    const reactiveEl = document.createElement("sugukuru-workforce-surface") as SugukuruWorkforceSurface;
+    document.body.appendChild(reactiveEl);
+    await reactiveEl.updateComplete;
+    // Wait for initial auto-load microtask
+    await new Promise((r) => setTimeout(r, 20));
+    expect(reactiveFetch).toHaveBeenCalledTimes(1);
+
+    reactiveEl.setAttribute("prefecture", "宮崎県");
+    await reactiveEl.updateComplete;
+    await new Promise((r) => setTimeout(r, 20));
+    expect(reactiveFetch).toHaveBeenCalledTimes(2);
   });
 });

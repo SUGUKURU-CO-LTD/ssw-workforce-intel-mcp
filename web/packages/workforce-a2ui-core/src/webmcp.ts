@@ -44,6 +44,11 @@ export interface RegisterWorkforceWebMcpOptions {
     messages: A2uiWireMessage[],
     meta: { webMcpToolName: string; mcpToolName: WorkforcePresetToolName; args: Record<string, unknown> },
   ) => void;
+  /**
+   * Optional WebMCP tool names already exposed declaratively via `<form toolname="...">`
+   * to skip during imperative registration and prevent duplicate tool-name collisions.
+   */
+  excludeToolNames?: readonly string[];
   doc?: WebMcpHostDocumentLike | null;
   nav?: WebMcpHostNavigatorLike | null;
 }
@@ -261,7 +266,8 @@ export function createWorkforceWebMcpToolDefinitions(
 export function registerWorkforceWebMcpTools(
   options: RegisterWorkforceWebMcpOptions,
 ): WorkforceWebMcpRegistration {
-  const tools = createWorkforceWebMcpToolDefinitions(options);
+  const excluded = new Set(options.excludeToolNames ?? []);
+  const tools = createWorkforceWebMcpToolDefinitions(options).filter((t) => !excluded.has(t.name));
   const toolNames = tools.map((t) => t.name);
   const ctx = resolveBrowserModelContext(options.doc, options.nav);
 

@@ -211,7 +211,7 @@
 
         <pre class="portal-code">&lt;script type="module" src="./dist/sugukuru-workforce-embed.standalone.js"&gt;&lt;/script&gt;
 &lt;sugukuru-workforce-surface
-  endpoint="http://127.0.0.1:8080"
+  endpoint="http://127.0.0.1:8081"
   tool="intel_simulate_dispatch_unit_economics"
   prefecture="熊本県"
   hourly-rate="1200"
@@ -223,7 +223,7 @@
       <!-- 1-Tag Embeddable A2UI v1.0 Surface -->
       <sugukuru-workforce-surface
         id="partner-surface"
-        endpoint="http://127.0.0.1:8080"
+        endpoint="http://127.0.0.1:8081"
         tool="intel_simulate_dispatch_unit_economics"
         prefecture="熊本県"
         hourly-rate="1200"
@@ -396,7 +396,7 @@
       // Set status pill once initial load settles
       setTimeout(() => {
         if (pillEl.textContent === "接続確認中…") {
-          pillEl.textContent = "ライブ MCP (:8080) 接続中";
+          pillEl.textContent = "ライブ MCP (:8081) 接続中";
         }
       }, 900);
 

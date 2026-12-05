@@ -26,7 +26,13 @@ import { WageBundledCsvFetcher } from "./adapters/wage-bundled-csv-fetcher.js";
 import { WageStatsFetcherImpl } from "./adapters/wage-stats-fetcher.js";
 import { initSlackNotifier } from "./alerts/slack-notifier.js";
 import { freshnessTracker } from "./freshness-tracker.js";
-import { verifyBearerToken } from "./http-security.js";
+import {
+  checkRateLimit,
+  getClientIp,
+  isAllowedOrigin,
+  verifyBearerToken,
+  withCorsHeaders,
+} from "./http-security.js";
 import { logger } from "./logging/pino-logger.js";
 import { handleMcpRequest, startSessionReaper, stopSessionReaper } from "./mcp-http.js";
 import { createMcpServer, UI_URIS } from "./mcp-server.js";
@@ -57,7 +63,7 @@ import { A2UI_DISCOVERY_URIS } from "./resources/a2ui-resources.js";
  *   4. Suite fetcher v2   — fetcher individu untuk ujian/penduduk/lowongan/upah
  */
 
-const PORT = Number(process.env.PORT ?? process.env.PORT ?? "8081");
+const PORT = Number(process.env.PORT ?? "8081");
 const HOST = process.env.HOST ?? "0.0.0.0";
 const ESTAT_APP_ID = process.env.ESTAT_APP_ID ?? "";
 const GCS_CACHE_BUCKET = process.env.GCS_CACHE_BUCKET ?? "";
@@ -314,8 +320,48 @@ app.get("/terms", (c) =>
 );
 
 app.use("/mcp", async (c, next) => {
+  const origin = c.req.header("origin");
+  if (origin && !isAllowedOrigin(origin)) {
+    return new Response(
+      JSON.stringify({
+        jsonrpc: "2.0",
+        error: { code: -32000, message: `Invalid Origin header: ${origin}` },
+        id: null,
+      }),
+      {
+        status: 403,
+        headers: {
+          "content-type": "application/json; charset=utf-8",
+          "x-content-type-options": "nosniff",
+        },
+      },
+    );
+  }
+
   if (c.req.method === "OPTIONS") {
     return next();
+  }
+
+  const rateLimit = checkRateLimit(getClientIp(c));
+  if (!rateLimit.allowed) {
+    return withCorsHeaders(
+      new Response(
+        JSON.stringify({
+          jsonrpc: "2.0",
+          error: { code: -32000, message: "Rate limit exceeded" },
+          id: null,
+        }),
+        {
+          status: 429,
+          headers: {
+            "content-type": "application/json; charset=utf-8",
+            "retry-after": String(rateLimit.retryAfterSec ?? 60),
+            "x-content-type-options": "nosniff",
+          },
+        },
+      ),
+      origin,
+    );
   }
 
   if (!INTEL_MCP_BEARER_TOKEN) {
@@ -324,13 +370,22 @@ app.use("/mcp", async (c, next) => {
 
   const authorization = c.req.header("Authorization") ?? "";
   if (!verifyBearerToken(authorization, INTEL_MCP_BEARER_TOKEN)) {
-    return c.json(
-      {
-        error: "unauthorized",
-        message:
-          "Authorization Bearer token is required for MCP access. Set the token in your MCP client headers.",
-      },
-      401,
+    return withCorsHeaders(
+      new Response(
+        JSON.stringify({
+          error: "unauthorized",
+          message:
+            "Authorization Bearer token is required for MCP access. Set the token in your MCP client headers.",
+        }),
+        {
+          status: 401,
+          headers: {
+            "content-type": "application/json; charset=utf-8",
+            "x-content-type-options": "nosniff",
+          },
+        },
+      ),
+      origin,
     );
   }
 
@@ -351,7 +406,9 @@ const createConfiguredMcpServer = () =>
     productionStatsFetcher,
   );
 
-app.all("/mcp", async (c) => handleMcpRequest(c, createConfiguredMcpServer));
+app.all("/mcp", async (c) =>
+  handleMcpRequest(c, createConfiguredMcpServer, { skipRateLimit: true }),
+);
 
 const a2uiMcpServer = createConfiguredMcpServer();
 registerA2uiHttpRoutes(app, {
@@ -366,32 +423,43 @@ if (
 ) {
   startSessionReaper();
 
-  serve({ fetch: app.fetch, port: PORT, hostname: HOST }, () => {
+  const httpServer = serve({ fetch: app.fetch, port: PORT, hostname: HOST }, () => {
     logger.info(
       { port: PORT, host: HOST, version: "1.0.0", edition: MCP_EDITION },
       `${EDITION_META.serverName} started`,
     );
   });
 
-  const shutdown = async (signal: string) => {
-    logger.info({ signal }, "shutting down gracefully");
+  let shuttingDown = false;
+  const shutdown = (signal: string, exitCode = 0) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    process.exitCode = exitCode;
+    logger.info({ signal, exitCode }, "shutting down gracefully");
     stopSessionReaper();
-    // Hono のサーバーは close を持たないので、process.exit で終了
-    // Hono server does not expose close(), so we exit the process
-    process.exit(0);
+    const forceTimer = setTimeout(() => {
+      process.exit(exitCode);
+    }, 5_000);
+    forceTimer.unref();
+    if (typeof httpServer.close === "function") {
+      httpServer.close(() => {
+        clearTimeout(forceTimer);
+        process.exit(exitCode);
+      });
+    } else {
+      clearTimeout(forceTimer);
+      process.exit(exitCode);
+    }
   };
 
-  process.on("SIGTERM", () => void shutdown("SIGTERM"));
-  process.on("SIGINT", () => void shutdown("SIGINT"));
+  process.on("SIGTERM", () => shutdown("SIGTERM", 0));
+  process.on("SIGINT", () => shutdown("SIGINT", 0));
 
-  // 未処理エラーは握りつぶさず必ずログに残す（過去にサイレントクラッシュが発生したため）。
-  // Surface uncaught errors via the logger; a previous silent crash caused localhost:8081
-  // to disappear without leaving a trace in the MCP client logs.
-  // Pastikan error tidak tertangkap selalu di-log (mencegah silent crash seperti sebelumnya).
   process.on("unhandledRejection", (reason, promise) => {
-    logger.error({ err: reason, promise: String(promise) }, "unhandledRejection (kept alive)");
+    logger.error({ err: reason, promise: String(promise) }, "unhandledRejection");
   });
   process.on("uncaughtException", (err, origin) => {
-    logger.error({ err, origin }, "uncaughtException (kept alive)");
+    logger.fatal({ err, origin }, "uncaughtException — initiating graceful shutdown");
+    shutdown("uncaughtException", 1);
   });
 }

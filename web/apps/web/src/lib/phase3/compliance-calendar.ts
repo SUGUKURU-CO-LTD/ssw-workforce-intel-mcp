@@ -21,14 +21,15 @@ import {
   ROSHI_KYOTEI_NOTICE,
 } from "@sugukuru/workforce-a2ui-core";
 import { validateCorporateNumber } from "./corporate-number";
-import type {
-  CompanyAttendanceRule,
-  CompanyRecord,
-  DealRecord,
-  DispatchSiteRecord,
-  PatrolVisitRecord,
-  VisaCaseStep,
-  VisaFilingDeadlineRecord,
+import {
+  isValidCalendarYmd,
+  type CompanyAttendanceRule,
+  type CompanyRecord,
+  type DealRecord,
+  type DispatchSiteRecord,
+  type PatrolVisitRecord,
+  type VisaCaseStep,
+  type VisaFilingDeadlineRecord,
 } from "./types";
 
 // ============================================================================
@@ -108,9 +109,9 @@ export function buildDispatchThreeDocsPreview(params: {
   const disclosedMarginPercent =
     company.billing_rate > 0
       ? Number(
-          (((company.billing_rate - company.hourly_rate) / company.billing_rate) * 100).toFixed(
-            1,
-          ),
+          (
+            Math.max(0, (company.billing_rate - company.hourly_rate) / company.billing_rate) * 100
+          ).toFixed(1),
         )
       : 0;
 
@@ -428,11 +429,14 @@ export interface FilingDeadlineEvaluation extends VisaFilingDeadlineRecord {
   isClosed: boolean;
   missingDeadline: boolean;
   computedStatutoryDeadline: string | null;
+  effectiveDeadline: string | null;
+  deadlineMismatch: boolean;
   daysRemaining: number | null;
   severity: FilingSeverity;
   alertCode:
     | "none"
     | "missing_deadline"
+    | "deadline_mismatch_14d"
     | "overdue_14d"
     | "due_soon_14d"
     | "upcoming_14d"
@@ -485,9 +489,26 @@ export interface ComplianceCalendarEvaluation {
 
 const CLOSED_STEPS = new Set<VisaCaseStep>(["APPROVED", "COMPLETED"]);
 
+const JST_YMD_FORMATTER = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Tokyo",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+/**
+ * Returns today's calendar date in Asia/Tokyo (JST) formatted as `YYYY-MM-DD`.
+ */
+export function getTodayJstYmd(now: Date = new Date()): string {
+  return JST_YMD_FORMATTER.format(now);
+}
+
 function parseUtcYmd(ymd: string): number {
+  if (!isValidCalendarYmd(ymd)) {
+    throw new RangeError(`無効なカレンダー日付です（YYYY-MM-DD形式で実在する日付を指定してください）: ${ymd}`);
+  }
   const [y, m, d] = ymd.split("-").map(Number);
-  return Date.UTC(y, (m || 1) - 1, d || 1);
+  return Date.UTC(y, m - 1, d);
 }
 
 /**
@@ -504,11 +525,10 @@ export function diffCalendarDays(fromYmd: string, toYmd: string): number {
 export function addCalendarDays(ymd: string, days: number): string {
   const msPerDay = 24 * 60 * 60 * 1000;
   const dt = new Date(parseUtcYmd(ymd) + days * msPerDay);
-  return dt.toISOString().slice(0, 10);
-}
-
-function getTodayYmd(): string {
-  return new Date().toISOString().slice(0, 10);
+  const y = dt.getUTCFullYear();
+  const m = String(dt.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(dt.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
 }
 
 /**
@@ -520,17 +540,19 @@ export function evaluateComplianceCalendar(params: {
   filings: VisaFilingDeadlineRecord[];
   asOfDate?: string;
 }): ComplianceCalendarEvaluation {
-  const asOfDate =
-    params.asOfDate && /^\d{4}-\d{2}-\d{2}$/.test(params.asOfDate)
-      ? params.asOfDate
-      : getTodayYmd();
+  if (params.asOfDate !== undefined && !isValidCalendarYmd(params.asOfDate)) {
+    throw new RangeError(
+      `無効な基準日（asOfDate）です（実在する YYYY-MM-DD 日付を指定してください）: ${params.asOfDate}`,
+    );
+  }
+  const asOfDate = params.asOfDate ?? getTodayJstYmd();
 
   const filingEvaluations: FilingDeadlineEvaluation[] = params.filings.map((filing) => {
     const isClosed = CLOSED_STEPS.has(filing.step);
     const is14DayFiling =
       filing.case_type === "dispatch_change" || filing.case_type === "zuiji";
     const computedStatutoryDeadline =
-      is14DayFiling && filing.trigger_date
+      is14DayFiling && filing.trigger_date && isValidCalendarYmd(filing.trigger_date)
         ? addCalendarDays(filing.trigger_date, 14)
         : filing.deadline;
 
@@ -542,6 +564,8 @@ export function evaluateComplianceCalendar(params: {
           isClosed,
           missingDeadline: false,
           computedStatutoryDeadline,
+          effectiveDeadline: computedStatutoryDeadline,
+          deadlineMismatch: false,
           daysRemaining: null,
           severity: "ok",
           alertCode: "none",
@@ -555,6 +579,8 @@ export function evaluateComplianceCalendar(params: {
           isClosed,
           missingDeadline: true,
           computedStatutoryDeadline,
+          effectiveDeadline: computedStatutoryDeadline,
+          deadlineMismatch: false,
           daysRemaining: computedStatutoryDeadline
             ? diffCalendarDays(asOfDate, computedStatutoryDeadline)
             : null,
@@ -569,6 +595,8 @@ export function evaluateComplianceCalendar(params: {
         isClosed,
         missingDeadline: true,
         computedStatutoryDeadline: null,
+        effectiveDeadline: null,
+        deadlineMismatch: false,
         daysRemaining: null,
         severity: "warning",
         alertCode: "missing_deadline",
@@ -576,7 +604,18 @@ export function evaluateComplianceCalendar(params: {
       };
     }
 
-    const daysRemaining = diffCalendarDays(asOfDate, filing.deadline);
+    // For 14-day statutory filings (`dispatch_change` / `zuiji`), NEVER trust a stored deadline
+    // later than `trigger_date + 14d`: use effectiveDeadline = min(filing.deadline, computedStatutoryDeadline).
+    const deadlineMismatch =
+      is14DayFiling &&
+      computedStatutoryDeadline !== null &&
+      filing.deadline > computedStatutoryDeadline;
+    const effectiveDeadline =
+      deadlineMismatch && computedStatutoryDeadline !== null
+        ? computedStatutoryDeadline
+        : filing.deadline;
+
+    const daysRemaining = diffCalendarDays(asOfDate, effectiveDeadline);
 
     if (isClosed) {
       return {
@@ -584,6 +623,8 @@ export function evaluateComplianceCalendar(params: {
         isClosed,
         missingDeadline: false,
         computedStatutoryDeadline,
+        effectiveDeadline,
+        deadlineMismatch: false,
         daysRemaining,
         severity: "ok",
         alertCode: "none",
@@ -592,16 +633,21 @@ export function evaluateComplianceCalendar(params: {
     }
 
     if (is14DayFiling) {
+      const mismatchNote = deadlineMismatch
+        ? `（※登録期限 ${filing.deadline} が法定14日上限 ${computedStatutoryDeadline} を超過しているため、法定上限で判定中）`
+        : "";
       if (daysRemaining < 0) {
         return {
           ...filing,
           isClosed,
           missingDeadline: false,
           computedStatutoryDeadline,
+          effectiveDeadline,
+          deadlineMismatch,
           daysRemaining,
           severity: "overdue",
           alertCode: "overdue_14d",
-          message: `【14日届出期限超過】${filing.cohort_label}（${filing.case_type}）が法定提出期限（${filing.deadline}）を ${Math.abs(daysRemaining)}日 超過しています。至急、管轄出入国在留管理局へ提出してください（遅延は是正指導対象）。`,
+          message: `【14日届出期限超過】${filing.cohort_label}（${filing.case_type}）が法定提出期限（${effectiveDeadline}）を ${Math.abs(daysRemaining)}日 超過しています。至急、管轄出入国在留管理局へ提出してください（遅延は是正指導対象）。${mismatchNote}`,
         };
       }
       if (daysRemaining <= 3) {
@@ -610,10 +656,12 @@ export function evaluateComplianceCalendar(params: {
           isClosed,
           missingDeadline: false,
           computedStatutoryDeadline,
+          effectiveDeadline,
+          deadlineMismatch,
           daysRemaining,
           severity: "urgent",
           alertCode: "due_soon_14d",
-          message: `【至急】${filing.cohort_label}（${filing.case_type}）の14日届出期限まで残り ${daysRemaining}日（${filing.deadline}）です。`,
+          message: `【至急】${filing.cohort_label}（${filing.case_type}）の14日届出期限まで残り ${daysRemaining}日（${effectiveDeadline}）です。${mismatchNote}`,
         };
       }
       if (daysRemaining <= 7) {
@@ -622,10 +670,26 @@ export function evaluateComplianceCalendar(params: {
           isClosed,
           missingDeadline: false,
           computedStatutoryDeadline,
+          effectiveDeadline,
+          deadlineMismatch,
           daysRemaining,
           severity: "warning",
           alertCode: "upcoming_14d",
-          message: `${filing.cohort_label}（${filing.case_type}）の14日届出期限まで残り ${daysRemaining}日（${filing.deadline}）です。`,
+          message: `${filing.cohort_label}（${filing.case_type}）の14日届出期限まで残り ${daysRemaining}日（${effectiveDeadline}）です。${mismatchNote}`,
+        };
+      }
+      if (deadlineMismatch) {
+        return {
+          ...filing,
+          isClosed,
+          missingDeadline: false,
+          computedStatutoryDeadline,
+          effectiveDeadline,
+          deadlineMismatch: true,
+          daysRemaining,
+          severity: "warning",
+          alertCode: "deadline_mismatch_14d",
+          message: `【法定14日期限不整合】${filing.cohort_label}（${filing.case_type}）の登録期限（${filing.deadline}）が法定14日上限（${effectiveDeadline}）を超過しています。残り ${daysRemaining}日以内に提出し、期限設定を是正してください。`,
         };
       }
       return {
@@ -633,10 +697,12 @@ export function evaluateComplianceCalendar(params: {
         isClosed,
         missingDeadline: false,
         computedStatutoryDeadline,
+        effectiveDeadline,
+        deadlineMismatch: false,
         daysRemaining,
         severity: "ok",
         alertCode: "none",
-        message: `${filing.cohort_label}: 期限まで残り ${daysRemaining}日（${filing.deadline}）`,
+        message: `${filing.cohort_label}: 期限まで残り ${daysRemaining}日（${effectiveDeadline}）`,
       };
     }
 
@@ -647,6 +713,8 @@ export function evaluateComplianceCalendar(params: {
           isClosed,
           missingDeadline: false,
           computedStatutoryDeadline,
+          effectiveDeadline,
+          deadlineMismatch: false,
           daysRemaining,
           severity: "overdue",
           alertCode: "renewal_expired",
@@ -659,6 +727,8 @@ export function evaluateComplianceCalendar(params: {
           isClosed,
           missingDeadline: false,
           computedStatutoryDeadline,
+          effectiveDeadline,
+          deadlineMismatch: false,
           daysRemaining,
           severity: "urgent",
           alertCode: "renewal_under_30d",
@@ -671,6 +741,8 @@ export function evaluateComplianceCalendar(params: {
           isClosed,
           missingDeadline: false,
           computedStatutoryDeadline,
+          effectiveDeadline,
+          deadlineMismatch: false,
           daysRemaining,
           severity: "warning",
           alertCode: "renewal_under_90d",
@@ -682,6 +754,8 @@ export function evaluateComplianceCalendar(params: {
         isClosed,
         missingDeadline: false,
         computedStatutoryDeadline,
+        effectiveDeadline,
+        deadlineMismatch: false,
         daysRemaining,
         severity: "ok",
         alertCode: "none",
@@ -696,6 +770,8 @@ export function evaluateComplianceCalendar(params: {
         isClosed,
         missingDeadline: false,
         computedStatutoryDeadline,
+        effectiveDeadline,
+        deadlineMismatch: false,
         daysRemaining,
         severity: "overdue",
         alertCode: "general_overdue",
@@ -708,6 +784,8 @@ export function evaluateComplianceCalendar(params: {
         isClosed,
         missingDeadline: false,
         computedStatutoryDeadline,
+        effectiveDeadline,
+        deadlineMismatch: false,
         daysRemaining,
         severity: "urgent",
         alertCode: "general_due_soon",
@@ -719,6 +797,8 @@ export function evaluateComplianceCalendar(params: {
       isClosed,
       missingDeadline: false,
       computedStatutoryDeadline,
+      effectiveDeadline,
+      deadlineMismatch: false,
       daysRemaining,
       severity: "ok",
       alertCode: "none",
@@ -726,13 +806,13 @@ export function evaluateComplianceCalendar(params: {
     };
   });
 
-  // Monthly patrol visit compliance (`月1回巡回訪問`)
+  // Monthly patrol visit compliance (`月1回巡回訪問`) — strict weak ordering via localeCompare
   const completedVisits = params.patrolVisits
     .filter((v) => v.status === "completed")
-    .sort((a, b) => (a.visit_date < b.visit_date ? 1 : -1));
+    .sort((a, b) => b.visit_date.localeCompare(a.visit_date));
   const scheduledVisits = params.patrolVisits
     .filter((v) => v.status === "scheduled")
-    .sort((a, b) => (a.visit_date > b.visit_date ? 1 : -1));
+    .sort((a, b) => a.visit_date.localeCompare(b.visit_date));
   const explicitOverdueCount = params.patrolVisits.filter(
     (v) => v.status === "overdue",
   ).length;
@@ -802,7 +882,7 @@ export function evaluateComplianceCalendar(params: {
         severity: f.severity,
         title: `${f.cohort_label}（${f.case_type}）`,
         message: f.message,
-        dueDate: f.deadline ?? f.computedStatutoryDeadline,
+        dueDate: f.effectiveDeadline ?? f.deadline ?? f.computedStatutoryDeadline,
       });
     }
   }

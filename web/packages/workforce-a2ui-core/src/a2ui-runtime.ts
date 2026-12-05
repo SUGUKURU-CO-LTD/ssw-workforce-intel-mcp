@@ -180,6 +180,30 @@ const FormatPercentFunctionImpl: FunctionImplementation = createFunctionImplemen
   },
 );
 
+const ALLOWED_HEADING_PREFIXES = new Set(["# ", "## ", "### ", "#### ", "##### "]);
+
+const FormatHeadingFunctionImpl: FunctionImplementation = createFunctionImplementation(
+  {
+    name: "formatHeading",
+    returnType: "string",
+    description: "Applies a Markdown heading prefix safely to bound Text h1..h5 values.",
+    schema: z.object({
+      prefix: DynamicValueSchema,
+      value: DynamicValueSchema,
+    }),
+  },
+  (args) => {
+    const raw = args.value === null || args.value === undefined ? "" : String(args.value);
+    if (!raw.trim()) return "";
+    if (raw.trimStart().startsWith("#")) return raw;
+    const prefix =
+      typeof args.prefix === "string" && ALLOWED_HEADING_PREFIXES.has(args.prefix)
+        ? args.prefix
+        : "";
+    return `${prefix}${raw}`;
+  },
+);
+
 let cachedCatalogs: Catalog<WebComponentImplementation, FunctionImplementation>[] | null = null;
 
 /**
@@ -203,6 +227,7 @@ export function createWorkforceCatalogs(): Catalog<
     GteFunctionImpl,
     FormatYenFunctionImpl,
     FormatPercentFunctionImpl,
+    FormatHeadingFunctionImpl,
   ];
 
   const enrichedBasic = basicCatalog.copyWith({
@@ -279,31 +304,50 @@ function normalizeDotPathBindings(value: unknown): unknown {
   return out;
 }
 
-function normalizeMetadataEnvelope(rawMeta: unknown, extraMeta?: Record<string, unknown>): Record<string, unknown> | undefined {
+function normalizeMetadataEnvelope(
+  rawMeta: unknown,
+  extraMeta?: Record<string, unknown>,
+): Record<string, unknown> | undefined {
   if (!isRecord(rawMeta) && !extraMeta) {
     return undefined;
   }
   const baseObj = isRecord(rawMeta) ? rawMeta : {};
-  const keys = Object.keys(baseObj);
-  if (
-    !extraMeta &&
-    keys.length === 1 &&
-    keys[0] === "extensions" &&
-    isRecord(baseObj.extensions) &&
-    Object.keys(baseObj.extensions).every((k) => isValidUax31Identifier(k))
-  ) {
-    return baseObj;
+  const existingExtensions: Record<string, unknown> = {};
+  const looseFields: Record<string, unknown> = {};
+
+  for (const [k, v] of Object.entries(baseObj)) {
+    if (k === "extensions" && isRecord(v)) {
+      for (const [extKey, extVal] of Object.entries(v)) {
+        const safeExtKey = sanitizeUax31Id(extKey);
+        existingExtensions[safeExtKey] = extVal;
+      }
+    } else {
+      looseFields[k] = v;
+    }
   }
 
-  const mergedPayload: Record<string, unknown> = {
-    ...baseObj,
+  const existingSugukuru = isRecord(existingExtensions.sugukuru_workforce)
+    ? existingExtensions.sugukuru_workforce
+    : {};
+  const mergedSugukuru: Record<string, unknown> = {
+    ...existingSugukuru,
+    ...looseFields,
     ...(extraMeta ?? {}),
   };
 
+  const finalExtensions: Record<string, unknown> = {
+    ...existingExtensions,
+  };
+  if (Object.keys(mergedSugukuru).length > 0) {
+    finalExtensions.sugukuru_workforce = mergedSugukuru;
+  }
+
+  if (Object.keys(finalExtensions).length === 0) {
+    return undefined;
+  }
+
   return {
-    extensions: {
-      sugukuru_workforce: mergedPayload,
-    },
+    extensions: finalExtensions,
   };
 }
 
@@ -375,6 +419,14 @@ function normalizeComponentNode(rawComp: unknown): unknown {
       extraMeta.headingVariant = next.variant;
       if (typeof next.text === "string" && !next.text.trimStart().startsWith("#")) {
         next.text = `${headingPrefix}${next.text}`;
+      } else if (isRecord(next.text) && next.text["@call"] !== "formatHeading") {
+        next.text = {
+          "@call": "formatHeading",
+          args: {
+            prefix: headingPrefix,
+            value: next.text,
+          },
+        };
       }
       next.variant = "body";
     } else if (!VALID_TEXT_VARIANTS.has(next.variant)) {
@@ -391,17 +443,29 @@ function normalizeComponentNode(rawComp: unknown): unknown {
     if ("disabled" in next) {
       const rawDisabled = next.disabled;
       delete next.disabled;
-      if (rawDisabled !== undefined && !Array.isArray(next["@checks"])) {
+      if (rawDisabled !== undefined) {
         const enabledCondition =
           typeof rawDisabled === "boolean"
             ? !rawDisabled
             : { "@call": "not", args: { value: rawDisabled } };
-        next["@checks"] = [
-          {
-            condition: enabledCondition,
-            message: "条件未充足のため実行できません。",
-          },
-        ];
+        const disabledCheck = {
+          condition: enabledCondition,
+          message: "条件未充足のため実行できません。",
+        };
+        if (Array.isArray(next["@checks"])) {
+          const serializedCond = JSON.stringify(enabledCondition);
+          const alreadyPresent = next["@checks"].some(
+            (rule) =>
+              isRecord(rule) &&
+              "condition" in rule &&
+              JSON.stringify(rule.condition) === serializedCond,
+          );
+          if (!alreadyPresent) {
+            next["@checks"] = [...next["@checks"], disabledCheck];
+          }
+        } else {
+          next["@checks"] = [disabledCheck];
+        }
       }
     }
   }

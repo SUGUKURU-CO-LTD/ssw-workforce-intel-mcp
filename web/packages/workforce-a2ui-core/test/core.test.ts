@@ -8,13 +8,18 @@ import {
   BASIC_CATALOG_ID,
   buildSugukuruThemeCssText,
   containsPiiInValue,
+  createHarvestLeadtimeDefaultArguments,
   createWorkforceA2uiRuntime,
   createWorkforceMessageProcessor,
   detectPiiInText,
   evaluateMinWageCompliance,
+  extractSseDataPayloads,
   FY2026_SUBSIDY_DISCLAIMER,
   getPrefectureMinWage2026,
+  getPrefectureMinWageEffectiveFrom2026,
+  getTodayJstIso,
   getWorkforcePreset,
+  normalizeWorkforceMessagesForWebCore,
   PUBLIC_WORKFORCE_CATALOG_ID,
   ROSHI_KYOTEI_NOTICE,
   registerWorkforceWebMcpTools,
@@ -23,6 +28,7 @@ import {
   WORKFORCE_EXPERIENCE_PRESETS,
   WORKFORCE_PRESET_LIST,
   WorkforceA2uiClient,
+  WorkforceA2uiHttpError,
   ZeroPiiViolationError,
   type ActionPayload,
 } from "../src/index.js";
@@ -117,7 +123,8 @@ describe("@sugukuru/workforce-a2ui-core — Statutory Guards & Tokens", () => {
 
     const cssText = buildSugukuruThemeCssText(":host", "dark");
     expect(cssText).toContain("--a2ui-color-primary: #22c55e;");
-    expect(cssText).toContain('[aria-hidden="true"]');
+    expect(cssText).toContain(':host [aria-hidden="true"][inert]');
+    expect(cssText).not.toMatch(/^\[aria-hidden="true"\]/m);
   });
 });
 
@@ -526,5 +533,187 @@ describe("@sugukuru/workforce-a2ui-core — WorkforceA2uiClient & WebMCP", () =>
 
     reg.dispose();
     expect(registeredTools.size).toBe(0);
+  });
+});
+
+describe("@sugukuru/workforce-a2ui-core — Hardening Regressions (H2 & M-series)", () => {
+  it("catches obfuscated zero-width chars, Unicode dashes, parenthesized phones, numbers/bigints, depth > 16, and masks PII keys", () => {
+    // Zero-width & invisible chars stripped before regex match
+    expect(detectPiiInText("090\u200B-\u200C1234\u2060-\uFEFF5678").detected).toBe(true);
+    expect(detectPiiInText("taro\u00AD@example.com").pattern).toBe("emailAddress");
+
+    // Unicode dashes & optional parentheses in phoneNumber
+    expect(detectPiiInText("090\u20141234\u22125678").pattern).toBe("phoneNumber");
+    expect(detectPiiInText("03(1234)5678").pattern).toBe("phoneNumber");
+    expect(detectPiiInText("(090) 1234-5678").pattern).toBe("phoneNumber");
+    expect(detectPiiInText("+81(90)1234-5678").pattern).toBe("phoneNumber");
+
+    // Finite numbers & bigints scanned as strings
+    expect(containsPiiInValue({ myNum: 123456789012 }).pattern).toBe("myNumber");
+    expect(containsPiiInValue({ nik: 3201234567890123n }).pattern).toBe("indonesianNik");
+    expect(containsPiiInValue({ wage: 1200, nonFinite: Number.NaN }).detected).toBe(false);
+
+    // Recursion depth cap (> 16)
+    let deep: Record<string, unknown> = { ok: "safe" };
+    for (let i = 0; i < 20; i++) {
+      deep = { nested: deep };
+    }
+    const depthRes = containsPiiInValue(deep);
+    expect(depthRes.detected).toBe(true);
+    expect(depthRes.reason).toContain("recursion depth");
+
+    // Object key PII must NEVER echo raw PII string in reason
+    const keyRes = containsPiiInValue({ "taro@example.com": "value" });
+    expect(keyRes.detected).toBe(true);
+    expect(keyRes.reason).toContain("in object key");
+    expect(keyRes.reason).not.toContain("taro@example.com");
+  });
+
+  it("handles SSE comment lines per-line, non-JSON HTTP errors, abortAll sequence barrier, and preserves TimeoutError", async () => {
+    // SSE block with leading comment line + data line must NOT drop the data payload
+    const sse = `: keepalive comment\ndata: ${JSON.stringify({ version: "1.0", deleteSurface: { surfaceId: "s1" } })}\n\n`;
+    const parsed = extractSseDataPayloads(sse);
+    expect(parsed.events).toHaveLength(1);
+    expect(parsed.events[0]?.[0]?.deleteSurface).toEqual({ surfaceId: "s1" });
+
+    // Non-JSON 502 HTML error throws WorkforceA2uiHttpError (not SyntaxError)
+    const htmlErrClient = new WorkforceA2uiClient({
+      baseUrl: "/api",
+      fetchImpl: async () =>
+        new Response("<html>502 Bad Gateway</html>", {
+          status: 502,
+          headers: { "content-type": "text/html" },
+        }),
+    });
+    await expect(
+      htmlErrClient.fetchSurface("intel_simulate_dispatch_unit_economics", { prefecture: "熊本県" }),
+    ).rejects.toBeInstanceOf(WorkforceA2uiHttpError);
+
+    // TimeoutError must NOT be swallowed as stale drop
+    const timeoutClient = new WorkforceA2uiClient({
+      baseUrl: "/api",
+      fetchImpl: async () => {
+        const err = new Error("Request timed out");
+        err.name = "TimeoutError";
+        throw err;
+      },
+    });
+    await expect(
+      timeoutClient.fetchSurface("intel_simulate_dispatch_unit_economics", { prefecture: "熊本県" }),
+    ).rejects.toThrow("Request timed out");
+
+    // abortAll advances latestSeqByChannel so an already-resolving fetch drops as stale
+    let resolveFetch!: (res: Response) => void;
+    const slowClient = new WorkforceA2uiClient({
+      baseUrl: "/api",
+      fetchImpl: () =>
+        new Promise<Response>((resolve) => {
+          resolveFetch = resolve;
+        }),
+    });
+    const dropped: number[] = [];
+    const pending = slowClient.fetchSurface(
+      "intel_simulate_dispatch_unit_economics",
+      { prefecture: "熊本県" },
+      { onStaleDrop: (s) => dropped.push(s) },
+    );
+    slowClient.abortAll();
+    resolveFetch(
+      new Response(
+        JSON.stringify([{ version: "1.0", deleteSurface: { surfaceId: "stale" } }]),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ),
+    );
+    const result = await pending;
+    expect(result).toEqual([]);
+    expect(dropped).toHaveLength(1);
+  });
+
+  it("appends Button.disabled onto existing @checks, avoids double-nesting @metadata.extensions, and preserves bound heading styling", () => {
+    const msgs = normalizeWorkforceMessagesForWebCore([
+      {
+        version: "1.0",
+        updateComponents: {
+          surfaceId: "s-norm",
+          components: [
+            {
+              id: "hero-heading",
+              component: "Text",
+              text: { "@path": "/title" },
+              variant: "h2",
+              "@metadata": {
+                extensions: {
+                  partner_ext: { tag: "v1" },
+                  sugukuru_workforce: { existingFlag: true },
+                },
+              },
+            },
+            {
+              id: "action-btn",
+              component: "Button",
+              child: "btn-lbl",
+              disabled: { "@path": "/flags/locked" },
+              "@checks": [
+                {
+                  condition: { "@path": "/flags/ready" },
+                  message: "未準備",
+                },
+              ],
+            },
+            {
+              id: "btn-lbl",
+              component: "Text",
+              text: "実行",
+            },
+          ],
+        },
+      },
+    ]);
+
+    const comps = (
+      msgs[0] as unknown as { updateComponents: { components: Array<Record<string, unknown>> } }
+    ).updateComponents.components;
+
+    // Bound heading wrapped with formatHeading
+    const heading = comps[0]!;
+    expect(heading.variant).toBe("body");
+    expect(heading.text).toEqual({
+      "@call": "formatHeading",
+      args: { prefix: "## ", value: { "@path": "/title" } },
+    });
+
+    // No double-nesting in @metadata.extensions
+    const meta = heading["@metadata"] as { extensions: Record<string, Record<string, unknown>> };
+    expect(meta.extensions.partner_ext).toEqual({ tag: "v1" });
+    expect(meta.extensions.sugukuru_workforce?.existingFlag).toBe(true);
+    expect(meta.extensions.sugukuru_workforce?.originalId).toBe("hero-heading");
+    expect(meta.extensions.sugukuru_workforce?.headingVariant).toBe("h2");
+    expect("extensions" in (meta.extensions.sugukuru_workforce ?? {})).toBe(false);
+
+    // Button.disabled appended onto existing @checks
+    const btn = comps[1]!;
+    const checks = btn["@checks"] as Array<Record<string, unknown>>;
+    expect(checks).toHaveLength(2);
+    expect(checks[0]?.condition).toEqual({ "@path": "/flags/ready" });
+    expect(checks[1]?.condition).toEqual({
+      "@call": "not",
+      args: { value: { "@path": "/flags/locked" } },
+    });
+
+    // Dynamic JST date helper & prefectural effective date lookup & WebMCP excludeToolNames
+    expect(getTodayJstIso(new Date("2026-12-04T16:00:00Z"))).toBe("2026-12-05");
+    expect(createHarvestLeadtimeDefaultArguments("2027-01-15").currentDate).toBe("2027-01-15");
+    expect(getPrefectureMinWageEffectiveFrom2026("熊本県")).toBe("2026-12-01");
+    expect(getPrefectureMinWageEffectiveFrom2026("宮崎県")).toBe("2026-10-24");
+
+    const client = new WorkforceA2uiClient({ baseUrl: "/api" });
+    const reg = registerWorkforceWebMcpTools({
+      client,
+      excludeToolNames: ["simulate_agri_dispatch_roi"],
+      doc: { modelContext: { registerTool: () => undefined } },
+    });
+    expect(reg.toolNames).toHaveLength(4);
+    expect(reg.toolNames).not.toContain("simulate_agri_dispatch_roi");
+    reg.dispose();
   });
 });

@@ -3,26 +3,39 @@
  *
  * STRICT ARCHITECTURAL INVARIANTS:
  * 1. Contact PII (`companyName`, `contactName`, `email`, `phone`) stays strictly inside
- *    Zone 1 (`Supabase companies + deals` ready payload). This file NEVER imports or invokes
- *    `mcp-upstream`, `/api/a2ui/*`, or `/mcp`!
- * 2. HARD STATUTORY BLOCK (`422 Unprocessable Entity`):
+ *    Zone 1 (`persistZone1Lead` -> bounded store / Supabase `companies` + `deals`).
+ *    This file NEVER imports or invokes `mcp-upstream`, `/api/a2ui/*`, or `/mcp`,
+ *    and NEVER echoes internal table schemas or contact PII in the public HTTP response.
+ * 2. STRICT 47-PREFECTURE VALIDATION (`400 Bad Request`):
+ *    Rejects any unknown prefecture where `getPrefectureMinWage2026(prefecture) === null`.
+ *    NEVER falls back to client-supplied `simulationSnapshot.minWage2026Yen`.
+ * 3. HARD STATUTORY BLOCK (`422 Unprocessable Entity`):
  *    Rejects immediately if `simulationSnapshot.minWageViolation === true` OR
  *    `simulationSnapshot.hourlyRateYen < simulationSnapshot.minWage2026Yen` OR
- *    `simulationSnapshot.hourlyRateYen` is below the official MHLW FY2026 prefectural minimum wage!
+ *    `simulationSnapshot.hourlyRateYen` is below the official MHLW FY2026 prefectural minimum wage.
  */
 
 import { randomUUID } from "node:crypto";
 import { getPrefectureMinWage2026 } from "@sugukuru/workforce-a2ui-core";
 import { z } from "zod";
+import {
+  checkRouteRateLimit,
+  extractClientIp,
+  MAX_BFF_BODY_BYTES,
+  readLimitedJsonBody,
+} from "@/lib/rate-limiter";
+import { persistZone1Lead } from "./lead-store";
+
+const LEADS_MAX_REQ_PER_MIN = 20;
 
 const SimulationSnapshotSchema = z.object({
   hourlyRateYen: z.number().finite(),
   minWage2026Yen: z.number().finite().positive(),
   minWageViolation: z.boolean(),
   headcount: z.number().int().min(1).max(500),
-  recommendedTrack: z.string().min(1),
+  recommendedTrack: z.string().min(1).max(120),
   recommendedBillingRateYen: z.number().finite().optional(),
-  cropTypes: z.array(z.string()).optional(),
+  cropTypes: z.array(z.string().max(60)).max(20).optional(),
 });
 
 const LeadCaptureRequestSchema = z.object({
@@ -35,7 +48,11 @@ const LeadCaptureRequestSchema = z.object({
   simulationSnapshot: SimulationSnapshotSchema,
 });
 
-function jsonResponse(payload: Record<string, unknown>, status: number): Response {
+function jsonResponse(
+  payload: Record<string, unknown>,
+  status: number,
+  extraHeaders?: Record<string, string>,
+): Response {
   return new Response(JSON.stringify(payload), {
     status,
     headers: {
@@ -43,22 +60,41 @@ function jsonResponse(payload: Record<string, unknown>, status: number): Respons
       "Cache-Control": "no-store",
       "X-Content-Type-Options": "nosniff",
       "X-Data-Zone": "zone1-isolated-crm",
+      ...(extraHeaders ?? {}),
     },
   });
 }
 
 export async function POST(request: Request): Promise<Response> {
-  let rawBody: unknown;
-  try {
-    rawBody = await request.json();
-  } catch {
+  const clientIp = extractClientIp(request);
+  const rateDecision = checkRouteRateLimit("leads", clientIp, {
+    maxTokens: LEADS_MAX_REQ_PER_MIN,
+  });
+  if (!rateDecision.allowed) {
     return jsonResponse(
-      { error: "invalid_json", message: "Request body must be valid JSON." },
-      400,
+      {
+        error: "rate_limit_exceeded",
+        message: "相談送信の上限に達しました。しばらく待ってから再試行してください。",
+        retryAfterSec: rateDecision.retryAfterSec,
+      },
+      429,
+      {
+        "Retry-After": String(rateDecision.retryAfterSec),
+        "X-RateLimit-Limit": String(rateDecision.limit),
+        "X-RateLimit-Remaining": "0",
+      },
     );
   }
 
-  const parsed = LeadCaptureRequestSchema.safeParse(rawBody);
+  const bodyResult = await readLimitedJsonBody(request, MAX_BFF_BODY_BYTES);
+  if (!bodyResult.ok) {
+    return jsonResponse(
+      { error: bodyResult.error, message: bodyResult.message },
+      bodyResult.status,
+    );
+  }
+
+  const parsed = LeadCaptureRequestSchema.safeParse(bodyResult.data);
   if (!parsed.success) {
     return jsonResponse(
       {
@@ -75,8 +111,19 @@ export async function POST(request: Request): Promise<Response> {
 
   const data = parsed.data;
   const snap = data.simulationSnapshot;
-  const authoritativeMinWage =
-    getPrefectureMinWage2026(data.prefecture) ?? snap.minWage2026Yen;
+
+  // STRICT 47-PREFECTURE CHECK: never fall back to client-supplied minWage2026Yen
+  const authoritativeMinWage = getPrefectureMinWage2026(data.prefecture);
+  if (authoritativeMinWage === null) {
+    return jsonResponse(
+      {
+        error: "invalid_prefecture",
+        message: "有効な47都道府県名を指定してください。",
+      },
+      400,
+    );
+  }
+
   const effectiveMinWage = Math.max(snap.minWage2026Yen, authoritativeMinWage);
 
   // HARD STATUTORY BLOCK: FY2026 Regional Minimum Wage Violation -> 422 Unprocessable Entity
@@ -101,31 +148,34 @@ export async function POST(request: Request): Promise<Response> {
   const leadId = `lead_${randomUUID()}`;
   const createdAt = new Date().toISOString();
 
-  // Zone 1 isolated CRM payload structured directly for Supabase `companies` + `deals` tables
-  const supabaseReadyPayload = {
-    companies: {
-      name: data.companyName,
-      industry: "agriculture",
-      prefecture: data.prefecture,
-      contact_person: data.contactName,
-      contact_email: data.email,
-      contact_phone: data.phone ?? null,
-    },
-    deals: {
-      title: `【Web試算経由】${data.companyName}（${data.prefecture}・${snap.headcount}名）`,
-      stage: "lead",
-      deal_type: "dispatch",
-      expected_headcount: snap.headcount,
-      proposed_hourly_wage_yen: snap.hourlyRateYen,
-      proposed_billing_rate_yen: snap.recommendedBillingRateYen ?? null,
-      fy2026_min_wage_yen: effectiveMinWage,
-      min_wage_compliant: true,
-      recommended_track: snap.recommendedTrack,
-      crop_types: snap.cropTypes ?? [],
-      notes: data.notes ?? null,
-    },
-  };
+  const persisted = await persistZone1Lead({
+    leadId,
+    createdAt,
+    companyName: data.companyName,
+    contactName: data.contactName,
+    email: data.email,
+    phone: data.phone ?? null,
+    prefecture: data.prefecture,
+    notes: data.notes ?? null,
+    headcount: snap.headcount,
+    hourlyRateYen: snap.hourlyRateYen,
+    recommendedBillingRateYen: snap.recommendedBillingRateYen ?? null,
+    fy2026MinWageYen: effectiveMinWage,
+    recommendedTrack: snap.recommendedTrack,
+    cropTypes: snap.cropTypes ?? [],
+  });
 
+  if (!persisted.ok) {
+    return jsonResponse(
+      {
+        error: persisted.error,
+        message: persisted.message,
+      },
+      persisted.status,
+    );
+  }
+
+  // Public HTTP response strips internal table/column names (`supabaseReadyPayload`) and echoed PII
   return jsonResponse(
     {
       ok: true,
@@ -133,10 +183,17 @@ export async function POST(request: Request): Promise<Response> {
       createdAt,
       zone: "zone1_isolated_crm",
       zeroPiiForwardedToMcp: true,
+      persistedTo: persisted.persistedTo,
+      prefecture: data.prefecture,
+      headcount: snap.headcount,
+      minWageCompliant: true,
       message:
         "無料シミュレーション結果に基づく個別相談を受け付けました。専任コンサルタントよりご連絡いたします。",
-      supabaseReadyPayload,
     },
     200,
+    {
+      "X-RateLimit-Limit": String(rateDecision.limit),
+      "X-RateLimit-Remaining": String(rateDecision.remaining),
+    },
   );
 }

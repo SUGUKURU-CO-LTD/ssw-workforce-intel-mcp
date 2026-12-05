@@ -5,6 +5,7 @@ import { ConfidenceSchema, IntelAttributionSchema } from "../types/intel.js";
 import { loadAgriCensus2025, loadPrefecturePopulationMap } from "./official-data-cache.js";
 import {
   getEStatFallbackStatus,
+  getServerEdition,
   mergeDegradedState,
   registerStandardTool,
 } from "./register-standard-tool.js";
@@ -268,7 +269,10 @@ export function registerCompareKyushuPrefectures(
         attribution: {
           source: "Workforce Intel（MAFF 2025年農林業センサス + ISA 在留外国人統計 + 2025年国勢調査）",
           sourceUrl: "https://www.maff.go.jp/j/tokei/census/afc/",
-          license: "政府標準利用規約 第2.0版（CC BY 4.0 互換）+ Proprietary",
+          license:
+            getServerEdition(server) === "public"
+              ? "政府標準利用規約 第2.0版（CC BY 4.0 互換）"
+              : "政府標準利用規約 第2.0版（CC BY 4.0 互換）+ Proprietary",
           asOf: new Date().toISOString().slice(0, 10),
         },
       };

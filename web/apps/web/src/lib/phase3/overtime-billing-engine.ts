@@ -97,10 +97,12 @@ export interface OvertimeBillingSimulationResult {
   selectedMethod: OvertimeCalculation;
   overtimePremiumRate: number;
   nightPremiumRate: number;
-  /** Worker Dispatch Act Art. 23(5) disclosed margin ratio (0..1) */
+  /** Worker Dispatch Act Art. 23(5) disclosed margin ratio (0..1, clamped >= 0) */
   disclosedMarginRate: number;
   /** Worker Dispatch Act Art. 23(5) disclosed margin percentage (e.g. 36.5) */
   disclosedMarginPercent: number;
+  /** True when billingRateYen < hourlyRateYen (inverse margin / loss-making rate) */
+  negativeMarginDetected: boolean;
   /** Selected rule convenience fields (matching `attendanceRule.overtime_calculation`) */
   regularHoursMonthlyPerPerson: number;
   overtimeHoursMonthlyPerPerson: number;
@@ -149,7 +151,10 @@ export function computeNightOverlapHoursPerShift(
 ): number {
   const ws = parseTimeToMinutes(workStartHhMm);
   let we = parseTimeToMinutes(workEndHhMm);
-  if (we <= ws) {
+  if (we === ws) {
+    return 0;
+  }
+  if (we < ws) {
     we += 24 * 60;
   }
 
@@ -243,12 +248,23 @@ function computeBreakdown(params: {
   let weeklyOvertime = 0;
 
   if (method === "1日8時間超") {
+    // Labor Standards Act Art. 32 cumulative statutory overtime:
+    // 1) Daily OT: sum(max(0, day - 8))
+    // 2) Weekly OT excluding already-counted daily OT: max(0, (weeklyTotal - dailyOT) - 40)
+    // 3) Total statutory OT = dailyOT + weeklyOT
+    let dailyOvertime = 0;
     for (const dayHours of weeklyShiftHours) {
       if (dayHours > DAILY_STATUTORY_LIMIT_HOURS) {
-        weeklyOvertime += dayHours - DAILY_STATUTORY_LIMIT_HOURS;
+        dailyOvertime += dayHours - DAILY_STATUTORY_LIMIT_HOURS;
       }
     }
+    const additionalWeeklyOvertime = Math.max(
+      0,
+      weeklyTotal - dailyOvertime - WEEKLY_STATUTORY_LIMIT_HOURS,
+    );
+    weeklyOvertime = dailyOvertime + additionalWeeklyOvertime;
   } else {
+    // 週40時間超方式（変形労働時間制・労基法第32条の2等、または農林水産業適用除外・労基法第41条第1号前提）
     weeklyOvertime = Math.max(0, weeklyTotal - WEEKLY_STATUTORY_LIMIT_HOURS);
   }
 
@@ -314,6 +330,17 @@ function computeBreakdown(params: {
 export function simulateMonthlyOvertimeAndBilling(
   params: OvertimeBillingSimulationParams,
 ): OvertimeBillingSimulationResult {
+  if (params.reportedMonthlyHoursPerPerson !== undefined) {
+    if (
+      !Number.isFinite(params.reportedMonthlyHoursPerPerson) ||
+      params.reportedMonthlyHoursPerPerson < 0
+    ) {
+      throw new RangeError(
+        "提出勤怠表の月間報告時間（reportedMonthlyHoursPerPerson）は0以上の数値で指定してください。",
+      );
+    }
+  }
+
   const headcount = Math.max(1, Math.round(params.headcount));
   const billingRateYen = Math.max(0, params.billingRateYen);
   const hourlyRateYen = Math.max(0, params.hourlyRateYen);
@@ -363,11 +390,11 @@ export function simulateMonthlyOvertimeAndBilling(
   const selectedRuleBreakdown =
     selectedMethod === "1日8時間超" ? dailyRuleBreakdown : weeklyRuleBreakdown;
 
-  // Worker Dispatch Act Art. 23(5) Disclosed Margin Rate
-  const disclosedMarginRate =
-    billingRateYen > 0
-      ? Number(((billingRateYen - hourlyRateYen) / billingRateYen).toFixed(4))
-      : 0;
+  // Worker Dispatch Act Art. 23(5) Disclosed Margin Rate (clamped >= 0; flags inverse margin)
+  const negativeMarginDetected = billingRateYen > 0 && hourlyRateYen > billingRateYen;
+  const rawMarginRate =
+    billingRateYen > 0 ? (billingRateYen - hourlyRateYen) / billingRateYen : 0;
+  const disclosedMarginRate = Number(Math.max(0, rawMarginRate).toFixed(4));
   const disclosedMarginPercent = Number((disclosedMarginRate * 100).toFixed(1));
 
   const overtimeHoursDeltaMonthly = round2(
@@ -397,7 +424,7 @@ export function simulateMonthlyOvertimeAndBilling(
     absMonthlyInvoiceDeltaTotalYen: Math.abs(monthlyInvoiceDeltaTotalYen),
     higherCostMethod,
     legalNote:
-      "労働基準法第32条・第37条に基づき、残業集計方式（1日8時間超・週40時間超）の違いにより月次請求額が変動します。農業派遣では天候・収穫期による日次変動が大きいため、契約前に集計ルールと打刻原票の照合方式を合意することが必須です。",
+      "労働基準法第32条・第37条に基づき、「1日8時間超」は日次8時間超と週40時間超（重複除外）の法定合算で算出し、「週40時間超」は変形労働時間制（労基法第32条の2等）または農林水産業適用除外（労基法第41条第1号）を前提とした集計方式です。農業派遣では天候・収穫期による日次変動が大きいため、契約前に適用根拠・集計ルール・打刻原票の照合方式を合意することが必須です。",
   };
 
   // Timecard vs Reported Hours Drift Detector (Data Dict §2.8 & §6.4)
@@ -412,8 +439,9 @@ export function simulateMonthlyOvertimeAndBilling(
     const diffHoursPerPerson = round2(reported - rawTimecardHoursPerPerson);
     const absDiffHoursPerPerson = round2(Math.abs(diffHoursPerPerson));
     const detected = absDiffHoursPerPerson >= DRIFT_THRESHOLD_HOURS;
+    // Value drift exposure at 1.25x overtime billing rate (LSA Art. 37 worst-case marginal exposure)
     const monthlyBillingRiskYen = Math.round(
-      absDiffHoursPerPerson * billingRateYen * headcount,
+      absDiffHoursPerPerson * billingRateYen * (1 + OVERTIME_PREMIUM_RATE) * headcount,
     );
 
     const directionLabel =
@@ -430,7 +458,7 @@ export function simulateMonthlyOvertimeAndBilling(
       absDiffHoursPerPerson,
       monthlyBillingRiskYen,
       guidance: detected
-        ? `【請求ズレ警告・打刻照合必須】${directionLabel}状態です（月間請求差異リスク 約${monthlyBillingRiskYen.toLocaleString("ja-JP")}円 / ${headcount}名）。freee請求書確定前にCybozu・タイムカード写真原票と提出勤怠表の差異を照合してください（新保農園パターン再発防止）。`
+        ? `【請求ズレ警告・打刻照合必須】${directionLabel}状態です（残業1.25倍換算の月間請求差異リスク 約${monthlyBillingRiskYen.toLocaleString("ja-JP")}円 / ${headcount}名）。freee請求書確定前にCybozu・タイムカード写真原票と提出勤怠表の差異を照合してください（新保農園パターン再発防止）。`
         : `打刻集計時間（${rawTimecardHoursPerPerson}h/人）と提出報告時間（${reported}h/人）の差異は ${absDiffHoursPerPerson}h で許容範囲内（1.0h未満）です。`,
     };
   } else {
@@ -458,6 +486,7 @@ export function simulateMonthlyOvertimeAndBilling(
     nightPremiumRate: NIGHT_PREMIUM_RATE,
     disclosedMarginRate,
     disclosedMarginPercent,
+    negativeMarginDetected,
     regularHoursMonthlyPerPerson: selectedRuleBreakdown.regularHoursMonthlyPerPerson,
     overtimeHoursMonthlyPerPerson: selectedRuleBreakdown.overtimeHoursMonthlyPerPerson,
     nightHoursMonthlyPerPerson: selectedRuleBreakdown.nightHoursMonthlyPerPerson,

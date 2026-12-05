@@ -77,21 +77,102 @@ export const FY2026_PREFECTURE_MIN_WAGES: Readonly<Record<string, number>> = {
 export const ALL_47_PREFECTURES = Object.keys(FY2026_PREFECTURE_MIN_WAGES) as readonly string[];
 
 /**
+ * Official MHLW FY2026 (令和8年度) Prefectural Minimum Wage Effective Dates (`YYYY-MM-DD`).
+ * Source: 厚生労働省「地域別最低賃金の全国一覧」（令和8年度）.
+ */
+export const FY2026_PREFECTURE_MIN_WAGE_EFFECTIVE_FROM: Readonly<Record<string, string>> = {
+  北海道: "2026-10-01",
+  青森県: "2026-10-29",
+  岩手県: "2026-12-01",
+  宮城県: "2026-10-01",
+  秋田県: "2026-10-14",
+  山形県: "2026-10-30",
+  福島県: "2026-10-16",
+  茨城県: "2026-10-18",
+  栃木県: "2026-10-01",
+  群馬県: "2026-10-03",
+  埼玉県: "2026-10-01",
+  千葉県: "2026-10-01",
+  東京都: "2026-10-01",
+  神奈川県: "2026-10-01",
+  新潟県: "2026-10-01",
+  富山県: "2026-10-01",
+  石川県: "2026-10-03",
+  福井県: "2026-10-04",
+  山梨県: "2026-11-01",
+  長野県: "2026-10-02",
+  岐阜県: "2026-10-01",
+  静岡県: "2026-10-15",
+  愛知県: "2026-10-01",
+  三重県: "2026-10-01",
+  滋賀県: "2026-10-03",
+  京都府: "2026-11-16",
+  大阪府: "2026-10-01",
+  兵庫県: "2026-10-01",
+  奈良県: "2026-10-04",
+  和歌山県: "2026-10-03",
+  鳥取県: "2026-10-03",
+  島根県: "2026-10-10",
+  岡山県: "2026-10-02",
+  広島県: "2026-10-11",
+  山口県: "2026-10-08",
+  徳島県: "2026-11-01",
+  香川県: "2026-10-01",
+  愛媛県: "2026-11-01",
+  高知県: "2026-10-29",
+  福岡県: "2026-10-04",
+  佐賀県: "2026-11-15",
+  長崎県: "2026-11-02",
+  熊本県: "2026-12-01",
+  大分県: "2026-11-01",
+  宮崎県: "2026-10-24",
+  鹿児島県: "2026-10-25",
+  沖縄県: "2026-12-02",
+} as const;
+
+/**
+ * Returns today's calendar date in Japan Standard Time (Asia/Tokyo, UTC+9) as `YYYY-MM-DD`.
+ * Accepts an optional `now` override for deterministic testing.
+ */
+export function getTodayJstIso(now: Date = new Date()): string {
+  const jstMs = now.getTime() + 9 * 60 * 60 * 1000;
+  const jst = new Date(jstMs);
+  const year = jst.getUTCFullYear();
+  const month = String(jst.getUTCMonth() + 1).padStart(2, "0");
+  const day = String(jst.getUTCDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function resolveCanonicalPrefectureKey(prefecture: string): string | null {
+  const trimmed = prefecture.trim();
+  if (!trimmed) return null;
+  if (trimmed in FY2026_PREFECTURE_MIN_WAGES) {
+    return trimmed;
+  }
+  if (trimmed === "北海道") return "北海道";
+  if (trimmed === "東京") return "東京都";
+  if (trimmed === "大阪" || trimmed === "京都") {
+    return `${trimmed}府`;
+  }
+  const withKen = `${trimmed}県`;
+  return withKen in FY2026_PREFECTURE_MIN_WAGES ? withKen : null;
+}
+
+/**
  * Looks up the FY2026 regional minimum wage (JPY/hour) for a Japanese prefecture.
  * Accepts full names (`"熊本県"`, `"東京都"`) or bare stems (`"熊本"`, `"東京"`).
  */
 export function getPrefectureMinWage2026(prefecture: string): number | null {
-  const trimmed = prefecture.trim();
-  if (!trimmed) return null;
-  if (trimmed in FY2026_PREFECTURE_MIN_WAGES) {
-    return FY2026_PREFECTURE_MIN_WAGES[trimmed] ?? null;
-  }
-  if (trimmed === "北海道") return FY2026_PREFECTURE_MIN_WAGES.北海道 ?? null;
-  if (trimmed === "東京") return FY2026_PREFECTURE_MIN_WAGES.東京都 ?? null;
-  if (trimmed === "大阪" || trimmed === "京都") {
-    return FY2026_PREFECTURE_MIN_WAGES[`${trimmed}府`] ?? null;
-  }
-  return FY2026_PREFECTURE_MIN_WAGES[`${trimmed}県`] ?? null;
+  const canonical = resolveCanonicalPrefectureKey(prefecture);
+  return canonical ? (FY2026_PREFECTURE_MIN_WAGES[canonical] ?? null) : null;
+}
+
+/**
+ * Looks up the FY2026 regional minimum wage effective date (`YYYY-MM-DD`) for a Japanese prefecture.
+ */
+export function getPrefectureMinWageEffectiveFrom2026(prefecture: string): string | null {
+  const canonical = resolveCanonicalPrefectureKey(prefecture);
+  return canonical ? (FY2026_PREFECTURE_MIN_WAGE_EFFECTIVE_FROM[canonical] ?? null) : null;
 }
 
 export interface MinWageComplianceAssessment {
@@ -280,7 +361,9 @@ export const WORKFORCE_EXPERIENCE_PRESETS: Readonly<
     requiresSubsidyDisclaimer: false,
     defaultArguments: {
       targetStartDate: "2027-10-01",
-      currentDate: "2026-12-04",
+      get currentDate(): string {
+        return getTodayJstIso();
+      },
       prefecture: "宮崎県",
       requestedCount: 4,
       track: "all",
@@ -314,6 +397,22 @@ export const WORKFORCE_PRESET_LIST: readonly WorkforceExperiencePreset[] = [
   WORKFORCE_EXPERIENCE_PRESETS.harvest_leadtime,
   WORKFORCE_EXPERIENCE_PRESETS.fy2026_subsidies,
 ] as const;
+
+/**
+ * Builds fresh default arguments for `intel_plan_recruitment_leadtime` with `currentDate`
+ * computed dynamically in JST (or overridden explicitly for deterministic tests).
+ */
+export function createHarvestLeadtimeDefaultArguments(
+  currentDateOverride?: string,
+): Record<string, unknown> {
+  return {
+    ...WORKFORCE_EXPERIENCE_PRESETS.harvest_leadtime.defaultArguments,
+    currentDate:
+      typeof currentDateOverride === "string" && currentDateOverride.trim().length > 0
+        ? currentDateOverride.trim()
+        : getTodayJstIso(),
+  };
+}
 
 /**
  * Resolves a preset by either `WorkforcePresetId` (`"pricing_roi"`) or MCP `toolName`

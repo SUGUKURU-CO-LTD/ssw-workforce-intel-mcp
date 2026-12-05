@@ -83,10 +83,19 @@ function stripTrailingSlash(url: string): string {
   return url.replace(/\/+$/, "");
 }
 
-function isAbortLikeError(err: unknown): boolean {
+function isAbortError(err: unknown): boolean {
   if (!err || typeof err !== "object") return false;
   const name = (err as { name?: unknown }).name;
-  return name === "AbortError" || name === "TimeoutError";
+  return name === "AbortError";
+}
+
+function tryParseJsonText(text: string): { ok: true; value: unknown } | { ok: false } {
+  if (!text) return { ok: true, value: null };
+  try {
+    return { ok: true, value: JSON.parse(text) as unknown };
+  } catch {
+    return { ok: false };
+  }
 }
 
 /**
@@ -165,11 +174,13 @@ export function extractSseDataPayloads(buffer: string): {
   const events: A2uiWireMessage[][] = [];
 
   for (const block of blocks) {
-    const trimmed = block.trim();
-    if (!trimmed || trimmed.startsWith(":")) continue;
+    const lines = block.split("\n").filter((line) => {
+      const t = line.trim();
+      return t.length > 0 && !t.startsWith(":");
+    });
+    if (lines.length === 0) continue;
 
-    const dataLines = trimmed
-      .split("\n")
+    const dataLines = lines
       .filter((line) => line.startsWith("data:"))
       .map((line) => line.slice(5).trim())
       .filter((line) => line.length > 0 && line !== "[DONE]");
@@ -231,9 +242,17 @@ export class WorkforceA2uiClient {
   }
 
   /**
-   * Aborts all in-flight requests across all channels (e.g. on component unmount).
+   * Aborts all in-flight requests across all channels (e.g. on component unmount or tab switch)
+   * and advances `latestSeqByChannel` so any already-resolving responses are dropped as stale.
    */
   abortAll(): void {
+    const barrierSeq = ++this.seqCounter;
+    for (const channel of this.latestSeqByChannel.keys()) {
+      this.latestSeqByChannel.set(channel, barrierSeq);
+    }
+    for (const channel of this.activeControllerByChannel.keys()) {
+      this.latestSeqByChannel.set(channel, barrierSeq);
+    }
     for (const controller of this.activeControllerByChannel.values()) {
       controller.abort("client_disposed");
     }
@@ -355,20 +374,32 @@ export class WorkforceA2uiClient {
         return [];
       }
 
-      const parsed = text ? (JSON.parse(text) as unknown) : null;
+      const parsedResult = tryParseJsonText(text);
       if (!res.ok) {
+        const parsedErr = parsedResult.ok ? parsedResult.value : text;
         const message =
-          parsed && typeof parsed === "object" && "error" in (parsed as Record<string, unknown>)
-            ? String((parsed as Record<string, unknown>).error)
+          parsedResult.ok &&
+          parsedErr &&
+          typeof parsedErr === "object" &&
+          "error" in (parsedErr as Record<string, unknown>)
+            ? String((parsedErr as Record<string, unknown>).error)
             : `A2UI surface request failed with status ${res.status}`;
-        throw new WorkforceA2uiHttpError(message, res.status, parsed);
+        throw new WorkforceA2uiHttpError(message, res.status, parsedErr);
+      }
+      if (!parsedResult.ok) {
+        throw new WorkforceA2uiHttpError(
+          `A2UI surface response contained invalid JSON (status ${res.status})`,
+          res.status,
+          text,
+        );
       }
 
-      return parseJsonOrA2uiMessages(parsed);
+      return parseJsonOrA2uiMessages(parsedResult.value);
     } catch (err) {
       if (
         !opts.signal?.aborted &&
-        (this.isStale(channel, seq, opts.disableRaceGuard) || isAbortLikeError(err))
+        (this.isStale(channel, seq, opts.disableRaceGuard) ||
+          (signal.aborted && isAbortError(err)))
       ) {
         opts.onStaleDrop?.(seq);
         return [];
@@ -423,20 +454,32 @@ export class WorkforceA2uiClient {
         return [];
       }
 
-      const parsed = text ? (JSON.parse(text) as unknown) : null;
+      const parsedResult = tryParseJsonText(text);
       if (!res.ok) {
+        const parsedErr = parsedResult.ok ? parsedResult.value : text;
         const message =
-          parsed && typeof parsed === "object" && "error" in (parsed as Record<string, unknown>)
-            ? String((parsed as Record<string, unknown>).error)
+          parsedResult.ok &&
+          parsedErr &&
+          typeof parsedErr === "object" &&
+          "error" in (parsedErr as Record<string, unknown>)
+            ? String((parsedErr as Record<string, unknown>).error)
             : `A2UI action request failed with status ${res.status}`;
-        throw new WorkforceA2uiHttpError(message, res.status, parsed);
+        throw new WorkforceA2uiHttpError(message, res.status, parsedErr);
+      }
+      if (!parsedResult.ok) {
+        throw new WorkforceA2uiHttpError(
+          `A2UI action response contained invalid JSON (status ${res.status})`,
+          res.status,
+          text,
+        );
       }
 
-      return parseJsonOrA2uiMessages(parsed);
+      return parseJsonOrA2uiMessages(parsedResult.value);
     } catch (err) {
       if (
         !opts.signal?.aborted &&
-        (this.isStale(channel, seq, opts.disableRaceGuard) || isAbortLikeError(err))
+        (this.isStale(channel, seq, opts.disableRaceGuard) ||
+          (signal.aborted && isAbortError(err)))
       ) {
         opts.onStaleDrop?.(seq);
         return [];
@@ -514,8 +557,15 @@ export class WorkforceA2uiClient {
           opts.onStaleDrop?.(seq);
           return [];
         }
-        const parsed = text ? (JSON.parse(text) as unknown) : null;
-        const batch = parseJsonOrA2uiMessages(parsed);
+        const parsedResult = tryParseJsonText(text);
+        if (!parsedResult.ok) {
+          throw new WorkforceA2uiHttpError(
+            `Agent A2UI response contained invalid JSON (status ${res.status})`,
+            res.status,
+            text,
+          );
+        }
+        const batch = parseJsonOrA2uiMessages(parsedResult.value);
         if (batch.length > 0) {
           collected.push(...batch);
           onMessages(batch);
@@ -559,7 +609,8 @@ export class WorkforceA2uiClient {
     } catch (err) {
       if (
         !opts.signal?.aborted &&
-        (this.isStale(channel, seq, opts.disableRaceGuard) || isAbortLikeError(err))
+        (this.isStale(channel, seq, opts.disableRaceGuard) ||
+          (signal.aborted && isAbortError(err)))
       ) {
         opts.onStaleDrop?.(seq);
         return [];
@@ -578,14 +629,22 @@ export class WorkforceA2uiClient {
       method: "GET",
       headers: this.buildHeaders("application/json"),
     });
-    const parsed = (await res.json()) as Record<string, unknown>;
+    const text = await res.text();
+    const parsedResult = tryParseJsonText(text);
     if (!res.ok) {
       throw new WorkforceA2uiHttpError(
         `A2UI catalog request failed with status ${res.status}`,
         res.status,
-        parsed,
+        parsedResult.ok ? parsedResult.value : text,
       );
     }
-    return parsed;
+    if (!parsedResult.ok || !parsedResult.value || typeof parsedResult.value !== "object") {
+      throw new WorkforceA2uiHttpError(
+        `A2UI catalog response contained invalid JSON (status ${res.status})`,
+        res.status,
+        text,
+      );
+    }
+    return parsedResult.value as Record<string, unknown>;
   }
 }

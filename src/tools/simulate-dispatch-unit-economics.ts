@@ -10,7 +10,7 @@ import {
   SimulateDispatchUnitEconomicsInputSchema,
   SimulateDispatchUnitEconomicsOutputSchema,
 } from "../types/intel.js";
-import { registerStandardTool } from "./register-standard-tool.js";
+import { getServerEdition, registerStandardTool } from "./register-standard-tool.js";
 
 const WORKING_DAYS_PER_YEAR = 252;
 
@@ -216,7 +216,10 @@ export function registerSimulateDispatchUnitEconomics(
           source: "厚生労働省 令和8年度地域別最低賃金 + 労働基準法(第12条・第26条) + 労働者派遣法(第23条第5項・第30条の4)",
           sourceUrl:
             "https://www.mhlw.go.jp/stf/seisakunitsuite/bunya/koyou_roudou/roudoukijun/minimumichiran/",
-          license: "政府標準利用規約 第2.0版（CC BY 4.0 互換）+ Proprietary",
+          license:
+            getServerEdition(server) === "public"
+              ? "政府標準利用規約 第2.0版（CC BY 4.0 互換）"
+              : "政府標準利用規約 第2.0版（CC BY 4.0 互換）+ Proprietary",
           asOf: new Date().toISOString().slice(0, 10),
           note: "標準年間所定労働日数252日を基準としたユニットエコノミクス試算モデル。",
         },

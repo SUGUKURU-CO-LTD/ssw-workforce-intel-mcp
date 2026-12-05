@@ -126,5 +126,5 @@ export default async function ClientPortalPage(props: {
     persistenceMode: bundle.persistenceMode,
   };
 
-  return <ClientPortalClient token={token} initialData={initialData} />;
+  return <ClientPortalClient key={token} token={token} initialData={initialData} />;
 }

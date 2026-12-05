@@ -22,7 +22,8 @@ export const A2UI_MIME_TYPE = "application/a2ui+json" as const;
 
 export const DataBindingSchema = z
   .object({
-    "@path": z.string().min(1),
+    // Accepts RFC 6901 root pointer `""`, absolute `/...` pointers, and relative template paths
+    "@path": z.string(),
   })
   .strict();
 export type DataBinding = z.infer<typeof DataBindingSchema>;
@@ -122,6 +123,7 @@ export const A2uiComponentSchema = z
     weight: z.number().optional(),
     action: ComponentActionSchema.optional(),
     accessibility: AccessibilityMetadataSchema.optional(),
+    "@accessibility": AccessibilityMetadataSchema.optional(),
     "@checks": z.array(CheckRuleSchema).optional(),
     "@catalogId": z.string().min(1).optional(),
     "@metadata": z.record(z.string(), z.unknown()).optional(),

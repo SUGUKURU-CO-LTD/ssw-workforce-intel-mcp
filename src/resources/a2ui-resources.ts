@@ -12,6 +12,7 @@
 
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { ResourceTemplate } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
 import {
   A2UI_MIME_TYPE,
   A2UI_URIS,
@@ -65,7 +66,12 @@ export function registerA2uiResources(
     new ResourceTemplate(A2UI_URIS.surfaceTemplate, {
       list: undefined,
       complete: {
-        toolName: () => [...ALL_WORKFORCE_TOOL_NAMES],
+        toolName: (value: string) => {
+          const prefix = value.trim().toLowerCase();
+          return prefix
+            ? ALL_WORKFORCE_TOOL_NAMES.filter((name) => name.toLowerCase().startsWith(prefix))
+            : [...ALL_WORKFORCE_TOOL_NAMES];
+        },
       },
     }),
     {
@@ -75,19 +81,11 @@ export function registerA2uiResources(
     },
     async (_uri, variables) => {
       const toolName = String(variables.toolName ?? "");
-      const resolvedUri = A2UI_URIS.surfaceForTool(toolName);
       if (!isWorkforceToolName(toolName)) {
-        return {
-          contents: [
-            {
-              uri: resolvedUri,
-              mimeType: "application/json",
-              text: JSON.stringify({ error: `Unknown toolName for A2UI surface: ${toolName}` }),
-            },
-          ],
-        };
+        throw new McpError(ErrorCode.InvalidParams, "Unknown tool");
       }
 
+      const resolvedUri = A2UI_URIS.surfaceForTool(toolName);
       const template = buildA2uiTemplate(toolName, edition);
       return {
         contents: [

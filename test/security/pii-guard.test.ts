@@ -83,6 +83,36 @@ describe("containsPiiInValue", () => {
 
     expect(containsPiiInValue(cyclic).detected).toBe(false);
     expect(containsPiiInValue(12345).detected).toBe(false);
+    expect(containsPiiInValue(1 / 3).detected).toBe(false);
     expect(containsPiiInValue(null).detected).toBe(false);
+  });
+
+  it("不可視文字・Unicode ダッシュ・括弧付き電話番号を検知する", () => {
+    expect(containsPii("090\u200B-1234\u2060-5678")).toBe(true);
+    expect(containsPii("1234\u00AD5678\uFEFF9012")).toBe(true);
+    expect(containsPii("090\u30FC1234\u30FC5678")).toBe(true);
+    expect(containsPii("03(1234)5678")).toBe(true);
+    expect(containsPii("(03) 1234-5678")).toBe(true);
+    expect(containsPii("+81(0)90-1234-5678")).toBe(true);
+  });
+
+  it("数値/BigInt・オブジェクトキー内の PII を検知し、キー文字列をエラー理由にエコーしない", () => {
+    expect(containsPiiInValue({ num: 123456789012 }).detected).toBe(true);
+    expect(containsPiiInValue({ nik: 3201234567890123n }).detected).toBe(true);
+
+    const keyPii = containsPiiInValue({ "secret.user@example.com": "value" });
+    expect(keyPii.detected).toBe(true);
+    expect(keyPii.reason).toContain("in object key");
+    expect(keyPii.reason).not.toContain("secret.user@example.com");
+  });
+
+  it("過度に深いネストを安全側（detected: true）で拒否する", () => {
+    let deep: Record<string, unknown> = { ok: "愛知県" };
+    for (let i = 0; i < 40; i++) {
+      deep = { child: deep };
+    }
+    const res = containsPiiInValue(deep);
+    expect(res.detected).toBe(true);
+    expect(res.reason).toContain("depth");
   });
 });

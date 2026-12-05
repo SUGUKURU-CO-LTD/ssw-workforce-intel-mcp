@@ -87,6 +87,7 @@ describe("Surface B: /api/proposals/[token] & /api/proposals/[token]/accept", ()
 
     expect(res.status).toBe(200);
     expect(res.headers.get("x-workforce-upstream-mode")).toBe("remote");
+    expect(res.headers.get("x-content-type-options")).toBe("nosniff");
 
     const body = (await res.json()) as {
       proposal: { token: string; prefecture: string; hourly_rate_yen: number; requested_count: number };
@@ -303,12 +304,36 @@ describe("Surface B: /api/proposals/[token] & /api/proposals/[token]/accept", ()
 
     expect(body.ok).toBe(true);
     expect(body.dealStage).toBe("agreement");
-    expect(body.portalToken).toMatch(/^portal_/);
+    expect(body.portalToken).toMatch(/^portal_[A-Za-z0-9_-]{32}$/);
     expect(body.portalUrl).toBe(`/portal/${body.portalToken}`);
     expect(Number.isNaN(Date.parse(body.acceptedAt))).toBe(false);
 
     // STRICT ZONE 1 PROOF: ZERO MCP upstream calls occurred during agreement/signing!
     expect(upstreamSpy).not.toHaveBeenCalled();
+
+    // C2: Subsequent PATCH and duplicate POST /accept return HTTP 409 Conflict (immutability)
+    const postAcceptPatch = await patchProposal(
+      new Request("http://localhost:3000/api/proposals/demo-kumamoto", {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ hourlyRateYen: 1500 }),
+      }),
+      makeTokenContext("demo-kumamoto"),
+    );
+    expect(postAcceptPatch.status).toBe(409);
+
+    const duplicateAccept = await postProposalAccept(
+      new Request("http://localhost:3000/api/proposals/demo-kumamoto/accept", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          acceptedBy: "別担当者",
+          confirmTerms: true,
+        }),
+      }),
+      makeTokenContext("demo-kumamoto"),
+    );
+    expect(duplicateAccept.status).toBe(409);
 
     // Verify auto-generated portalToken exists in Zone 1 store and links to the agreed deal
     const portalBundle = await getPhase3Store().getPortalBundle(body.portalToken);
@@ -317,6 +342,29 @@ describe("Surface B: /api/proposals/[token] & /api/proposals/[token]/accept", ()
     expect(portalBundle?.deal.stage).toBe("agreement");
     expect(portalBundle?.session.contact_name).toBe("肥後 健一");
     expect(portalBundle?.deal.portal_progress).toBe(0);
+  });
+
+  it("rejects PII/digits in cropTypes via PATCH with 400 BEFORE mutating the store (H3)", async () => {
+    const badPatchRes = await patchProposal(
+      new Request("http://localhost:3000/api/proposals/demo-kumamoto", {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          cropTypes: ["トマト", "kenichi@example.jp"],
+        }),
+      }),
+      makeTokenContext("demo-kumamoto"),
+    );
+    expect(badPatchRes.status).toBe(400);
+
+    // Subsequent GET MUST still succeed (store was NOT poisoned)
+    const getRes = await getProposal(
+      new Request("http://localhost:3000/api/proposals/demo-kumamoto"),
+      makeTokenContext("demo-kumamoto"),
+    );
+    expect(getRes.status).toBe(200);
+    const data = (await getRes.json()) as { proposal: { crop_types: string[] } };
+    expect(data.proposal.crop_types).toEqual(["施設園芸", "トマト"]);
   });
 
   it("falls back cleanly to deterministic embedded engine when MCP server is unreachable on demo-miyazaki", async () => {

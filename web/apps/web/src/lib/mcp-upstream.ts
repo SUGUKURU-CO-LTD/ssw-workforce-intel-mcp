@@ -1,14 +1,15 @@
 /**
  * Self-Contained Local + Remote Upstream Adapter (`src/lib/mcp-upstream.ts`).
  *
- * - Reads `WORKFORCE_MCP_BASE_URL` (default `"http://127.0.0.1:8080"`).
+ * - Reads `WORKFORCE_MCP_BASE_URL` (default `"http://127.0.0.1:8081"`).
  * - When `WORKFORCE_MCP_BASE_URL` (or a custom injected `fetch` in Vitest integration tests
  *   pointing directly to Phase 1's Hono `app.fetch`) responds over HTTP, forwards to:
  *   `GET /a2ui/catalog`, `POST /a2ui/surface`, `POST /a2ui/action`, `GET /.well-known/mcp.json`
  *   with `upstreamMode: "remote"`.
- * - When no external `:8080` server is running (connection refused / network timeout),
+ * - When no external `:8081` server is running (connection refused / network timeout),
  *   cleanly falls back to the deterministic Embedded A2UI v1.0 Engine with
- *   `upstreamMode: "embedded"` so standalone `next dev` and static previews always work!
+ *   `upstreamMode: "embedded"` (always tagged `degraded: true`, `degradedReasons: ["embedded_fallback_engine"]`)
+ *   so standalone `next dev` and static previews always work!
  */
 
 import {

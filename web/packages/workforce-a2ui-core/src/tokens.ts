@@ -169,5 +169,9 @@ export function buildSugukuruThemeCssText(
   const entries = Object.entries(SUGUKURU_A2UI_CSS_VARS[mode])
     .map(([k, v]) => `  ${k}: ${v};`)
     .join("\n");
-  return `${selector} {\n${entries}\n}\n[aria-hidden="true"] {\n  display: none !important;\n}`;
+  const scopedHiddenSelector = selector
+    .split(",")
+    .map((part) => `${part.trim()} [aria-hidden="true"][inert]`)
+    .join(", ");
+  return `${selector} {\n${entries}\n}\n${scopedHiddenSelector} {\n  display: none !important;\n}`;
 }

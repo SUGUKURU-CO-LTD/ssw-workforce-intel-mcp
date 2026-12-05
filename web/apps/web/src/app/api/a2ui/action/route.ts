@@ -1,20 +1,32 @@
 /**
  * Mode 1 `<50ms` Incremental Action Patch Route (`POST /api/a2ui/action`).
  *
- * Layer-2 Zero-PII Airlock:
- * Enforces NFKC `containsPiiInValue(body)` BEFORE forwarding `action` (`recalculate_economics`,
- * `auto_fix_min_wage`, `optimize_relay`, `plan_leadtime`, `refresh_tool`) to `/a2ui/action`.
- * Returns `[updateDataModel]` (`application/a2ui+json`).
+ * Security & Airlock Guardrails:
+ * 1. Generous per-IP token-bucket rate limit (`120 req / 60s` so rapid sliders never throttle)
+ * 2. Strict `32 KB` body size cap (`413 Payload Too Large`)
+ * 3. Layer-2 Zero-PII Airlock (`containsPiiInValue(body)` BEFORE forwarding to `/a2ui/action`)
+ * 4. Allowlisted CORS headers + `OPTIONS` preflight handler
  */
 
 import { containsPiiInValue } from "@sugukuru/workforce-a2ui-core";
 import { forwardUpstreamAction } from "@/lib/mcp-upstream";
+import {
+  buildBffCorsHeaders,
+  checkRouteRateLimit,
+  extractClientIp,
+  handleBffCorsPreflight,
+  MAX_BFF_BODY_BYTES,
+  readLimitedJsonBody,
+} from "@/lib/rate-limiter";
+
+const ACTION_MAX_REQ_PER_MIN = 120;
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function jsonResponse(
+  request: Request,
   payload: unknown,
   status: number,
   contentType = "application/json; charset=utf-8",
@@ -26,26 +38,54 @@ function jsonResponse(
       "Content-Type": contentType,
       "Cache-Control": "no-store",
       "X-Content-Type-Options": "nosniff",
+      ...buildBffCorsHeaders(request, "POST, OPTIONS"),
       ...(extraHeaders ?? {}),
     },
   });
 }
 
+export async function OPTIONS(request: Request): Promise<Response> {
+  return handleBffCorsPreflight(request, "POST, OPTIONS");
+}
+
 export async function POST(request: Request): Promise<Response> {
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
+  const clientIp = extractClientIp(request);
+  const rateDecision = checkRouteRateLimit("a2ui_action", clientIp, {
+    maxTokens: ACTION_MAX_REQ_PER_MIN,
+  });
+  if (!rateDecision.allowed) {
     return jsonResponse(
-      { error: "invalid_json", message: "Request body must be valid JSON." },
-      400,
+      request,
+      {
+        error: "rate_limit_exceeded",
+        message: "リクエスト上限に達しました。しばらく待ってから再試行してください。",
+        retryAfterSec: rateDecision.retryAfterSec,
+      },
+      429,
+      "application/json; charset=utf-8",
+      {
+        "Retry-After": String(rateDecision.retryAfterSec),
+        "X-RateLimit-Limit": String(rateDecision.limit),
+        "X-RateLimit-Remaining": "0",
+      },
     );
   }
+
+  const bodyResult = await readLimitedJsonBody(request, MAX_BFF_BODY_BYTES);
+  if (!bodyResult.ok) {
+    return jsonResponse(
+      request,
+      { error: bodyResult.error, message: bodyResult.message },
+      bodyResult.status,
+    );
+  }
+  const body = bodyResult.data;
 
   // Layer-2 NFKC Zero-PII Airlock BEFORE upstream invocation
   const piiCheck = containsPiiInValue(body);
   if (piiCheck.detected) {
     return jsonResponse(
+      request,
       {
         error: "PII detected in input",
         reason: piiCheck.reason,
@@ -57,6 +97,7 @@ export async function POST(request: Request): Promise<Response> {
 
   if (!isPlainRecord(body)) {
     return jsonResponse(
+      request,
       { error: "invalid_action", message: "Action payload must be a JSON object." },
       400,
     );
@@ -64,7 +105,9 @@ export async function POST(request: Request): Promise<Response> {
 
   const upstream = await forwardUpstreamAction(body);
 
-  return jsonResponse(upstream.data, upstream.status, upstream.contentType, {
+  return jsonResponse(request, upstream.data, upstream.status, upstream.contentType, {
     "X-Workforce-Upstream-Mode": upstream.upstreamMode,
+    "X-RateLimit-Limit": String(rateDecision.limit),
+    "X-RateLimit-Remaining": String(rateDecision.remaining),
   });
 }

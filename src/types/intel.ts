@@ -419,7 +419,7 @@ export const GetQuotaStatusInputSchema = z
       .string()
       .optional()
       .describe(
-        "分野名（省略時は全 16 分野） / Industry name (all 16 if omitted) / Nama industri (semua 16 jika dihilangkan)",
+        "分野名（省略時は全 19 分野） / Industry name (all 19 if omitted) / Nama industri (semua 19 jika dihilangkan)",
       ),
     includeNew2024: z
       .boolean()

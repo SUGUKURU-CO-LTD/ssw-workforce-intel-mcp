@@ -23,7 +23,7 @@
 - **英語サブタイトル:** `Japan Foreign Workforce Wage & Pricing Data`
 - **スラッグ / サービス名:** `japan-foreign-workforce-data`
 - **本番ベース URL:** `https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app`
-- **ワンライナー（120文字 <= OpenAI 160文字 & Claude 200文字共通）:**
+- **ワンライナー（122文字 <= OpenAI 160文字 & Claude 200文字共通）:**
   `全国47都道府県・特定技能19分野の外国人雇用統計、令和8年度最低賃金・賃金相場、派遣単価・法定マージン試算データ。[EN] Japan foreign workforce stats, FY2026 wages & pricing data.`
 - **カテゴリ:** `Data & Analytics` / `Government & Public Data`
 - **認証方式:** `None`（公開読み取り専用・認証なし）

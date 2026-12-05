@@ -297,11 +297,16 @@ export function normalizeAttribution(
     ),
   );
   const sourceUrl = typeof raw.sourceUrl === "string" && raw.sourceUrl.length > 0 ? raw.sourceUrl : null;
-  const defaultLicense =
+  const defaultLicense = "政府標準利用規約 第2.0版（CC BY 4.0 互換）";
+  const rawLicense = asString(raw.license, defaultLicense);
+  const license =
     edition === "public"
-      ? "政府標準利用規約 第2.0版（CC BY 4.0 互換）"
-      : "政府標準利用規約 第2.0版（CC BY 4.0 互換）";
-  const license = asString(raw.license, defaultLicense);
+      ? rawLicense
+          .replace(/\s*\+\s*Proprietary\b/gi, "")
+          .replace(/\bProprietary\s*\+\s*/gi, "")
+          .replace(/\bProprietary\b/gi, "")
+          .trim() || defaultLicense
+      : rawLicense;
   const asOf = asString(
     raw.asOf,
     asString(structuredContent.asOf, new Date().toISOString().slice(0, 10)),

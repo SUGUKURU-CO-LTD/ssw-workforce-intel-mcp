@@ -16,17 +16,26 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { GET as getCorporateNumber } from "../src/app/api/corporate-number/[number]/route";
+import {
+  GET as getCorporateNumber,
+  resetCorporateNumberRateLimitStore,
+} from "../src/app/api/corporate-number/[number]/route";
 import {
   GET as getPortal,
   PATCH as patchPortal,
   type PortalApiResponse,
 } from "../src/app/api/portal/[token]/route";
 import { setUpstreamFetchOverride } from "../src/lib/mcp-upstream";
-import { DEMO_PORTAL_TOKENS, resetDemoStoreForTesting } from "../src/lib/phase3";
+import {
+  DEMO_PORTAL_TOKENS,
+  extractTrustedClientIp,
+  resetDemoStoreForTesting,
+} from "../src/lib/phase3";
 
 beforeEach(() => {
   resetDemoStoreForTesting();
+  resetCorporateNumberRateLimitStore();
+  delete process.env.TRUST_PROXY_HOPS;
   process.env.WORKFORCE_UPSTREAM_MODE = "embedded";
   setUpstreamFetchOverride(null);
 });
@@ -34,6 +43,8 @@ beforeEach(() => {
 afterEach(() => {
   setUpstreamFetchOverride(null);
   delete process.env.WORKFORCE_UPSTREAM_MODE;
+  delete process.env.TRUST_PROXY_HOPS;
+  resetCorporateNumberRateLimitStore();
   resetDemoStoreForTesting();
 });
 
@@ -92,6 +103,28 @@ describe("GET /api/corporate-number/[number]", () => {
     expect(shortRes.status).toBe(400);
     const shortBody = (await shortRes.json()) as { valid: boolean };
     expect(shortBody.valid).toBe(false);
+  });
+
+  it("enforces per-IP rate limiting (HTTP 429 + Retry-After) on /api/corporate-number/[number] (M2)", async () => {
+    const ipHeader = { "x-forwarded-for": "198.51.100.44" };
+    for (let i = 0; i < 30; i++) {
+      const okRes = await getCorporateNumber(
+        new Request("http://localhost:3000/api/corporate-number/5330001012345", {
+          headers: ipHeader,
+        }),
+        { params: Promise.resolve({ number: "5330001012345" }) },
+      );
+      expect(okRes.status).toBe(200);
+    }
+
+    const limitedRes = await getCorporateNumber(
+      new Request("http://localhost:3000/api/corporate-number/5330001012345", {
+        headers: ipHeader,
+      }),
+      { params: Promise.resolve({ number: "5330001012345" }) },
+    );
+    expect(limitedRes.status).toBe(429);
+    expect(Number(limitedRes.headers.get("retry-after"))).toBeGreaterThanOrEqual(1);
   });
 });
 
@@ -183,6 +216,21 @@ describe("PATCH /api/portal/[token] — Steps 1–6 Onboarding & Active Dispatch
     const token = DEMO_PORTAL_TOKENS.kumamoto;
     const url = `http://localhost:3000/api/portal/${token}`;
 
+    // C1: Direct Step 6 bypass before completing Steps 1–5 & Step 4 MUST return 400
+    const bypassStep6 = await patchPortal(
+      new Request(url, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          step: 6,
+          signerName: "肥後 健一",
+          agreedToContracts: true,
+        }),
+      }),
+      { params: Promise.resolve({ token }) },
+    );
+    expect(bypassStep6.status).toBe(400);
+
     // Step 1: Rejects invalid corporate number with 400
     const badStep1 = await patchPortal(
       new Request(url, {
@@ -251,7 +299,7 @@ describe("PATCH /api/portal/[token] — Steps 1–6 Onboarding & Active Dispatch
       ),
     ).toBe(true);
 
-    // Step 3: Record required GCS documents -> portal_progress = 50
+    // Step 3: Record required GCS documents -> portal_progress = 50 (forces status="uploaded" & ignores client gcsPath)
     const step3Res = await patchPortal(
       new Request(url, {
         method: "PATCH",
@@ -259,8 +307,17 @@ describe("PATCH /api/portal/[token] — Steps 1–6 Onboarding & Active Dispatch
         body: JSON.stringify({
           step: 3,
           documents: [
-            { category: "business_license", fileName: "touki_kumamoto_2026.pdf" },
-            { category: "labor_agreement", fileName: "roshi_kyotei_2026.pdf" },
+            {
+              category: "business_license",
+              fileName: "touki_kumamoto_2026.pdf",
+              gcsPath: "gs://attacker-bucket/spoofed.pdf",
+              status: "verified",
+            },
+            {
+              category: "labor_agreement",
+              fileName: "roshi_kyotei_2026.pdf",
+              status: "verified",
+            },
           ],
         }),
       }),
@@ -270,11 +327,13 @@ describe("PATCH /api/portal/[token] — Steps 1–6 Onboarding & Active Dispatch
     const s3 = (await step3Res.json()) as PortalApiResponse;
     expect(s3.session.step3_completed).toBe(true);
     expect(s3.deal.portal_progress).toBe(50);
-    expect(
-      s3.session.documents.some((d) =>
-        d.gcsPath.startsWith(`gs://sugukuru-visa-docs/${s3.session.id}/business_license_`),
-      ),
-    ).toBe(true);
+    const licenseDoc = s3.session.documents.find(
+      (d) => d.fileName === "touki_kumamoto_2026.pdf",
+    );
+    expect(licenseDoc?.status).toBe("uploaded");
+    expect(licenseDoc?.gcsPath).toBe(
+      `gs://sugukuru-visa-docs/${s3.session.id}/business_license_touki_kumamoto_2026.pdf`,
+    );
 
     // Step 4: Missing statutory checkbox is rejected (400)
     const badStep4 = await patchPortal(
@@ -293,13 +352,13 @@ describe("PATCH /api/portal/[token] — Steps 1–6 Onboarding & Active Dispatch
     );
     expect(badStep4.status).toBe(400);
 
-    // Step 4: All 4 statutory confirmations -> stamps explanation_confirmed_at & IP -> portal_progress = 67
+    // Step 4: All 4 statutory confirmations -> stamps explanation_confirmed_at & rightmost untrusted IP -> portal_progress = 67 (H2)
     const step4Res = await patchPortal(
       new Request(url, {
         method: "PATCH",
         headers: {
           "content-type": "application/json",
-          "x-forwarded-for": "203.0.113.77, 10.0.0.1",
+          "x-forwarded-for": "198.51.100.1, 203.0.113.77",
         },
         body: JSON.stringify({
           step: 4,
@@ -317,6 +376,20 @@ describe("PATCH /api/portal/[token] — Steps 1–6 Onboarding & Active Dispatch
     expect(s4.session.explanation_confirmed_at).not.toBeNull();
     expect(s4.session.explanation_ip_address).toBe("203.0.113.77");
     expect(s4.deal.portal_progress).toBe(67);
+
+    // C4: Overwriting Step 4 audit stamp returns 409
+    const tamperStep4 = await patchPortal(
+      new Request(url, {
+        method: "PATCH",
+        headers: {
+          "content-type": "application/json",
+          "x-forwarded-for": "198.51.100.99",
+        },
+        body: JSON.stringify({ step: 4, confirmedAll: true }),
+      }),
+      { params: Promise.resolve({ token }) },
+    );
+    expect(tamperStep4.status).toBe(409);
 
     // Step 5: Switch to "週40時間超" & inject +5.5h timecard drift -> portal_progress = 83
     const rawHours = s4.overtimeSimulation.totalHoursMonthlyPerPerson;
@@ -375,25 +448,80 @@ describe("PATCH /api/portal/[token] — Steps 1–6 Onboarding & Active Dispatch
     expect(s6.deal.portal_progress).toBe(100);
     expect(s6.deal.stage).toBe("preparation");
 
+    // C4: Post-sign modification of Steps 1–5 returns HTTP 409
+    const postSignTamper = await patchPortal(
+      new Request(url, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ step: 1, name: "改ざん法人" }),
+      }),
+      { params: Promise.resolve({ token }) },
+    );
+    expect(postSignTamper.status).toBe(409);
+
     // Zero-PII Guarantee: ZERO MCP upstream calls occurred during Zone 1 PII mutations
     expect(upstreamSpy).not.toHaveBeenCalled();
   });
 
-  it("logs a monthly patrol visit and advances a dispatch_change filing step in Active Dispatch Ops", async () => {
-    const token = DEMO_PORTAL_TOKENS.kumamoto;
+  it("blocks Active Dispatch Ops before Step 6 (409), succeeds on demo-portal-active, and rejects backward visa step regression (C3)", async () => {
+    // 1. Pre-Step-6 portal (`demo-portal-kumamoto`) MUST block Active Ops mutations with HTTP 409
+    const lockedToken = DEMO_PORTAL_TOKENS.kumamoto;
+    const lockedUrl = `http://localhost:3000/api/portal/${lockedToken}`;
+    const lockedBeforeRes = await getPortal(new Request(`${lockedUrl}?includeLeadtime=false`), {
+      params: Promise.resolve({ token: lockedToken }),
+    });
+    const lockedBefore = (await lockedBeforeRes.json()) as PortalApiResponse;
+    const lockedFilingId = lockedBefore.complianceCalendar.dispatchChangeFilings[0]!.id;
+
+    const lockedPatrolRes = await patchPortal(
+      new Request(lockedUrl, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          action: "log_patrol_visit",
+          visit: {
+            visit_date: lockedBefore.complianceCalendar.asOfDate,
+            inspector_name: "ヨファ",
+            status: "completed",
+            summary: "未署名状態での巡回登録テスト",
+          },
+        }),
+      }),
+      { params: Promise.resolve({ token: lockedToken }) },
+    );
+    expect(lockedPatrolRes.status).toBe(409);
+
+    const lockedFilingRes = await patchPortal(
+      new Request(lockedUrl, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          action: "update_filing_step",
+          filingId: lockedFilingId,
+          step: "SUBMITTED",
+        }),
+      }),
+      { params: Promise.resolve({ token: lockedToken }) },
+    );
+    expect(lockedFilingRes.status).toBe(409);
+
+    // 2. Ready-for-ops portal (`demo-portal-active`) allows patrol logging & monotonic forward filing progression
+    const token = DEMO_PORTAL_TOKENS.active;
     const url = `http://localhost:3000/api/portal/${token}`;
 
     const beforeRes = await getPortal(new Request(`${url}?includeLeadtime=false`), {
       params: Promise.resolve({ token }),
     });
+    expect(beforeRes.status).toBe(200);
     const before = (await beforeRes.json()) as PortalApiResponse;
+    expect(before.session.step6_completed).toBe(true);
     const initialCompletedVisits = before.complianceCalendar.patrolCompliance.totalCompleted;
     const targetFiling = before.complianceCalendar.dispatchChangeFilings.find(
       (f) => f.case_type === "dispatch_change",
     );
     expect(targetFiling).toBeDefined();
 
-    // 1. Log monthly patrol visit
+    // Log monthly patrol visit
     const today = before.complianceCalendar.asOfDate;
     const patrolRes = await patchPortal(
       new Request(url, {
@@ -405,7 +533,7 @@ describe("PATCH /api/portal/[token] — Steps 1–6 Onboarding & Active Dispatch
             visit_date: today,
             inspector_name: "ヨファ",
             status: "completed",
-            summary: "月次定期巡回完了。トマトハウス安全衛生・スタッフ面談良好。",
+            summary: "月次定期巡回完了。露地レタス圃場の安全衛生・スタッフ面談良好。",
           },
         }),
       }),
@@ -421,7 +549,7 @@ describe("PATCH /api/portal/[token] — Steps 1–6 Onboarding & Active Dispatch
       "月次定期巡回完了",
     );
 
-    // 2. Advance dispatch_change filing step -> SUBMITTED -> COMPLETED
+    // Advance dispatch_change filing step -> SUBMITTED -> COMPLETED
     const submitRes = await patchPortal(
       new Request(url, {
         method: "PATCH",
@@ -430,7 +558,7 @@ describe("PATCH /api/portal/[token] — Steps 1–6 Onboarding & Active Dispatch
           action: "update_filing_step",
           filingId: targetFiling!.id,
           step: "SUBMITTED",
-          note: "福岡出入国在留管理局熊本出張所へオンライン提出済。",
+          note: "東京出入国在留管理局水戸出張所へオンライン提出済。",
         }),
       }),
       { params: Promise.resolve({ token }) },
@@ -442,6 +570,21 @@ describe("PATCH /api/portal/[token] — Steps 1–6 Onboarding & Active Dispatch
     );
     expect(submittedFiling?.step).toBe("SUBMITTED");
     expect(submittedFiling?.note).toContain("オンライン提出済");
+
+    // Backward regression SUBMITTED -> PENDING MUST return HTTP 409
+    const regressRes = await patchPortal(
+      new Request(url, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          action: "update_filing_step",
+          filingId: targetFiling!.id,
+          step: "PENDING",
+        }),
+      }),
+      { params: Promise.resolve({ token }) },
+    );
+    expect(regressRes.status).toBe(409);
 
     const completeRes = await patchPortal(
       new Request(url, {
@@ -465,5 +608,37 @@ describe("PATCH /api/portal/[token] — Steps 1–6 Onboarding & Active Dispatch
     expect(afterComplete.complianceCalendar.summary.activeFilings).toBe(
       before.complianceCalendar.summary.activeFilings - 1,
     );
+  });
+
+  it("extracts rightmost untrusted proxy hop per TRUST_PROXY_HOPS and validates with node:net isIP (H2)", () => {
+    delete process.env.TRUST_PROXY_HOPS;
+    // Default 1 trusted proxy hop: ignores client-spoofed leftmost IP
+    expect(
+      extractTrustedClientIp(
+        new Request("http://localhost:3000/api/portal/x", {
+          headers: { "x-forwarded-for": "1.2.3.4, 203.0.113.88" },
+        }),
+      ),
+    ).toBe("203.0.113.88");
+
+    // 2 trusted proxy hops: picks second from right
+    process.env.TRUST_PROXY_HOPS = "2";
+    expect(
+      extractTrustedClientIp(
+        new Request("http://localhost:3000/api/portal/x", {
+          headers: { "x-forwarded-for": "1.2.3.4, 203.0.113.88, 10.0.0.5" },
+        }),
+      ),
+    ).toBe("203.0.113.88");
+
+    // Malformed / non-IP header falls back safely to "unknown"
+    delete process.env.TRUST_PROXY_HOPS;
+    expect(
+      extractTrustedClientIp(
+        new Request("http://localhost:3000/api/portal/x", {
+          headers: { "x-forwarded-for": "not-an-ip-address" },
+        }),
+      ),
+    ).toBe("unknown");
   });
 });

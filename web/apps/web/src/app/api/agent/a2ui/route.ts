@@ -3,16 +3,23 @@
  *
  * Security & Compliance Guardrails:
  * 1. Per-IP token-bucket rate limit (`12 req / 60s` -> `429` + `Retry-After`; NO CAPTCHAs)
- * 2. Strict prompt length cap (`2,000` chars) & payload size cap
+ * 2. Strict prompt length cap (`2,000` chars) & streaming payload size cap (`16 KB` -> `413`)
  * 3. NFKC `containsPiiInValue(body)` Zero-PII airlock (`400` on PII)
- * 4. Parallel MCP `/a2ui/surface` execution streaming `text/event-stream` (`data: <v1.0 JSON>\n\n`)
+ * 4. Allowlisted CORS headers + `OPTIONS` preflight handler
+ * 5. Parallel MCP `/a2ui/surface` execution streaming `text/event-stream` (`data: <v1.0 JSON>\n\n`)
  *    with 0% statutory hallucination (every number & disclaimer comes 100% from MCP DataModels).
  */
 
 import { containsPiiInValue, type A2uiWireMessage } from "@sugukuru/workforce-a2ui-core";
 import { routeEmployerPromptToSurfaces } from "@/lib/agent-intent-router";
 import { fetchUpstreamSurface } from "@/lib/mcp-upstream";
-import { checkAgentTokenBucket, extractClientIp } from "@/lib/rate-limiter";
+import {
+  buildBffCorsHeaders,
+  checkAgentTokenBucket,
+  extractClientIp,
+  handleBffCorsPreflight,
+  readLimitedJsonBody,
+} from "@/lib/rate-limiter";
 
 const MAX_PROMPT_CHARS = 2_000;
 const MAX_RAW_BODY_BYTES = 16_384;
@@ -22,6 +29,7 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function jsonError(
+  request: Request,
   payload: Record<string, unknown>,
   status: number,
   extraHeaders?: Record<string, string>,
@@ -32,9 +40,14 @@ function jsonError(
       "Content-Type": "application/json; charset=utf-8",
       "Cache-Control": "no-store",
       "X-Content-Type-Options": "nosniff",
+      ...buildBffCorsHeaders(request, "POST, OPTIONS"),
       ...(extraHeaders ?? {}),
     },
   });
+}
+
+export async function OPTIONS(request: Request): Promise<Response> {
+  return handleBffCorsPreflight(request, "POST, OPTIONS");
 }
 
 export async function POST(request: Request): Promise<Response> {
@@ -43,6 +56,7 @@ export async function POST(request: Request): Promise<Response> {
   const rateDecision = checkAgentTokenBucket(clientIp);
   if (!rateDecision.allowed) {
     return jsonError(
+      request,
       {
         error: "rate_limit_exceeded",
         message: "リクエスト上限（60秒あたり12回）に達しました。しばらく待ってから再試行してください。",
@@ -57,29 +71,19 @@ export async function POST(request: Request): Promise<Response> {
     );
   }
 
-  let rawText: string;
-  try {
-    rawText = await request.text();
-  } catch {
-    return jsonError({ error: "invalid_body", message: "Unable to read request body." }, 400);
-  }
-
-  if (new TextEncoder().encode(rawText).byteLength > MAX_RAW_BODY_BYTES) {
+  const bodyResult = await readLimitedJsonBody(request, MAX_RAW_BODY_BYTES);
+  if (!bodyResult.ok) {
     return jsonError(
-      { error: "payload_too_large", message: "Request payload exceeds 16KB limit." },
-      413,
+      request,
+      { error: bodyResult.error, message: bodyResult.message },
+      bodyResult.status,
     );
   }
-
-  let body: unknown;
-  try {
-    body = JSON.parse(rawText);
-  } catch {
-    return jsonError({ error: "invalid_json", message: "Request body must be valid JSON." }, 400);
-  }
+  const body = bodyResult.data;
 
   if (!isPlainRecord(body) || typeof body.prompt !== "string") {
     return jsonError(
+      request,
       { error: "invalid_request", message: "`prompt` (string) is required." },
       400,
     );
@@ -88,6 +92,7 @@ export async function POST(request: Request): Promise<Response> {
   const trimmedPrompt = body.prompt.trim();
   if (trimmedPrompt.length === 0) {
     return jsonError(
+      request,
       { error: "empty_prompt", message: "質問内容を入力してください。" },
       400,
     );
@@ -96,6 +101,7 @@ export async function POST(request: Request): Promise<Response> {
   // 2. Payload cap: 2,000 characters
   if (trimmedPrompt.length > MAX_PROMPT_CHARS) {
     return jsonError(
+      request,
       {
         error: "prompt_too_long",
         message: `質問は${MAX_PROMPT_CHARS}文字以内で入力してください（現在 ${trimmedPrompt.length}文字）。`,
@@ -109,6 +115,7 @@ export async function POST(request: Request): Promise<Response> {
   const piiCheck = containsPiiInValue(body);
   if (piiCheck.detected) {
     return jsonError(
+      request,
       {
         error: "PII detected in input",
         reason: piiCheck.reason,
@@ -171,6 +178,7 @@ export async function POST(request: Request): Promise<Response> {
       "X-RateLimit-Limit": String(rateDecision.limit),
       "X-RateLimit-Remaining": String(rateDecision.remaining),
       "X-Workforce-Upstream-Mode": upstreamMode,
+      ...buildBffCorsHeaders(request, "POST, OPTIONS"),
     },
   });
 }

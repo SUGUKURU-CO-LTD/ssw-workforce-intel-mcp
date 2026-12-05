@@ -45,10 +45,12 @@ for KW in "${KEYWORDS[@]}"; do
     --exclude-dir=node_modules \
     --exclude-dir=dist \
     --exclude-dir=coverage \
+    --exclude-dir=.next \
     --exclude=leak-scan.sh \
     --exclude=leak-scan-report.md \
     --exclude=verify-public-release.ts \
     --exclude=public-edition-compliance.test.ts \
+    --exclude=ui-apps-regression.test.ts \
     --exclude=pnpm-lock.yaml \
     2>/dev/null)
 

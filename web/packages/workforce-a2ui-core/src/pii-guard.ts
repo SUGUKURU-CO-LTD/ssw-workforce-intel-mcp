@@ -1,19 +1,21 @@
 /**
  * Client & BFF NFKC Zero-PII Airlock Guard.
  *
- * Enforces Unicode NFKC normalization (`text.normalize("NFKC")`) before checking
- * all 6 statutory PII patterns so full-width digits, Latin characters, and symbols
- * cannot bypass Layer-1 (browser/Web Component) or Layer-2 (Next.js BFF) checks.
+ * Enforces Unicode NFKC normalization (`text.normalize("NFKC")`), invisible/zero-width
+ * character stripping, and Unicode dash normalization before checking all 6 statutory
+ * PII patterns so obfuscated digits, Latin characters, dashes, or symbols cannot bypass
+ * Layer-1 (browser/Web Component) or Layer-2 (Next.js BFF) checks.
  */
+
+export const MAX_PII_RECURSION_DEPTH = 16;
 
 export const PII_PATTERNS = {
   residenceCardNumber: /(?<![A-Za-z0-9])[A-Za-z]{2}\d{8}[A-Za-z]{2}(?![A-Za-z0-9])/i,
   passportNumber: /(?<![A-Za-z0-9])[A-Za-z]{2}\d{7}(?![A-Za-z0-9])/i,
   indonesianNik: /(?<!\d)\d{16}(?!\d)/,
-  myNumber:
-    /(?<!\d)\d{4}[-\s\u2212\u2010-\u2014\u30FC]?\d{4}[-\s\u2212\u2010-\u2014\u30FC]?\d{4}(?!\d)/,
+  myNumber: /(?<!\d)\d{4}[-\s]?\d{4}[-\s]?\d{4}(?!\d)/,
   phoneNumber:
-    /(?<!\d)(?:\+81[-\s\u30FC]?\d{1,4}[-\s\u30FC]?\d{1,4}[-\s\u30FC]?\d{4}|(?!000\d{7}(?!\d))0\d{1,4}[-\s\u30FC]?\d{1,4}[-\s\u30FC]?\d{4})(?!\d)/,
+    /(?<!\d)(?:\+81[-\s]?\(?\d{1,4}\)?[-\s]?\(?\d{1,4}\)?[-\s]?\d{4}|(?!000\d{7}(?!\d))\(?0\d{1,4}\)?[-\s]?\(?\d{1,4}\)?[-\s]?\d{4})(?!\d)/,
   emailAddress: /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/,
 } as const;
 
@@ -38,11 +40,19 @@ export class ZeroPiiViolationError extends Error {
   }
 }
 
+function normalizeForPiiCheck(text: string): string {
+  return text
+    .normalize("NFKC")
+    .replace(/[\u200B-\u200D\u2060\u00AD\uFEFF]/g, "")
+    .replace(/[\u2010-\u2015\u2212\u30FC]/g, "-");
+}
+
 /**
- * Detects PII patterns in a string after Unicode NFKC normalization.
+ * Detects PII patterns in a string after Unicode NFKC normalization,
+ * invisible character stripping, and dash normalization.
  */
 export function detectPiiInText(text: string): PiiDetectionResult {
-  const normalized = text.normalize("NFKC");
+  const normalized = normalizeForPiiCheck(text);
   for (const [name, pattern] of Object.entries(PII_PATTERNS) as [PiiPatternName, RegExp][]) {
     if (pattern.test(normalized)) {
       return {
@@ -63,15 +73,28 @@ export function containsPii(text: string): boolean {
 }
 
 /**
- * Recursively scans any value (strings, arrays, plain/nested objects) for PII.
- * Safe against circular references via `WeakSet`.
+ * Recursively scans any value (strings, finite numbers, bigints, arrays, plain/nested objects) for PII.
+ * Safe against circular references via `WeakSet` and enforces a strict recursion depth cap (`16`).
  */
 export function containsPiiInValue(
   val: unknown,
   visited: WeakSet<object> = new WeakSet(),
+  depth = 0,
 ): PiiDetectionResult {
+  if (depth > MAX_PII_RECURSION_DEPTH) {
+    return {
+      detected: true,
+      reason: `Maximum recursion depth (${MAX_PII_RECURSION_DEPTH}) exceeded during PII inspection`,
+    };
+  }
   if (typeof val === "string") {
     return detectPiiInText(val);
+  }
+  if (typeof val === "number") {
+    return Number.isFinite(val) ? detectPiiInText(String(val)) : { detected: false };
+  }
+  if (typeof val === "bigint") {
+    return detectPiiInText(String(val));
   }
   if (val === null || typeof val !== "object") {
     return { detected: false };
@@ -83,7 +106,7 @@ export function containsPiiInValue(
 
   if (Array.isArray(val)) {
     for (let i = 0; i < val.length; i++) {
-      const res = containsPiiInValue(val[i], visited);
+      const res = containsPiiInValue(val[i], visited, depth + 1);
       if (res.detected) {
         return {
           detected: true,
@@ -101,10 +124,10 @@ export function containsPiiInValue(
       return {
         detected: true,
         pattern: keyRes.pattern,
-        reason: `${keyRes.reason} in key "${key}"`,
+        reason: `${keyRes.reason} in object key`,
       };
     }
-    const res = containsPiiInValue(entry, visited);
+    const res = containsPiiInValue(entry, visited, depth + 1);
     if (res.detected) {
       return {
         detected: true,

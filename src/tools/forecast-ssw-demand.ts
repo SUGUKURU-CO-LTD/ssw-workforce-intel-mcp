@@ -14,6 +14,7 @@ import { z } from "zod";
 import { ConfidenceSchema, IntelAttributionSchema } from "../types/intel.js";
 import {
   getEStatFallbackStatus,
+  getServerEdition,
   mergeDegradedState,
   registerStandardTool,
 } from "./register-standard-tool.js";
@@ -191,7 +192,10 @@ export function registerForecastSswDemand(
         attribution: {
           source: "Workforce Intel（出入国在留管理庁 時系列統計 + 2026年1月23日閣議決定枠）",
           sourceUrl: "https://www.moj.go.jp/isa/applications/ssw/nyuukokukanri07_00215.html",
-          license: "Proprietary + 政府標準利用規約 第2.0版 (CC BY 4.0 互換)",
+          license:
+            getServerEdition(server) === "public"
+              ? "政府標準利用規約 第2.0版 (CC BY 4.0 互換)"
+              : "Proprietary + 政府標準利用規約 第2.0版 (CC BY 4.0 互換)",
           asOf: new Date().toISOString().slice(0, 10),
           note: missingHistory
             ? "過去時系列データが不足しているため予測を省略しました。"

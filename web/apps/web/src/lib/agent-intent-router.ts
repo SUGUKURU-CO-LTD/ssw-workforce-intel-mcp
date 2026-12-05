@@ -13,6 +13,7 @@
 
 import {
   ALL_47_PREFECTURES,
+  getTodayJstIso,
   WORKFORCE_EXPERIENCE_PRESETS,
   type WorkforcePresetToolName,
 } from "@sugukuru/workforce-a2ui-core";
@@ -144,20 +145,45 @@ function detectHourlyWage(normalized: string): number | null {
   return null;
 }
 
-function detectTargetStartDate(normalized: string, referenceIso = "2026-12-04"): string | null {
+function isValidCalendarDate(year: number, month: number, day: number): boolean {
+  if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) return false;
+  if (month < 1 || month > 12 || day < 1 || day > 31) return false;
+  const dt = new Date(Date.UTC(year, month - 1, day));
+  return (
+    dt.getUTCFullYear() === year &&
+    dt.getUTCMonth() === month - 1 &&
+    dt.getUTCDate() === day
+  );
+}
+
+function nextOccurrenceMonthIso(targetMonth: number, referenceIso: string): string {
+  const refYear = Number.parseInt(referenceIso.slice(0, 4), 10) || 2026;
+  const refMonth = Number.parseInt(referenceIso.slice(5, 7), 10) || 12;
+  const year = targetMonth <= refMonth ? refYear + 1 : refYear;
+  return `${year}-${String(targetMonth).padStart(2, "0")}-01`;
+}
+
+function detectTargetStartDate(
+  normalized: string,
+  referenceIso: string = getTodayJstIso(),
+): string | null {
   const isoMatch = normalized.match(/(202\d)-(\d{1,2})-(\d{1,2})/);
   if (isoMatch && isoMatch[1] && isoMatch[2] && isoMatch[3]) {
     const y = Number.parseInt(isoMatch[1], 10);
-    const mo = String(Number.parseInt(isoMatch[2], 10)).padStart(2, "0");
-    const da = String(Number.parseInt(isoMatch[3], 10)).padStart(2, "0");
-    return `${y}-${mo}-${da}`;
+    const m = Number.parseInt(isoMatch[2], 10);
+    const d = Number.parseInt(isoMatch[3], 10);
+    if (isValidCalendarDate(y, m, d)) {
+      return `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+    }
   }
 
   const ymMatch = normalized.match(/(202\d)年\s*(\d{1,2})月/);
   if (ymMatch && ymMatch[1] && ymMatch[2]) {
     const y = Number.parseInt(ymMatch[1], 10);
-    const mo = String(Math.min(12, Math.max(1, Number.parseInt(ymMatch[2], 10)))).padStart(2, "0");
-    return `${y}-${mo}-01`;
+    const m = Number.parseInt(ymMatch[2], 10);
+    if (isValidCalendarDate(y, m, 1)) {
+      return `${y}-${String(m).padStart(2, "0")}-01`;
+    }
   }
 
   // Avoid matching "12ヶ月" / "6か月" duration expressions as calendar months
@@ -166,24 +192,41 @@ function detectTargetStartDate(normalized: string, referenceIso = "2026-12-04"):
   if (monthMatch && monthMatch[1]) {
     const targetMonth = Number.parseInt(monthMatch[1], 10);
     if (targetMonth >= 1 && targetMonth <= 12) {
-      const refYear = Number.parseInt(referenceIso.slice(0, 4), 10) || 2026;
-      const refMonth = Number.parseInt(referenceIso.slice(5, 7), 10) || 12;
-      const year = targetMonth <= refMonth ? refYear + 1 : refYear;
-      return `${year}-${String(targetMonth).padStart(2, "0")}-01`;
+      return nextOccurrenceMonthIso(targetMonth, referenceIso);
     }
   }
 
-  if (normalized.includes("来春") || normalized.includes("春")) return "2027-04-01";
-  if (normalized.includes("夏")) return "2027-07-01";
-  if (normalized.includes("秋")) return "2027-10-01";
-  if (normalized.includes("冬")) return "2027-11-01";
+  if (normalized.includes("来春") || normalized.includes("春")) {
+    return nextOccurrenceMonthIso(4, referenceIso);
+  }
+  if (normalized.includes("夏")) {
+    return nextOccurrenceMonthIso(7, referenceIso);
+  }
+  if (normalized.includes("秋")) {
+    return nextOccurrenceMonthIso(10, referenceIso);
+  }
+  if (normalized.includes("冬")) {
+    return nextOccurrenceMonthIso(11, referenceIso);
+  }
   return null;
 }
 
 export function routeEmployerPromptToSurfaces(
   rawPrompt: string,
   context?: Record<string, unknown>,
+  referenceDateIso?: string,
 ): ParsedEmployerIntent {
+  const effectiveCurrentDate =
+    typeof referenceDateIso === "string" &&
+    /^\d{4}-\d{2}-\d{2}$/.test(referenceDateIso) &&
+    isValidCalendarDate(
+      Number.parseInt(referenceDateIso.slice(0, 4), 10),
+      Number.parseInt(referenceDateIso.slice(5, 7), 10),
+      Number.parseInt(referenceDateIso.slice(8, 10), 10),
+    )
+      ? referenceDateIso
+      : getTodayJstIso();
+
   const normalizedPrompt = rawPrompt.normalize("NFKC").trim();
   const ctxPref = typeof context?.prefecture === "string" ? context.prefecture : undefined;
   const ctxHourly =
@@ -196,7 +239,7 @@ export function routeEmployerPromptToSurfaces(
   const headcount = detectHeadcount(normalizedPrompt, 4);
   const detectedHourly = detectHourlyWage(normalizedPrompt);
   const hourlyRateYen = detectedHourly ?? ctxHourly ?? 1200;
-  const targetStartDate = detectTargetStartDate(normalizedPrompt);
+  const targetStartDate = detectTargetStartDate(normalizedPrompt, effectiveCurrentDate);
 
   const wantsLeadtime =
     /確保|間に合|いつから|スケジュール|リードタイム|入国|転籍|募集|逆算|開始|月から|月頃/.test(
@@ -226,8 +269,8 @@ export function routeEmployerPromptToSurfaces(
       surfaceId: "agent-leadtime-surface",
       intentReason: "収穫・稼働希望時期からの3トラック逆算リードタイム判定",
       arguments: {
-        targetStartDate: targetStartDate ?? "2027-05-01",
-        currentDate: "2026-12-04",
+        targetStartDate: targetStartDate ?? nextOccurrenceMonthIso(5, effectiveCurrentDate),
+        currentDate: effectiveCurrentDate,
         prefecture,
         requestedCount: headcount,
         track: "all",

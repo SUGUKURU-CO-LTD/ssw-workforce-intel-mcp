@@ -1,4 +1,5 @@
 import { createHash, timingSafeEqual } from "node:crypto";
+import { isIP } from "node:net";
 import type { Context } from "hono";
 
 /**
@@ -27,7 +28,9 @@ const LOCAL_ORIGIN_REGEX = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i;
 
 const DEFAULT_RATE_LIMIT_WINDOW_MS = 60_000;
 const DEFAULT_RATE_LIMIT_MAX = 120;
-const MAX_TRACKED_IPS = 10_000;
+const DEFAULT_TRUST_PROXY_HOPS = 1;
+export const MAX_TRACKED_IPS = 10_000;
+export const MAX_REQUEST_BODY_BYTES = 256 * 1024;
 
 const ipRequestTimestamps = new Map<string, number[]>();
 
@@ -61,29 +64,63 @@ export function isAllowedOrigin(origin: string): boolean {
   return getConfiguredAllowedOrigins().includes(origin);
 }
 
+function normalizeValidIp(raw: string | undefined): string | null {
+  if (!raw) return null;
+  let candidate = raw.trim();
+  if (!candidate) return null;
+  // Strip optional brackets around IPv6 literal (e.g. "[::1]")
+  if (candidate.startsWith("[") && candidate.endsWith("]")) {
+    candidate = candidate.slice(1, -1);
+  }
+  return isIP(candidate) !== 0 ? candidate : null;
+}
+
 /**
  * リクエストヘッダーからクライアント IP を抽出する。
- * Extracts the client IP address from X-Forwarded-For or X-Real-IP headers.
+ * Extracts the client IP address from the rightmost trusted proxy hop in X-Forwarded-For
+ * (`TRUST_PROXY_HOPS`, default 1 for Cloud Run GFE), validated via `net.isIP`.
  */
 export function getClientIp(c: Context): string {
+  const hopsRaw = process.env.TRUST_PROXY_HOPS;
+  const parsedHops =
+    hopsRaw !== undefined ? Number.parseInt(hopsRaw, 10) : DEFAULT_TRUST_PROXY_HOPS;
+  const trustHops =
+    Number.isFinite(parsedHops) && parsedHops >= 0 ? parsedHops : DEFAULT_TRUST_PROXY_HOPS;
+
   const xff = c.req.header("x-forwarded-for");
-  if (xff) {
-    const first = xff.split(",")[0]?.trim();
-    if (first) return first;
+  if (xff && trustHops > 0) {
+    const parts = xff
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (parts.length > 0) {
+      const targetIdx = Math.max(0, parts.length - trustHops);
+      const valid = normalizeValidIp(parts[targetIdx]);
+      if (valid) return valid;
+    }
   }
-  return c.req.header("x-real-ip")?.trim() || "unknown";
+
+  const realIp = normalizeValidIp(c.req.header("x-real-ip"));
+  if (realIp) return realIp;
+
+  return "unknown";
 }
 
 /**
  * IP 単位のスライディングウィンドウ・レート制限を判定する。
- * Evaluates per-IP sliding-window rate limits (configurable via MCP_RATE_LIMIT_MAX / MCP_RATE_LIMIT_WINDOW_MS).
+ * Evaluates per-IP sliding-window rate limits (configurable via MCP_RATE_LIMIT_MAX / MCP_RATE_LIMIT_WINDOW_MS)
+ * with O(1) FIFO eviction capped at `MAX_TRACKED_IPS`.
  */
 export function checkRateLimit(ip: string): { allowed: boolean; retryAfterSec?: number } {
   const maxRaw = process.env.MCP_RATE_LIMIT_MAX;
   const windowRaw = process.env.MCP_RATE_LIMIT_WINDOW_MS;
+  const maxIpsRaw = process.env.MCP_RATE_LIMIT_MAX_IPS;
   const maxRequests = maxRaw !== undefined ? Number.parseInt(maxRaw, 10) : DEFAULT_RATE_LIMIT_MAX;
   const windowMs =
     windowRaw !== undefined ? Number.parseInt(windowRaw, 10) : DEFAULT_RATE_LIMIT_WINDOW_MS;
+  const parsedMaxIps = maxIpsRaw !== undefined ? Number.parseInt(maxIpsRaw, 10) : MAX_TRACKED_IPS;
+  const maxTrackedIps =
+    Number.isFinite(parsedMaxIps) && parsedMaxIps > 0 ? parsedMaxIps : MAX_TRACKED_IPS;
 
   if (
     !Number.isFinite(maxRequests) ||
@@ -97,19 +134,8 @@ export function checkRateLimit(ip: string): { allowed: boolean; retryAfterSec?: 
   const now = Date.now();
   const cutoff = now - windowMs;
 
-  if (ipRequestTimestamps.size > MAX_TRACKED_IPS) {
-    for (const [trackedIp, stamps] of ipRequestTimestamps.entries()) {
-      const fresh = stamps.filter((t) => t > cutoff);
-      if (fresh.length === 0) {
-        ipRequestTimestamps.delete(trackedIp);
-      } else {
-        ipRequestTimestamps.set(trackedIp, fresh);
-      }
-    }
-  }
-
-  const existing = ipRequestTimestamps.get(ip) ?? [];
-  const active = existing.filter((t) => t > cutoff);
+  const existing = ipRequestTimestamps.get(ip);
+  const active = existing ? existing.filter((t) => t > cutoff) : [];
 
   if (active.length >= maxRequests) {
     const oldest = active[0] ?? now;
@@ -118,9 +144,114 @@ export function checkRateLimit(ip: string): { allowed: boolean; retryAfterSec?: 
     return { allowed: false, retryAfterSec };
   }
 
+  // O(1) hard FIFO cap so the tracked-IP map can never grow unbounded or degrade to O(N^2)
+  if (!ipRequestTimestamps.has(ip)) {
+    while (ipRequestTimestamps.size >= maxTrackedIps) {
+      const oldestKey = ipRequestTimestamps.keys().next().value;
+      if (oldestKey === undefined) break;
+      ipRequestTimestamps.delete(oldestKey);
+    }
+  }
+
   active.push(now);
   ipRequestTimestamps.set(ip, active);
   return { allowed: true };
+}
+
+/**
+ * テスト用: 現在追跡中の IP 数を返す。
+ * Returns the number of currently tracked IPs (for testing FIFO eviction cap).
+ */
+export function __getTrackedIpCount(): number {
+  return ipRequestTimestamps.size;
+}
+
+/**
+ * リクエストボディを最大バイト数上限（既定 256 KB）以内で読み込む。
+ * Reads request body text enforcing a strict maximum byte size (default 256 KB).
+ */
+export async function readBoundedRequestText(
+  request: Request,
+  maxBytes: number = MAX_REQUEST_BODY_BYTES,
+): Promise<{ ok: true; text: string } | { ok: false; status: 413 }> {
+  const contentLengthHeader = request.headers.get("content-length");
+  if (contentLengthHeader !== null) {
+    const parsedLength = Number.parseInt(contentLengthHeader, 10);
+    if (Number.isFinite(parsedLength) && parsedLength > maxBytes) {
+      return { ok: false, status: 413 };
+    }
+  }
+
+  if (!request.body) {
+    return { ok: true, text: "" };
+  }
+
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        try {
+          await reader.cancel();
+        } catch {
+          /* ignore cancel errors */
+        }
+        return { ok: false, status: 413 };
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  const merged = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+
+  return { ok: true, text: new TextDecoder("utf-8").decode(merged) };
+}
+
+/**
+ * 413 Payload Too Large レスポンスを生成する（CORS + nosniff 付き）。
+ * Creates a 413 Payload Too Large response with CORS and X-Content-Type-Options headers.
+ */
+export function createPayloadTooLargeResponse(
+  origin: string | undefined,
+  jsonRpc = false,
+): Response {
+  const payload = jsonRpc
+    ? {
+        jsonrpc: "2.0",
+        error: {
+          code: -32000,
+          message: `Request body exceeds maximum allowed size (${MAX_REQUEST_BODY_BYTES} bytes)`,
+        },
+        id: null,
+      }
+    : {
+        error: "payload_too_large",
+        message: `Request body exceeds maximum allowed size (${MAX_REQUEST_BODY_BYTES} bytes).`,
+      };
+
+  return withCorsHeaders(
+    new Response(JSON.stringify(payload), {
+      status: 413,
+      headers: {
+        "content-type": "application/json; charset=utf-8",
+        "x-content-type-options": "nosniff",
+      },
+    }),
+    origin,
+  );
 }
 
 /**

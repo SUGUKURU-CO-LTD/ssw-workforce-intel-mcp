@@ -58,11 +58,17 @@ export function WorkforceA2uiRenderer({
 
   const [isClientMounted, setIsClientMounted] = useState(false);
   const [surfaces, setSurfaces] = useState<SurfaceModel<ReactCatalogComponent>[]>([]);
+  const [renderError, setRenderError] = useState<string | null>(null);
 
   onActionRef.current = onAction;
 
   // One-time browser initialization of @a2ui/react styles + v1.0 MessageProcessor
+  // Resets applied generation/batch refs in both setup and cleanup so React 19 StrictMode
+  // double-invocation never leaves the freshly created MessageProcessor blank.
   useEffect(() => {
+    appliedGenerationRef.current = -1;
+    appliedBatchCountRef.current = 0;
+
     try {
       injectStyles();
     } catch {
@@ -75,13 +81,6 @@ export function WorkforceA2uiRenderer({
 
     const runtime = createWorkforceA2uiRuntime({
       onAction: (payload) => {
-        if (
-          typeof document !== "undefined" &&
-          document.activeElement instanceof HTMLElement &&
-          hostRef.current?.contains(document.activeElement)
-        ) {
-          document.activeElement.blur();
-        }
         onActionRef.current?.(payload);
       },
       targetRoot: typeof document !== "undefined" ? document : null,
@@ -92,6 +91,8 @@ export function WorkforceA2uiRenderer({
     return () => {
       runtime.dispose();
       runtimeRef.current = null;
+      appliedGenerationRef.current = -1;
+      appliedBatchCountRef.current = 0;
     };
   }, []);
 
@@ -115,23 +116,42 @@ export function WorkforceA2uiRenderer({
       runtime.clearSurfaces();
       appliedGenerationRef.current = resetGeneration;
       appliedBatchCountRef.current = 0;
+      setRenderError(null);
     }
 
     if (messageBatches.length < appliedBatchCountRef.current) {
       blurFocusedHostChild();
       runtime.clearSurfaces();
       appliedBatchCountRef.current = 0;
+      setRenderError(null);
     }
 
     let nextSurfaces = runtime.getSurfaces();
+    let batchError: string | null = null;
     for (let i = appliedBatchCountRef.current; i < messageBatches.length; i++) {
       const batch = messageBatches[i];
       if (batch && batch.length > 0) {
-        blurFocusedHostChild();
-        nextSurfaces = runtime.applyMessages(batch);
+        const replacesSurface = batch.some(
+          (msg) =>
+            msg &&
+            typeof msg === "object" &&
+            ("createSurface" in msg || "deleteSurface" in msg),
+        );
+        if (replacesSurface) {
+          blurFocusedHostChild();
+        }
+        try {
+          nextSurfaces = runtime.applyMessages(batch);
+        } catch (err) {
+          batchError =
+            err instanceof Error
+              ? `A2UIサーフェスの描画更新に失敗しました: ${err.message}`
+              : "A2UIサーフェスの描画更新に失敗しました。";
+        }
       }
     }
     appliedBatchCountRef.current = messageBatches.length;
+    setRenderError(batchError);
     setSurfaces([...(nextSurfaces as unknown as SurfaceModel<ReactCatalogComponent>[])]);
   }, [isClientMounted, resetGeneration, messageBatches]);
 
@@ -142,6 +162,11 @@ export function WorkforceA2uiRenderer({
       data-testid="workforce-a2ui-host"
       aria-busy={isLoading}
     >
+      {renderError ? (
+        <div className="compliance-box violation" role="alert">
+          {renderError}
+        </div>
+      ) : null}
       {!isClientMounted || (surfaces.length === 0 && isLoading) ? (
         <div className="sugukuru-a2ui-surface-card" role="status" aria-live="polite">
           <p style={{ margin: 0, fontWeight: 700, color: "#14532d" }}>

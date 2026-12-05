@@ -24,10 +24,13 @@ import { fetchUpstreamSurface, type UpstreamMode } from "@/lib/mcp-upstream";
 import {
   addCalendarDays,
   buildAnonymousPortalLeadtimeArgs,
+  extractTrustedClientIp,
   getPhase3Store,
   MinWageViolationError,
+  Phase3ConflictError,
   Phase3NotFoundError,
   Phase3ValidationError,
+  safeDecodeToken,
   type AnonymousPortalLeadtimeArgs,
   type ComplianceCalendarEvaluation,
   type FilingDeadlineEvaluation,
@@ -79,17 +82,7 @@ function jsonResponse(
 }
 
 function extractClientIp(request: Request): string {
-  const xff = request.headers.get("x-forwarded-for");
-  if (xff) {
-    const first = xff
-      .split(",")
-      .map((s) => s.trim())
-      .find((s) => s.length > 0);
-    if (first) return first;
-  }
-  const realIp = request.headers.get("x-real-ip")?.trim();
-  if (realIp) return realIp;
-  return "127.0.0.1";
+  return extractTrustedClientIp(request);
 }
 
 function resolveDefaultTargetStartDate(bundle: PortalBundle): string {
@@ -167,6 +160,9 @@ function mapDomainErrorToResponse(err: unknown): Response {
   if (err instanceof Phase3NotFoundError) {
     return jsonResponse({ error: "not_found", message: err.message }, 404);
   }
+  if (err instanceof Phase3ConflictError) {
+    return jsonResponse({ error: "conflict", message: err.message }, 409);
+  }
   if (err instanceof MinWageViolationError) {
     return jsonResponse(
       {
@@ -193,9 +189,14 @@ function mapDomainErrorToResponse(err: unknown): Response {
       400,
     );
   }
-  const message =
-    err instanceof Error ? err.message : "ポータル処理中に予期しないエラーが発生しました。";
-  return jsonResponse({ error: "internal_error", message }, 500);
+  console.error("[api/portal] unexpected error:", err);
+  return jsonResponse(
+    {
+      error: "internal_error",
+      message: "ポータル処理中に予期しないエラーが発生しました。",
+    },
+    500,
+  );
 }
 
 export async function GET(
@@ -203,12 +204,7 @@ export async function GET(
   context: { params: Promise<{ token: string }> },
 ): Promise<Response> {
   const { token: rawToken } = await context.params;
-  let token = rawToken ?? "";
-  try {
-    token = decodeURIComponent(token);
-  } catch {
-    // Keep raw token if malformed percent-encoding
-  }
+  const token = safeDecodeToken(rawToken);
 
   const bundle = await getPhase3Store().getPortalBundle(token);
   if (!bundle) {
@@ -248,12 +244,7 @@ export async function PATCH(
   context: { params: Promise<{ token: string }> },
 ): Promise<Response> {
   const { token: rawToken } = await context.params;
-  let token = rawToken ?? "";
-  try {
-    token = decodeURIComponent(token);
-  } catch {
-    // Keep raw token if malformed percent-encoding
-  }
+  const token = safeDecodeToken(rawToken);
 
   let body: unknown;
   try {

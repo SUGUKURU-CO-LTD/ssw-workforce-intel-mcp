@@ -12,11 +12,16 @@ import Link from "next/link";
 import React from "react";
 import {
   ProposalRoomClient,
-  type ProposalEconomicsMetrics,
   type ProposalRoomInitialData,
 } from "@/components/ProposalRoomClient";
 import { fetchUpstreamSurface, type UpstreamMode } from "@/lib/mcp-upstream";
-import { buildAnonymousIntelArgs, getPhase3Store } from "@/lib/phase3";
+import {
+  type AnonymousIntelArgs,
+  buildAnonymousIntelArgs,
+  extractMetricsFromEconomics,
+  getPhase3Store,
+  safeDecodeToken,
+} from "@/lib/phase3";
 
 export const dynamic = "force-dynamic";
 
@@ -24,77 +29,20 @@ function asA2uiMessages(data: unknown): A2uiWireMessage[] {
   return Array.isArray(data) ? (data as A2uiWireMessage[]) : [];
 }
 
-function extractMetricsFromEconomics(
-  messages: A2uiWireMessage[],
-  requestedCount: number,
-  fallbackBillingRateYen: number,
-): ProposalEconomicsMetrics {
-  const out: ProposalEconomicsMetrics = {
-    recommendedBillingRateYen: null,
-    appliedBillingRateYen: null,
-    disclosedMarginRate: null,
-    netContributionMarginRate: null,
-    kyugyoTeateMonthlyYen: null,
-    activeRevenueMonthlyYen: null,
-    estimatedTotalMonthlyRevenueYen: null,
-    minWageViolation: null,
-    minWage2026Yen: null,
-  };
-
-  for (const msg of messages) {
-    const updateDm = msg.updateDataModel as { value?: Record<string, unknown> } | undefined;
-    const val = updateDm?.value;
-    if (!val || typeof val !== "object") continue;
-
-    const result = val.result as Record<string, unknown> | undefined;
-    const compliance = val.compliance as Record<string, unknown> | undefined;
-
-    if (typeof result?.recommendedBillingRateYen === "number") {
-      out.recommendedBillingRateYen = Math.round(result.recommendedBillingRateYen);
-    }
-    if (typeof result?.appliedBillingRateYen === "number") {
-      out.appliedBillingRateYen = Math.round(result.appliedBillingRateYen);
-    }
-    if (typeof result?.disclosedMarginRate === "number") {
-      out.disclosedMarginRate = result.disclosedMarginRate;
-    } else if (typeof compliance?.disclosedMarginRate === "number") {
-      out.disclosedMarginRate = compliance.disclosedMarginRate;
-    }
-    if (typeof result?.netContributionMarginRate === "number") {
-      out.netContributionMarginRate = result.netContributionMarginRate;
-    }
-    if (typeof result?.kyugyoTeateMonthlyYen === "number") {
-      out.kyugyoTeateMonthlyYen = Math.round(result.kyugyoTeateMonthlyYen);
-    }
-    if (typeof result?.activeRevenueMonthlyYen === "number") {
-      out.activeRevenueMonthlyYen = Math.round(result.activeRevenueMonthlyYen);
-    }
-    if (typeof compliance?.minWageViolation === "boolean") {
-      out.minWageViolation = compliance.minWageViolation;
-    }
-    if (typeof compliance?.minWage2026Yen === "number") {
-      out.minWage2026Yen = compliance.minWage2026Yen;
-    }
-  }
-
-  const effectiveBilling =
-    out.recommendedBillingRateYen ?? out.appliedBillingRateYen ?? fallbackBillingRateYen;
-  out.estimatedTotalMonthlyRevenueYen =
-    out.activeRevenueMonthlyYen !== null
-      ? Math.round(out.activeRevenueMonthlyYen * requestedCount)
-      : Math.round(effectiveBilling * 168 * requestedCount);
-
-  return out;
-}
-
 export default async function ProposalRoomPage({
   params,
 }: {
   params: Promise<{ token: string }>;
 }): Promise<React.JSX.Element> {
-  const { token } = await params;
+  const { token: rawToken } = await params;
+  const token = safeDecodeToken(rawToken);
   const store = getPhase3Store();
-  const bundle = await store.getProposalBundle(token);
+  let bundle = null;
+  try {
+    bundle = await store.getProposalBundle(token);
+  } catch {
+    bundle = null;
+  }
 
   if (!bundle) {
     return (
@@ -132,8 +80,35 @@ export default async function ProposalRoomPage({
     );
   }
 
-  // Strict Zero-PII Airlock before fetching any Zone 2 MCP surfaces
-  const anon = buildAnonymousIntelArgs(bundle.proposal);
+  // Strict Zero-PII Airlock before fetching any Zone 2 MCP surfaces (safe try/catch — H3)
+  let anon: AnonymousIntelArgs;
+  try {
+    anon = buildAnonymousIntelArgs(bundle.proposal);
+  } catch {
+    return (
+      <main className="lp-container" style={{ padding: "4rem 1.25rem", maxWidth: "720px" }}>
+        <div className="info-card" style={{ textAlign: "center", padding: "2.25rem" }}>
+          <div className="lp-badge-pill lp-badge-amber" style={{ marginBottom: "0.75rem" }}>
+            ZERO-PII AIRLOCK GUARD
+          </div>
+          <h1 style={{ margin: "0 0 0.75rem", fontSize: "1.35rem", color: "#14532d" }}>
+            提案データに匿名化検証エラーが検出されたため表示を保護しました
+          </h1>
+          <p style={{ margin: "0 0 1.4rem", color: "#475569", fontSize: "0.9rem" }}>
+            統計分析エンジンへの個人情報混入を防止するため、この提案ルームの読込を停止しました。担当者までお問い合わせください。
+          </p>
+          <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: "0.75rem" }}>
+            <Link href="/proposals/demo-kumamoto" className="btn-primary" style={{ textDecoration: "none" }}>
+              熊本デモ提案ルームを開く
+            </Link>
+            <Link href="/dispatch" className="btn-outline" style={{ textDecoration: "none" }}>
+              公開シミュレーターへ戻る
+            </Link>
+          </div>
+        </div>
+      </main>
+    );
+  }
   const safeCropTypes = anon.cropTypes.length > 0 ? anon.cropTypes : ["施設園芸"];
 
   const [pitchPackRes, economicsRes, leadtimeRes] = await Promise.all([
@@ -206,5 +181,5 @@ export default async function ProposalRoomPage({
     upstreamMode,
   };
 
-  return <ProposalRoomClient initialData={initialData} />;
+  return <ProposalRoomClient key={token} initialData={initialData} />;
 }

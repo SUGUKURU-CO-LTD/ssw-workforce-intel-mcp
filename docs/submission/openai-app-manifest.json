@@ -206,7 +206,7 @@
           "isError": false,
           "assertions": [
             "tracks.length === 3",
-            "bureau.bureauName includes 札幌",
+            "tracks[0].bureauJurisdiction includes 札幌",
             "no internal company names in public edition"
           ]
         }

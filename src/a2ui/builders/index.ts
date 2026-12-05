@@ -3,6 +3,8 @@
  * plus Inbound A2UI Action -> MCP Tool Call Resolution.
  */
 
+import { resolve } from "node:path";
+import { MinimumWageBundledCsvFetcher } from "../../adapters/minimum-wage-bundled-csv-fetcher.js";
 import type { McpEdition } from "../../core/index.js";
 import type {
   A2uiActionMessage,
@@ -175,15 +177,91 @@ const LEADTIME_ALLOWED_KEYS = new Set([
   "asatPassed",
 ]);
 
+const ECONOMICS_NUMERIC_KEYS = new Set([
+  "hourlyRateYen",
+  "billingRateYen",
+  "targetNetMarginRate",
+  "monthlyScheduledHours",
+  "overtimeHoursMonthly",
+  "overtimeBillMultiplier",
+  "employerSocialInsuranceRate",
+  "paidLeaveReserveRate",
+  "housingSubsidyNetYen",
+  "shuttleCostMonthlyYen",
+  "registrationSupportAndCouncilMonthlyYen",
+  "initialRecruitmentAndTravelYen",
+  "contractMonths",
+  "expectedAnnualStandbyDays",
+  "farmerAlternativeCostMonthlyYen",
+  "expectedAvoidedCropLossYenMonthly",
+]);
+
+const RELAY_NUMERIC_KEYS = new Set([
+  "standbyHeadcount",
+  "avgHourlyRateYen",
+  "dailyHousingSupportFixedYen",
+]);
+
+const LEADTIME_NUMERIC_KEYS = new Set(["requestedCount"]);
+
+// Authoritative FY2026 prefectural minimum wage lookup cache (lazy-loaded from bundled MHLW CSV)
+let cachedFy2026MinWages: Map<string, number> | null = null;
+let cachedNationalMaxMinWage = 1280;
+
+function getFy2026MinWageMap(): Map<string, number> {
+  if (cachedFy2026MinWages) return cachedFy2026MinWages;
+  const map = new Map<string, number>();
+  try {
+    let fetcher: MinimumWageBundledCsvFetcher;
+    try {
+      fetcher = new MinimumWageBundledCsvFetcher();
+    } catch {
+      fetcher = new MinimumWageBundledCsvFetcher({
+        dataDir: resolve(process.cwd(), "src/adapters"),
+      });
+    }
+    let maxWage = 0;
+    for (const row of fetcher.getByPrefecture()) {
+      map.set(row.prefecture, row.minimumWageYen);
+      if (row.minimumWageYen > maxWage) maxWage = row.minimumWageYen;
+    }
+    if (maxWage > 0) {
+      cachedNationalMaxMinWage = maxWage;
+    }
+  } catch {
+    // Keep national max fallback (Tokyo FY2026 = 1280 JPY) if bundled CSV cannot be loaded
+  }
+  cachedFy2026MinWages = map;
+  return map;
+}
+
+function lookupAuthoritativeFy2026MinWage(prefecture: unknown): number | null {
+  if (typeof prefecture !== "string" || prefecture.trim().length === 0) return null;
+  const wage = getFy2026MinWageMap().get(prefecture.trim());
+  return wage !== undefined ? wage : null;
+}
+
+function coerceNumericString(value: unknown): unknown {
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (trimmed.length > 0) {
+      const parsed = Number(trimmed);
+      if (Number.isFinite(parsed)) return parsed;
+    }
+  }
+  return value;
+}
+
 function pickAllowedKeys(
   context: Record<string, unknown>,
   allowedKeys: ReadonlySet<string>,
+  numericKeys?: ReadonlySet<string>,
 ): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(context)) {
     if (!allowedKeys.has(k)) continue;
     if (v === undefined || v === null || v === "") continue;
-    out[k] = v;
+    out[k] = numericKeys?.has(k) ? coerceNumericString(v) : v;
   }
   return out;
 }
@@ -191,7 +269,7 @@ function pickAllowedKeys(
 function coercePositiveNumber(value: unknown): number | null {
   if (typeof value === "number" && Number.isFinite(value) && value > 0) return value;
   if (typeof value === "string" && value.trim().length > 0) {
-    const parsed = Number(value);
+    const parsed = Number(value.trim());
     if (Number.isFinite(parsed) && parsed > 0) return parsed;
   }
   return null;
@@ -218,7 +296,7 @@ export function resolveActionToToolCall(
 
   switch (action.name) {
     case "recalculate_economics": {
-      const args = pickAllowedKeys(ctx, ECONOMICS_ALLOWED_KEYS);
+      const args = pickAllowedKeys(ctx, ECONOMICS_ALLOWED_KEYS, ECONOMICS_NUMERIC_KEYS);
       return {
         toolName: "intel_simulate_dispatch_unit_economics",
         arguments: args,
@@ -226,13 +304,21 @@ export function resolveActionToToolCall(
     }
 
     case "auto_fix_min_wage": {
-      const args = pickAllowedKeys(ctx, ECONOMICS_ALLOWED_KEYS);
+      const args = pickAllowedKeys(ctx, ECONOMICS_ALLOWED_KEYS, ECONOMICS_NUMERIC_KEYS);
       const currentHourly = coercePositiveNumber(ctx.hourlyRateYen) ?? 0;
-      const minWage = coercePositiveNumber(ctx.minWage2026Yen);
-      const fixedHourly =
-        minWage !== null ? Math.ceil(Math.max(currentHourly, minWage)) : Math.max(currentHourly, 1200);
-      args.hourlyRateYen = fixedHourly;
-      // Clear manual billingRateYen so recommendedBillingRateYen B* is freshly recomputed if not set
+      const ctxMinWage = coercePositiveNumber(ctx.minWage2026Yen);
+      const authoritativeMinWage = lookupAuthoritativeFy2026MinWage(args.prefecture);
+      // Ensure cachedNationalMaxMinWage is initialized even for unknown prefectures
+      getFy2026MinWageMap();
+      const statutoryFloor =
+        authoritativeMinWage !== null
+          ? Math.max(authoritativeMinWage, ctxMinWage ?? 0)
+          : ctxMinWage !== null
+            ? ctxMinWage
+            : cachedNationalMaxMinWage;
+      args.hourlyRateYen = Math.ceil(Math.max(currentHourly, statutoryFloor));
+      // Clear manual billingRateYen so recommendedBillingRateYen B* is freshly recomputed
+      delete args.billingRateYen;
       return {
         toolName: "intel_simulate_dispatch_unit_economics",
         arguments: args,
@@ -240,7 +326,7 @@ export function resolveActionToToolCall(
     }
 
     case "optimize_relay": {
-      const args = pickAllowedKeys(ctx, RELAY_ALLOWED_KEYS);
+      const args = pickAllowedKeys(ctx, RELAY_ALLOWED_KEYS, RELAY_NUMERIC_KEYS);
       return {
         toolName: "intel_optimize_dispatch_relay",
         arguments: args,
@@ -248,7 +334,7 @@ export function resolveActionToToolCall(
     }
 
     case "plan_leadtime": {
-      const args = pickAllowedKeys(ctx, LEADTIME_ALLOWED_KEYS);
+      const args = pickAllowedKeys(ctx, LEADTIME_ALLOWED_KEYS, LEADTIME_NUMERIC_KEYS);
       return {
         toolName: "intel_plan_recruitment_leadtime",
         arguments: args,

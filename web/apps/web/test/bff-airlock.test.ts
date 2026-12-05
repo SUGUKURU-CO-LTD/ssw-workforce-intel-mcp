@@ -22,18 +22,45 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetRateLimitStore } from "../../../../src/http-security.js";
 import { app as phase1HonoApp } from "../../../../src/index.js";
 import { GET as getWellKnownMcp } from "../src/app/.well-known/mcp.json/route";
-import { POST as postA2uiAction } from "../src/app/api/a2ui/action/route";
-import { GET as getA2uiCatalog } from "../src/app/api/a2ui/catalog/route";
-import { POST as postA2uiSurface } from "../src/app/api/a2ui/surface/route";
-import { POST as postAgentA2uiSse } from "../src/app/api/agent/a2ui/route";
+import {
+  OPTIONS as optionsA2uiAction,
+  POST as postA2uiAction,
+} from "../src/app/api/a2ui/action/route";
+import {
+  GET as getA2uiCatalog,
+  OPTIONS as optionsA2uiCatalog,
+} from "../src/app/api/a2ui/catalog/route";
+import {
+  OPTIONS as optionsA2uiSurface,
+  POST as postA2uiSurface,
+} from "../src/app/api/a2ui/surface/route";
+import {
+  OPTIONS as optionsAgentA2uiSse,
+  POST as postAgentA2uiSse,
+} from "../src/app/api/agent/a2ui/route";
+import { getZone1LeadRecord, resetZone1LeadStore } from "../src/app/api/leads/lead-store";
 import { POST as postLeadCapture } from "../src/app/api/leads/route";
+import { routeEmployerPromptToSurfaces } from "../src/lib/agent-intent-router";
+import {
+  buildEmbeddedActionPatch,
+  buildEmbeddedSurfaceMessages,
+} from "../src/lib/embedded-a2ui-engine";
 import { setUpstreamFetchOverride } from "../src/lib/mcp-upstream";
-import { resetAgentRateLimitStore } from "../src/lib/rate-limiter";
+import {
+  checkRouteRateLimit,
+  extractClientIp,
+  getRateLimitBucketCount,
+  MAX_BUCKETS,
+  resetAgentRateLimitStore,
+} from "../src/lib/rate-limiter";
 
 beforeEach(() => {
   resetRateLimitStore();
   resetAgentRateLimitStore();
+  resetZone1LeadStore();
   delete process.env.WORKFORCE_UPSTREAM_MODE;
+  delete process.env.REQUIRE_DURABLE_LEAD_STORE;
+  delete process.env.TRUST_PROXY_HOPS;
 
   // Wire BFF upstream directly to Phase 1's Hono `app.fetch` in-process!
   setUpstreamFetchOverride(async (input, init) => {
@@ -46,7 +73,10 @@ afterEach(() => {
   setUpstreamFetchOverride(null);
   resetRateLimitStore();
   resetAgentRateLimitStore();
+  resetZone1LeadStore();
   delete process.env.WORKFORCE_UPSTREAM_MODE;
+  delete process.env.REQUIRE_DURABLE_LEAD_STORE;
+  delete process.env.TRUST_PROXY_HOPS;
 });
 
 describe("Layer-2 NFKC Zero-PII Airlock on BFF Routes", () => {
@@ -410,24 +440,248 @@ describe("Zone 1 Isolated Lead Capture (/api/leads) & Statutory 422 Block", () =
       }),
     );
     expect(compliantRes.status).toBe(200);
-    const body = (await compliantRes.json()) as {
-      ok: boolean;
-      leadId: string;
-      zone: string;
-      supabaseReadyPayload: {
-        companies: { name: string; contact_email: string };
-        deals: { expected_headcount: number; min_wage_compliant: boolean };
-      };
-    };
+    const body = (await compliantRes.json()) as Record<string, unknown>;
     expect(body.ok).toBe(true);
-    expect(body.leadId).toMatch(/^lead_/);
+    expect(String(body.leadId)).toMatch(/^lead_/);
     expect(body.zone).toBe("zone1_isolated_crm");
-    expect(body.supabaseReadyPayload.companies.contact_email).toBe("kenichi@example-farm.jp");
-    expect(body.supabaseReadyPayload.deals.expected_headcount).toBe(4);
-    expect(body.supabaseReadyPayload.deals.min_wage_compliant).toBe(true);
+    expect(body.minWageCompliant).toBe(true);
+    expect(body.headcount).toBe(4);
+    // H4: Internal schema (`supabaseReadyPayload`) and contact PII MUST NOT be echoed in public HTTP response
+    expect("supabaseReadyPayload" in body).toBe(false);
+    const serializedResp = JSON.stringify(body);
+    expect(serializedResp).not.toContain("kenichi@example-farm.jp");
+    expect(serializedResp).not.toContain("096-111-2222");
+    expect(serializedResp).not.toContain("肥後 健一");
+
+    // Verify lead was persisted in Zone 1 bounded store
+    const stored = getZone1LeadRecord(String(body.leadId));
+    expect(stored).toBeDefined();
+    expect(stored?.email).toBe("kenichi@example-farm.jp");
+    expect(stored?.headcount).toBe(4);
 
     // Zone 1 isolation proof: zero upstream MCP calls made!
     expect(upstreamSpy).not.toHaveBeenCalled();
+  });
+
+  it("enforces H1/H4 on /api/leads: rejects unknown prefecture with 400 and fails closed with 503 when REQUIRE_DURABLE_LEAD_STORE=true", async () => {
+    // Unknown prefecture -> 400 (never fall back to client minWage2026Yen)
+    const badPrefRes = await postLeadCapture(
+      new Request("http://localhost:3000/api/leads", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-forwarded-for": "198.51.100.71" },
+        body: JSON.stringify({
+          companyName: "架空ファーム",
+          contactName: "テスト 太郎",
+          email: "test@example.jp",
+          prefecture: "架空県",
+          simulationSnapshot: {
+            hourlyRateYen: 900,
+            minWage2026Yen: 800,
+            minWageViolation: false,
+            headcount: 2,
+            recommendedTrack: "lombok_lpk",
+          },
+        }),
+      }),
+    );
+    expect(badPrefRes.status).toBe(400);
+    const badPrefBody = (await badPrefRes.json()) as { error: string };
+    expect(badPrefBody.error).toBe("invalid_prefecture");
+
+    // REQUIRE_DURABLE_LEAD_STORE=true without Supabase env -> 503 fail closed
+    process.env.REQUIRE_DURABLE_LEAD_STORE = "true";
+    const failClosedRes = await postLeadCapture(
+      new Request("http://localhost:3000/api/leads", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-forwarded-for": "198.51.100.72" },
+        body: JSON.stringify({
+          companyName: "株式会社テスト農園",
+          contactName: "肥後 健一",
+          email: "kenichi@example-farm.jp",
+          prefecture: "熊本県",
+          simulationSnapshot: {
+            hourlyRateYen: 1200,
+            minWage2026Yen: 1092,
+            minWageViolation: false,
+            headcount: 4,
+            recommendedTrack: "lombok_lpk",
+          },
+        }),
+      }),
+    );
+    expect(failClosedRes.status).toBe(503);
+  });
+
+  it("enforces H3: rightmost XFF IP extraction, MAX_BUCKETS=2000 FIFO cap, 32KB body cap (413), A2UI rate limits, and allowlisted CORS", async () => {
+    // Rightmost untrusted hop ignores leftmost spoofed IP
+    const spoofedReq = new Request("http://localhost:3000/api/agent/a2ui", {
+      headers: { "x-forwarded-for": "1.2.3.4, 203.0.113.77" },
+    });
+    expect(extractClientIp(spoofedReq)).toBe("203.0.113.77");
+
+    // Hard FIFO eviction cap on bucketStore regardless of allowed/denied
+    for (let i = 0; i < MAX_BUCKETS + 250; i++) {
+      checkRouteRateLimit("flood", `10.0.${Math.floor(i / 256)}.${i % 256}`, { maxTokens: 1 });
+    }
+    expect(getRateLimitBucketCount()).toBeLessThanOrEqual(MAX_BUCKETS);
+    resetAgentRateLimitStore();
+
+    // 32KB payload limit -> 413 on /api/a2ui/surface, /api/a2ui/action, /api/leads
+    const hugeBody = JSON.stringify({
+      toolName: "intel_simulate_dispatch_unit_economics",
+      arguments: { padding: "a".repeat(35_000) },
+    });
+    const oversizedSurface = await postA2uiSurface(
+      new Request("http://localhost:3000/api/a2ui/surface", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-forwarded-for": "198.51.100.90" },
+        body: hugeBody,
+      }),
+    );
+    expect(oversizedSurface.status).toBe(413);
+
+    const oversizedAction = await postA2uiAction(
+      new Request("http://localhost:3000/api/a2ui/action", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-forwarded-for": "198.51.100.91" },
+        body: hugeBody,
+      }),
+    );
+    expect(oversizedAction.status).toBe(413);
+
+    const oversizedLead = await postLeadCapture(
+      new Request("http://localhost:3000/api/leads", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-forwarded-for": "198.51.100.92" },
+        body: hugeBody,
+      }),
+    );
+    expect(oversizedLead.status).toBe(413);
+
+    // Allowlisted CORS & OPTIONS preflight across /api/a2ui/* and /api/agent/a2ui
+    const allowedPreflight = await optionsA2uiSurface(
+      new Request("http://localhost:3000/api/a2ui/surface", {
+        method: "OPTIONS",
+        headers: { origin: "https://sugu-kuru.co.jp" },
+      }),
+    );
+    expect(allowedPreflight.status).toBe(204);
+    expect(allowedPreflight.headers.get("access-control-allow-origin")).toBe("https://sugu-kuru.co.jp");
+
+    const blockedPreflight = await optionsA2uiAction(
+      new Request("http://localhost:3000/api/a2ui/action", {
+        method: "OPTIONS",
+        headers: { origin: "https://evil.example.com" },
+      }),
+    );
+    expect(blockedPreflight.status).toBe(403);
+    expect(blockedPreflight.headers.get("access-control-allow-origin")).toBeNull();
+
+    const catalogPreflight = await optionsA2uiCatalog(
+      new Request("http://localhost:3000/api/a2ui/catalog", {
+        method: "OPTIONS",
+        headers: { origin: "http://localhost:3000" },
+      }),
+    );
+    expect(catalogPreflight.status).toBe(204);
+
+    const agentPreflight = await optionsAgentA2uiSse(
+      new Request("http://localhost:3000/api/agent/a2ui", {
+        method: "OPTIONS",
+        headers: { origin: "https://sugu-kuru.co.jp" },
+      }),
+    );
+    expect(agentPreflight.status).toBe(204);
+  });
+
+  it("enforces H5 on embedded-a2ui-engine & calendar date validation in agent-intent-router", () => {
+    // All 5 presets in embedded mode must be degraded: true with embedded_fallback_engine
+    for (const preset of WORKFORCE_PRESET_LIST) {
+      const built = buildEmbeddedSurfaceMessages(preset.toolName, { ...preset.defaultArguments });
+      expect(built.status).toBe(200);
+      if (built.status === 200) {
+        const dm = (built.messages[2] as { updateDataModel: { value: Record<string, unknown> } })
+          .updateDataModel.value;
+        expect(dm.degraded).toBe(true);
+        expect(dm.degradedReasons).toContain("embedded_fallback_engine");
+      }
+    }
+
+    // Subsidies embedded fallback must report liveCountLabel: "0件" (no fabricated live entry)
+    const sub = buildEmbeddedSurfaceMessages("intel_find_subsidies_for_employer", {
+      prefecture: "熊本県",
+    });
+    expect(sub.status).toBe(200);
+    if (sub.status === 200) {
+      const dm = (sub.messages[2] as { updateDataModel: { value: Record<string, unknown> } })
+        .updateDataModel.value;
+      expect((dm.view as { liveCountLabel: string }).liveCountLabel).toBe("0件");
+      expect((dm.result as { subsidies: unknown[] }).subsidies).toEqual([]);
+    }
+
+    // Phase 1 aligned unit economics (LSA Art. 12/26 kyugyoTeate, Art. 23(5) margin, Kumamoto effective date)
+    const econ = buildEmbeddedSurfaceMessages("intel_simulate_dispatch_unit_economics", {
+      prefecture: "熊本県",
+      hourlyRateYen: 1200,
+      monthlyScheduledHours: 168,
+      overtimeHoursMonthly: 20,
+      expectedAnnualStandbyDays: 12,
+      employerSocialInsuranceRate: 0.155,
+      paidLeaveReserveRate: 0.0417,
+    });
+    expect(econ.status).toBe(200);
+    if (econ.status === 200) {
+      const dm = (econ.messages[2] as { updateDataModel: { value: Record<string, unknown> } })
+        .updateDataModel.value;
+      const res = dm.result as Record<string, unknown>;
+      // Exact LSA Art. 12/26 formula: (12/12) * 0.6 * max((1200*168)/30.4, 0.6*(1200*168)/21) * (1 + 0.155)
+      const expectedAvgDaily = Math.max((1200 * 168) / 30.4, 0.6 * ((1200 * 168) / 21));
+      const expectedKyugyo = Math.round((12 / 12) * 0.6 * expectedAvgDaily * 1.155);
+      expect(res.kyugyoTeateMonthlyYen).toBe(expectedKyugyo);
+      expect(res.minWageEffectiveFrom).toBe("2026-12-01");
+      // Art. 23(5): (bEff - wEff) / bEff
+      const appliedB = Number(res.appliedBillingRateYen);
+      const bEff = (appliedB * 168 + appliedB * 1.25 * 20) / 188;
+      const wEff = (1200 * 168 + 1200 * 1.25 * 20) / 188;
+      expect(res.disclosedMarginRate).toBeCloseTo((bEff - wEff) / bEff, 4);
+    }
+
+    // auto_fix_min_wage uses Math.max(getPrefectureMinWage2026(pref), ctx.minWage2026Yen)
+    const fixed = buildEmbeddedActionPatch({
+      version: "1.0",
+      action: {
+        name: "auto_fix_min_wage",
+        surfaceId: "workforce-simulate-dispatch-unit-economics",
+        context: {
+          prefecture: "東京都",
+          minWage2026Yen: 900, // spoofed low value
+          hourlyRateYen: 1100,
+        },
+      },
+    });
+    expect(fixed.status).toBe(200);
+    if (fixed.status === 200) {
+      const dm = (fixed.messages[0] as { updateDataModel: { value: Record<string, unknown> } })
+        .updateDataModel.value;
+      expect((dm.inputs as { hourlyRateYen: number }).hourlyRateYen).toBe(1280);
+      expect((dm.compliance as { minWageViolation: boolean }).minWageViolation).toBe(false);
+    }
+
+    // Calendar date validation & referenceDateIso override in agent-intent-router
+    const badDateIntent = routeEmployerPromptToSurfaces(
+      "熊本で2026-02-31から4名確保したい",
+      undefined,
+      "2026-12-05",
+    );
+    expect(badDateIntent.targetStartDate).toBeNull();
+
+    const validDateIntent = routeEmployerPromptToSurfaces(
+      "宮崎で2027-03-15からピーマン4名確保したい",
+      undefined,
+      "2026-12-05",
+    );
+    expect(validDateIntent.targetStartDate).toBe("2027-03-15");
+    expect(validDateIntent.invocations[0]?.arguments.currentDate).toBe("2026-12-05");
   });
 
   it("falls back cleanly to embedded engine when an unrelated local port returns HTML instead of JSON", async () => {

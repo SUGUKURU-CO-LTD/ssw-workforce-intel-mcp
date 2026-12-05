@@ -2,7 +2,7 @@
  * Deterministic Embedded A2UI v1.0 Fallback Engine (`upstreamMode: "embedded"`).
  *
  * Used automatically when no external `ssw-workforce-intel-mcp` process is listening on
- * `WORKFORCE_MCP_BASE_URL` (default `http://127.0.0.1:8080`) during standalone `next dev`
+ * `WORKFORCE_MCP_BASE_URL` (default `http://127.0.0.1:8081`) during standalone `next dev`
  * or offline preview.
  *
  * Produces 100% spec-compliant A2UI v1.0 messages (`[createSurface, updateComponents, updateDataModel]`
@@ -25,6 +25,8 @@ import {
   FY2026_PREFECTURE_MIN_WAGES,
   FY2026_SUBSIDY_DISCLAIMER,
   getPrefectureMinWage2026,
+  getPrefectureMinWageEffectiveFrom2026,
+  getTodayJstIso,
   ROSHI_KYOTEI_NOTICE,
   SUGUKURU_WORKFORCE_CATALOG_ID,
   type A2uiWireMessage,
@@ -298,77 +300,107 @@ function buildAttribution(source: string, asOf: string, note: string) {
 function computeUnitEconomicsDataModel(args: Record<string, unknown>): Record<string, unknown> {
   const prefecture = normalizePrefectureName(asString(args.prefecture, "熊本県"));
   const minWage2026Yen = getPrefectureMinWage2026(prefecture) ?? 1177;
-  const hourlyRateYen = Math.round(asNumber(args.hourlyRateYen, 1200));
-  const targetNetMarginRate = Math.min(0.55, Math.max(0.05, asNumber(args.targetNetMarginRate, 0.18)));
-  const monthlyScheduledHours = asNumber(args.monthlyScheduledHours, 168);
-  const overtimeHoursMonthly = asNumber(args.overtimeHoursMonthly, 20);
+  const minWageEffectiveFrom = getPrefectureMinWageEffectiveFrom2026(prefecture) ?? "2026-10-01";
+  const W = Math.round(asNumber(args.hourlyRateYen, 1200));
+  const tau = Math.min(0.59, Math.max(0, asNumber(args.targetNetMarginRate, 0.18)));
+  const H_reg = Math.max(1, asNumber(args.monthlyScheduledHours, 168));
+  const H_ot = Math.max(0, asNumber(args.overtimeHoursMonthly, 20));
+  const beta_ot = Math.max(1, asNumber(args.overtimeBillMultiplier, 1.25));
+  const r_si = Math.min(0.5, Math.max(0, asNumber(args.employerSocialInsuranceRate, 0.155)));
+  const r_pto = Math.min(0.2, Math.max(0, asNumber(args.paidLeaveReserveRate, 0.0417)));
+  const C_housing = Math.max(0, asNumber(args.housingSubsidyNetYen, 0));
+  const C_shuttle = Math.max(0, asNumber(args.shuttleCostMonthlyYen, 0));
+  const C_support = Math.max(0, asNumber(args.registrationSupportAndCouncilMonthlyYen, 0));
+  const C_init = Math.max(0, asNumber(args.initialRecruitmentAndTravelYen, 0));
+  const M = Math.max(1, Math.round(asNumber(args.contractMonths, 12)));
   const expectedAnnualStandbyDays = Math.min(
-    200,
+    251,
     Math.max(0, Math.round(asNumber(args.expectedAnnualStandbyDays, 12))),
   );
-  const farmerAlternativeCostMonthlyYen = asNumber(args.farmerAlternativeCostMonthlyYen, 360000);
-  const expectedAvoidedCropLossYenMonthly = asNumber(args.expectedAvoidedCropLossYenMonthly, 120000);
+  const hasFarmerAlt =
+    args.farmerAlternativeCostMonthlyYen !== undefined &&
+    args.farmerAlternativeCostMonthlyYen !== null;
+  const hasAvoidedLoss =
+    args.expectedAvoidedCropLossYenMonthly !== undefined &&
+    args.expectedAvoidedCropLossYenMonthly !== null;
+  const farmerAlternativeCostMonthlyYen = hasFarmerAlt
+    ? Math.max(0, asNumber(args.farmerAlternativeCostMonthlyYen, 0))
+    : 360000;
+  const expectedAvoidedCropLossYenMonthly = hasAvoidedLoss
+    ? Math.max(0, asNumber(args.expectedAvoidedCropLossYenMonthly, 0))
+    : 120000;
 
   const dWork = 252;
-  const utilizationFactor = Math.max(0.2, (dWork - expectedAnnualStandbyDays) / dWork);
-  const dailyHours = 8;
-  const baseWageMonthly = hourlyRateYen * monthlyScheduledHours * utilizationFactor;
-  const overtimeWageMonthly = hourlyRateYen * 1.25 * overtimeHoursMonthly * utilizationFactor;
-  // Labor Standards Act Art. 12 & Art. 26: >= 60% of average daily wage during standby
-  const kyugyoTeateMonthlyYen = Math.round(
-    (expectedAnnualStandbyDays / 12) * (hourlyRateYen * dailyHours * 0.6),
-  );
-  const grossStaffWageMonthly = baseWageMonthly + overtimeWageMonthly + kyugyoTeateMonthlyYen;
-  const socialInsuranceMonthly = Math.round(grossStaffWageMonthly * 0.162);
-  const paidLeaveReserveMonthly = Math.round(baseWageMonthly * 0.06);
-  const supportAndFixedMonthly = 28500;
-  const totalMonthlyCostYen = Math.round(
-    grossStaffWageMonthly + socialInsuranceMonthly + paidLeaveReserveMonthly + supportAndFixedMonthly,
-  );
+  const u = Math.max(1 / dWork, 1 - expectedAnnualStandbyDays / dWork);
+  // Labor Standards Act Art. 12 & Art. 26: aligned 100% with Phase 1
+  const avgDailyWage = Math.max((W * H_reg) / 30.4, 0.6 * ((W * H_reg) / 21));
+  const kyugyoTeateMonthlyYenRaw =
+    (expectedAnnualStandbyDays / 12) * 0.6 * avgDailyWage * (1 + r_si);
+  const kyugyoTeateMonthlyYen = Math.round(kyugyoTeateMonthlyYenRaw);
 
-  const effectiveBillableHours =
-    (monthlyScheduledHours + overtimeHoursMonthly * 1.25) * utilizationFactor;
-  const recommendedBillingRateYen = Math.ceil(
-    totalMonthlyCostYen / Math.max(1, effectiveBillableHours * (1 - targetNetMarginRate)),
-  );
+  const activeGrossWageMonthlyYenRaw = u * (W * H_reg + W * 1.25 * H_ot);
+  const totalMonthlyCostYenRaw =
+    activeGrossWageMonthlyYenRaw * (1 + r_si + r_pto) +
+    kyugyoTeateMonthlyYenRaw +
+    C_housing +
+    C_shuttle * u +
+    C_support +
+    C_init / M;
+  const totalMonthlyCostYen = Math.round(totalMonthlyCostYenRaw);
+
+  const billableEquivHours = H_reg + beta_ot * H_ot;
+  const totalHours = H_reg + H_ot;
+  const denom = Math.max(1, (1 - tau) * u * billableEquivHours);
+  const recommendedBillingRateYen = Math.ceil(totalMonthlyCostYenRaw / denom);
+
   const manualBilling =
     args.billingRateYen !== undefined && args.billingRateYen !== null && args.billingRateYen !== ""
       ? asNumber(args.billingRateYen, recommendedBillingRateYen)
       : recommendedBillingRateYen;
   const appliedBillingRateYen = Math.round(manualBilling);
-  const activeRevenueMonthlyYen = Math.round(appliedBillingRateYen * effectiveBillableHours);
-  const netContributionMonthlyYen = activeRevenueMonthlyYen - totalMonthlyCostYen;
+  const activeRevenueMonthlyYenRaw =
+    u * (appliedBillingRateYen * H_reg + appliedBillingRateYen * beta_ot * H_ot);
+  const activeRevenueMonthlyYen = Math.round(activeRevenueMonthlyYenRaw);
+  const netContributionMonthlyYen = Math.round(activeRevenueMonthlyYenRaw - totalMonthlyCostYenRaw);
   const netContributionMarginRate =
-    activeRevenueMonthlyYen > 0 ? netContributionMonthlyYen / activeRevenueMonthlyYen : 0;
-  // Worker Dispatch Act Art. 23(5): (billing - staff wage) / billing
-  const disclosedMarginRate =
-    activeRevenueMonthlyYen > 0
-      ? Math.max(0, (activeRevenueMonthlyYen - grossStaffWageMonthly) / activeRevenueMonthlyYen)
+    activeRevenueMonthlyYenRaw > 0
+      ? (activeRevenueMonthlyYenRaw - totalMonthlyCostYenRaw) / activeRevenueMonthlyYenRaw
       : 0;
 
-  const complianceEval = evaluateMinWageCompliance(hourlyRateYen, minWage2026Yen);
+  // Worker Dispatch Act Art. 23(5): (B_eff - W_eff) / B_eff (aligned 100% with Phase 1)
+  const bEff = (appliedBillingRateYen * H_reg + appliedBillingRateYen * beta_ot * H_ot) / totalHours;
+  const wEff = (W * H_reg + W * 1.25 * H_ot) / totalHours;
+  const disclosedMarginRate = bEff > 0 ? (bEff - wEff) / bEff : 0;
+
+  const complianceEval = evaluateMinWageCompliance(W, minWage2026Yen);
+  const effectiveHours = u * totalHours;
+  const costPerEffectiveWorkHourYen =
+    effectiveHours > 0 ? Math.round(activeRevenueMonthlyYenRaw / effectiveHours) : appliedBillingRateYen;
   const savingsVsAlternativeOrLossYen = Math.round(
-    farmerAlternativeCostMonthlyYen + expectedAvoidedCropLossYenMonthly - activeRevenueMonthlyYen,
+    farmerAlternativeCostMonthlyYen + expectedAvoidedCropLossYenMonthly - activeRevenueMonthlyYenRaw,
   );
+  const degradedReasons = ["embedded_fallback_engine"];
 
   const structuredContent: Record<string, unknown> = {
     prefecture,
-    hourlyRateYen,
+    hourlyRateYen: W,
     minWage2026Yen,
+    minWageEffectiveFrom,
     minWageViolation: complianceEval.minWageViolation,
     recommendedBillingRateYen,
     appliedBillingRateYen,
     disclosedMarginRate: Number(disclosedMarginRate.toFixed(4)),
     netContributionMarginRate: Number(netContributionMarginRate.toFixed(4)),
     kyugyoTeateMonthlyYen,
-    utilizationFactor: Number(utilizationFactor.toFixed(4)),
+    utilizationFactor: Number(u.toFixed(4)),
     activeRevenueMonthlyYen,
+    activeGrossWageMonthlyYen: Math.round(activeGrossWageMonthlyYenRaw),
     totalMonthlyCostYen,
     netContributionMonthlyYen,
     roshiKyoteiNotice: ROSHI_KYOTEI_NOTICE,
     farmerRoi: {
       netMonthlyCostToClientYen: activeRevenueMonthlyYen,
-      costPerEffectiveWorkHourYen: appliedBillingRateYen,
+      costPerEffectiveWorkHourYen,
       savingsVsAlternativeOrLossYen,
       paybackAssessment:
         savingsVsAlternativeOrLossYen >= 0
@@ -376,7 +408,7 @@ function computeUnitEconomicsDataModel(args: Record<string, unknown>): Record<st
           : `月額負担差 ${formatYen(Math.abs(savingsVsAlternativeOrLossYen))} — 季節リレー併用で待機日数を削減すると推奨単価 B* を圧縮できます。`,
     },
     degraded: true,
-    degradedReasons: ["組込決定論エンジンモード（ローカルMCPサーバー未起動のため内蔵FY2026公式統計スナップショットで算出）"],
+    degradedReasons,
   };
 
   return {
@@ -387,8 +419,18 @@ function computeUnitEconomicsDataModel(args: Record<string, unknown>): Record<st
     inputs: {
       ...args,
       prefecture,
-      hourlyRateYen,
-      targetNetMarginRate,
+      hourlyRateYen: W,
+      targetNetMarginRate: tau,
+      monthlyScheduledHours: H_reg,
+      overtimeHoursMonthly: H_ot,
+      overtimeBillMultiplier: beta_ot,
+      employerSocialInsuranceRate: r_si,
+      paidLeaveReserveRate: r_pto,
+      housingSubsidyNetYen: C_housing,
+      shuttleCostMonthlyYen: C_shuttle,
+      registrationSupportAndCouncilMonthlyYen: C_support,
+      initialRecruitmentAndTravelYen: C_init,
+      contractMonths: M,
       expectedAnnualStandbyDays,
     },
     result: structuredContent,
@@ -398,18 +440,18 @@ function computeUnitEconomicsDataModel(args: Record<string, unknown>): Record<st
       disclosedMarginRateLabel: formatPercent(disclosedMarginRate),
       netMarginRateLabel: `純限界利益率: ${formatPercent(netContributionMarginRate)}`,
       kyugyoTeateMonthlyLabel: `${formatYen(kyugyoTeateMonthlyYen)}/月`,
-      utilizationLabel: `稼働率 u = ${formatPercent(utilizationFactor)}`,
+      utilizationLabel: `稼働率 u = ${formatPercent(u)}`,
       minWage2026Label: `${minWage2026Yen.toLocaleString("ja-JP")}円/時`,
       revenueLine: `月次売上（稼働ベース）: ${formatYen(activeRevenueMonthlyYen)}`,
       costLine: `月次総コスト（賃金・社保・有給・休業手当・固定費償却）: ${formatYen(totalMonthlyCostYen)}`,
       netContributionLine: `月次純限界利益: ${formatYen(netContributionMonthlyYen)}（${formatPercent(netContributionMarginRate)}）`,
-      farmerRoiMetricsLine: `クライアント月額負担: ${formatYen(activeRevenueMonthlyYen)} / 実効時間単価: ${formatYen(appliedBillingRateYen)}/h / 代替費比較純メリット: ${formatYen(savingsVsAlternativeOrLossYen)}`,
+      farmerRoiMetricsLine: `クライアント月額負担: ${formatYen(activeRevenueMonthlyYen)} / 実効時間単価: ${formatYen(costPerEffectiveWorkHourYen)}/h / 代替費比較純メリット: ${formatYen(savingsVsAlternativeOrLossYen)}`,
       headcountSummary: "1名あたり基準",
     },
     compliance: {
       minWageViolation: complianceEval.minWageViolation,
       minWage2026Yen,
-      minWageEffectiveFrom: "2026-10-01",
+      minWageEffectiveFrom,
       minWageStatusLabel: complianceEval.statusLabel,
       roshiKyoteiNotice: ROSHI_KYOTEI_NOTICE,
       disclosedMarginRate: Number(disclosedMarginRate.toFixed(4)),
@@ -417,12 +459,12 @@ function computeUnitEconomicsDataModel(args: Record<string, unknown>): Record<st
       quoteActionDisabled: complianceEval.quoteActionDisabled,
     },
     degraded: true,
-    degradedReasons: structuredContent.degradedReasons,
+    degradedReasons,
     degradedBannerText:
       "【組込エンジン稼働】公式統計バンドルスナップショット（MHLW 令和8年度最低賃金・D_work=252モデル）で決定論算出中",
     attribution: buildAttribution(
       "厚生労働省「令和8年度地域別最低賃金」・令和7年賃金構造基本統計調査・労働者派遣法第23条第5項/第30条の4",
-      "2026-10-01",
+      minWageEffectiveFrom,
       "特定技能「農業」労働者派遣特例（農業特定技能協議会加入・巡回訪問体制）対応モデル",
     ),
     confidenceSummary: {
@@ -431,7 +473,7 @@ function computeUnitEconomicsDataModel(args: Record<string, unknown>): Record<st
       dataConfidenceOverall: "actual",
       score: null,
       methodology: "D_work=252 unit economics & FY2026 statutory minimum wage table",
-      labelJa: "高信頼（FY2026地域別最低賃金・法定式ベース）",
+      labelJa: "高信頼（FY2026地域別最低賃金・法定式ベース / 組込フォールバック）",
     },
   };
 }
@@ -484,9 +526,10 @@ function computeUnderservedDataModel(args: Record<string, unknown>): Record<stri
       rows,
     },
     compliance: {},
-    degraded: false,
-    degradedReasons: [],
-    degradedBannerText: "通常稼働",
+    degraded: true,
+    degradedReasons: ["embedded_fallback_engine"],
+    degradedBannerText:
+      "【組込エンジン稼働】外部MCPサーバー未接続のため主要農業産地スナップショットで応答しています。",
     attribution: buildAttribution(
       "農林水産省「2025年農林業センサス」・出入国在留管理庁（2026-06-30）・登録支援機関登録簿（11,900機関）",
       "2026-06-30",
@@ -592,9 +635,10 @@ function computeRelayDataModel(args: Record<string, unknown>): Record<string, un
       dispatchChangeDeadlineDays: 14,
       dispatchChangeNotice: DISPATCH_CHANGE_14D_NOTICE,
     },
-    degraded: false,
-    degradedReasons: [],
-    degradedBannerText: "通常稼働",
+    degraded: true,
+    degradedReasons: ["embedded_fallback_engine"],
+    degradedBannerText:
+      "【組込エンジン稼働】外部MCPサーバー未接続のため内蔵リレーモデルで算出しています。",
     attribution: buildAttribution(
       "農林水産省「野菜生産出荷統計」作型カレンダー・労働基準法第26条・入管法第19条の18",
       "2026-06-30",
@@ -615,7 +659,7 @@ function computeLeadtimeDataModel(args: Record<string, unknown>): Record<string,
   const prefecture = normalizePrefectureName(asString(args.prefecture, "宮崎県"));
   const requestedCount = Math.max(1, Math.round(asNumber(args.requestedCount, 4)));
   const targetStartDate = asString(args.targetStartDate, "2027-10-01");
-  const currentDate = asString(args.currentDate, "2026-12-04");
+  const currentDate = asString(args.currentDate, getTodayJstIso());
 
   const targetMs = Date.parse(targetStartDate);
   const currentMs = Date.parse(currentDate);
@@ -700,9 +744,10 @@ function computeLeadtimeDataModel(args: Record<string, unknown>): Record<string,
       domesticTransferProhibitionBadge: `【国内転籍】${DOMESTIC_TRANSFER_PRE_APPROVAL_NOTICE}`,
       internalRelayDispatchChangeBadge: `【社内リレー】${DISPATCH_CHANGE_14D_NOTICE}`,
     },
-    degraded: false,
-    degradedReasons: [],
-    degradedBannerText: "通常稼働",
+    degraded: true,
+    degradedReasons: ["embedded_fallback_engine"],
+    degradedBannerText:
+      "【組込エンジン稼働】外部MCPサーバー未接続のため内蔵リードタイムモデルで算出しています。",
     attribution: buildAttribution(
       "出入国在留管理庁「在留審査処理期間」・国際交流基金(JFT-Basic)・全国農業会議所(ASAT)・KP2MI/SISKOP2MI",
       "2026-09-01",
@@ -745,11 +790,7 @@ function computeSubsidiesDataModel(args: Record<string, unknown>): Record<string
     },
   ];
 
-  const liveRows = [
-    {
-      summaryLine: `${prefecture} 農業経営体育成・スマート農業/労働力確保支援事業（自治体公募枠はJ-Grants連携時に自動照合）`,
-    },
-  ];
+  const liveRows: Array<{ summaryLine: string }> = [];
 
   return {
     toolName: "intel_find_subsidies_for_employer",
@@ -763,10 +804,12 @@ function computeSubsidiesDataModel(args: Record<string, unknown>): Record<string
       officialReferenceCatalog: catalogRows,
       subsidies: liveRows,
       disclaimer: FY2026_SUBSIDY_DISCLAIMER,
+      degraded: true,
+      degradedReasons: ["embedded_fallback_engine"],
     },
     view: {
       catalogCountLabel: `${catalogRows.length}制度`,
-      liveCountLabel: `${liveRows.length}件`,
+      liveCountLabel: "0件",
       scopeLabel: `${prefecture} / 農業`,
       catalogRows,
       liveRows,
@@ -774,9 +817,10 @@ function computeSubsidiesDataModel(args: Record<string, unknown>): Record<string
     compliance: {
       disclaimer: FY2026_SUBSIDY_DISCLAIMER,
     },
-    degraded: false,
-    degradedReasons: [],
-    degradedBannerText: "通常稼働",
+    degraded: true,
+    degradedReasons: ["embedded_fallback_engine"],
+    degradedBannerText:
+      "【組込エンジン稼働】J-Grants ライブゲートウェイ未接続のため、令和8年度公式制度カタログのみ表示しています（ライブ検索 0件）。",
     attribution: buildAttribution(
       "農林水産省・厚生労働省 令和8年度（FY2026）公式公募要領カタログ・デジタル庁 J-Grants",
       "2026-04-01",
@@ -1289,7 +1333,7 @@ function buildDataModelForTool(
         },
         compliance: {},
         degraded: true,
-        degradedReasons: ["組込フォールバックモード"],
+        degradedReasons: ["embedded_fallback_engine"],
         degradedBannerText: "組込フォールバックモードで応答しています。",
         attribution: buildAttribution(
           "出入国在留管理庁（ISA）・総務省統計局（e-Stat）・農林水産省（MAFF）・厚生労働省（MHLW）",
@@ -1371,7 +1415,7 @@ export function buildEmbeddedActionPatch(
     case "auto_fix_min_wage": {
       toolName = "intel_simulate_dispatch_unit_economics";
       const pref = normalizePrefectureName(asString(ctx.prefecture, "熊本県"));
-      const minWage = asNumber(ctx.minWage2026Yen, getPrefectureMinWage2026(pref) ?? 1200);
+      const minWage = Math.max(getPrefectureMinWage2026(pref) ?? 0, asNumber(ctx.minWage2026Yen, 0));
       const currentHourly = asNumber(ctx.hourlyRateYen, 0);
       toolArgs = {
         ...ctx,

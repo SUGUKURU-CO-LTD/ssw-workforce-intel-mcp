@@ -90,6 +90,8 @@ export function DispatchWorkbench(): React.JSX.Element {
   if (!clientRef.current) {
     clientRef.current = new WorkforceA2uiClient({ baseUrl: "" });
   }
+  const requestGenRef = useRef<number>(0);
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   // Active Mode & Tab State
   const [activePresetId, setActivePresetId] = useState<WorkforcePresetId>("pricing_roi");
@@ -220,9 +222,13 @@ export function DispatchWorkbench(): React.JSX.Element {
       const client = clientRef.current;
       if (!client) return;
 
+      client.abortAll();
+      const gen = ++requestGenRef.current;
+
       const preset = WORKFORCE_EXPERIENCE_PRESETS[presetId];
       const args = customArgs ?? buildPresetArguments(presetId);
 
+      setIsStreamingPrompt(false);
       setIsLoading(true);
       setErrorBanner(null);
       setModeLabel("mode1");
@@ -233,6 +239,7 @@ export function DispatchWorkbench(): React.JSX.Element {
           surfaceId: preset.surfaceId,
           concurrencyKey: "workbench-surface",
         });
+        if (gen !== requestGenRef.current) return;
         if (msgs.length > 0) {
           setLastLatencyMs(Math.round(performance.now() - started));
           syncDerivedSnapshot(msgs);
@@ -240,6 +247,7 @@ export function DispatchWorkbench(): React.JSX.Element {
           setMessageBatches([msgs]);
         }
       } catch (err) {
+        if (gen !== requestGenRef.current) return;
         if (err instanceof ZeroPiiViolationError) {
           setErrorBanner(`【個人情報検知ブロック】${err.message}`);
         } else if (err instanceof WorkforceA2uiHttpError) {
@@ -248,24 +256,31 @@ export function DispatchWorkbench(): React.JSX.Element {
           setErrorBanner("サーフェス取得中に通信エラーが発生しました。");
         }
       } finally {
-        setIsLoading(false);
+        if (gen === requestGenRef.current) {
+          setIsLoading(false);
+        }
       }
     },
     [buildPresetArguments, syncDerivedSnapshot],
   );
 
-  // Register Imperative WebMCP tools on mount + load initial Tab 1 surface
+  // Register Imperative WebMCP tools on mount (excluding the declarative form's tool name to prevent collision)
+  // + load initial Tab 1 surface
   useEffect(() => {
     const client = clientRef.current;
     if (!client) return;
 
     const registration = registerWorkforceWebMcpTools({
       client,
+      excludeToolNames: ["simulate_agri_dispatch_roi"],
       onSurfaceMessages: (messages, meta) => {
         if (messages.length > 0) {
+          requestGenRef.current++;
           syncDerivedSnapshot(messages);
           setResetGeneration((g) => g + 1);
           setMessageBatches([messages]);
+          setIsLoading(false);
+          setIsStreamingPrompt(false);
           const matchedPreset = WORKFORCE_PRESET_LIST.find(
             (p) => p.toolName === meta.mcpToolName,
           );
@@ -280,6 +295,7 @@ export function DispatchWorkbench(): React.JSX.Element {
     void loadPresetSurface("pricing_roi");
 
     return () => {
+      requestGenRef.current++;
       registration.dispose();
       client.abortAll();
     };
@@ -297,6 +313,7 @@ export function DispatchWorkbench(): React.JSX.Element {
       const client = clientRef.current;
       if (!client) return;
 
+      const gen = requestGenRef.current;
       setErrorBanner(null);
       const started = performance.now();
       try {
@@ -312,12 +329,14 @@ export function DispatchWorkbench(): React.JSX.Element {
           },
           { concurrencyKey: "workbench-action" },
         );
+        if (gen !== requestGenRef.current) return;
         if (patchMsgs.length > 0) {
           setLastLatencyMs(Math.round(performance.now() - started));
           syncDerivedSnapshot(patchMsgs);
           setMessageBatches((prev) => [...prev, patchMsgs]);
         }
       } catch (err) {
+        if (gen !== requestGenRef.current) return;
         if (err instanceof ZeroPiiViolationError) {
           setErrorBanner(`【個人情報検知ブロック】${err.message}`);
         } else if (err instanceof WorkforceA2uiHttpError) {
@@ -333,18 +352,21 @@ export function DispatchWorkbench(): React.JSX.Element {
     async (payload: ActionPayload) => {
       const client = clientRef.current;
       if (!client) return;
+      const gen = requestGenRef.current;
       setErrorBanner(null);
       const started = performance.now();
       try {
         const patchMsgs = await client.sendAction(payload, {
           concurrencyKey: "surface-inline-action",
         });
+        if (gen !== requestGenRef.current) return;
         if (patchMsgs.length > 0) {
           setLastLatencyMs(Math.round(performance.now() - started));
           syncDerivedSnapshot(patchMsgs);
           setMessageBatches((prev) => [...prev, patchMsgs]);
         }
       } catch (err) {
+        if (gen !== requestGenRef.current) return;
         if (err instanceof ZeroPiiViolationError) {
           setErrorBanner(`【個人情報検知ブロック】${err.message}`);
         } else if (err instanceof WorkforceA2uiHttpError) {
@@ -359,6 +381,28 @@ export function DispatchWorkbench(): React.JSX.Element {
     setActivePresetId(presetId);
     const args = buildPresetArguments(presetId);
     void loadPresetSurface(presetId, args);
+  };
+
+  const handleTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
+    const count = WORKFORCE_PRESET_LIST.length;
+    let nextIndex: number | null = null;
+    if (event.key === "ArrowRight") {
+      nextIndex = (index + 1) % count;
+    } else if (event.key === "ArrowLeft") {
+      nextIndex = (index - 1 + count) % count;
+    } else if (event.key === "Home") {
+      nextIndex = 0;
+    } else if (event.key === "End") {
+      nextIndex = count - 1;
+    }
+    if (nextIndex !== null) {
+      event.preventDefault();
+      const targetPreset = WORKFORCE_PRESET_LIST[nextIndex];
+      if (targetPreset) {
+        tabRefs.current[nextIndex]?.focus();
+        handleTabSelect(targetPreset.id);
+      }
+    }
   };
 
   const handleAutoFixMinWage = () => {
@@ -423,6 +467,9 @@ export function DispatchWorkbench(): React.JSX.Element {
       return;
     }
 
+    client.abortAll();
+    const gen = ++requestGenRef.current;
+
     setErrorBanner(null);
     setIsStreamingPrompt(true);
     setIsLoading(true);
@@ -435,6 +482,7 @@ export function DispatchWorkbench(): React.JSX.Element {
       await client.streamAgentPrompt(
         trimmed,
         (batch) => {
+          if (gen !== requestGenRef.current) return;
           if (batch.length > 0) {
             syncDerivedSnapshot(batch);
             setMessageBatches((prev) => [...prev, batch]);
@@ -446,8 +494,11 @@ export function DispatchWorkbench(): React.JSX.Element {
           concurrencyKey: "agent-sse",
         },
       );
-      setLastLatencyMs(Math.round(performance.now() - started));
+      if (gen === requestGenRef.current) {
+        setLastLatencyMs(Math.round(performance.now() - started));
+      }
     } catch (err) {
+      if (gen !== requestGenRef.current) return;
       if (err instanceof ZeroPiiViolationError) {
         setErrorBanner(`【個人情報検知ブロック】${err.message}`);
       } else if (err instanceof WorkforceA2uiHttpError) {
@@ -462,8 +513,10 @@ export function DispatchWorkbench(): React.JSX.Element {
         setErrorBanner("自然言語サーフェス生成中に通信エラーが発生しました。");
       }
     } finally {
-      setIsStreamingPrompt(false);
-      setIsLoading(false);
+      if (gen === requestGenRef.current) {
+        setIsStreamingPrompt(false);
+        setIsLoading(false);
+      }
     }
   };
 
@@ -579,11 +632,18 @@ export function DispatchWorkbench(): React.JSX.Element {
           return (
             <button
               key={preset.id}
+              ref={(el) => {
+                tabRefs.current[index] = el;
+              }}
+              id={`preset-tab-${preset.id}`}
               type="button"
               role="tab"
               aria-selected={isSelected}
+              aria-controls="workbench-tabpanel"
+              tabIndex={isSelected || (modeLabel === "mode2" && index === 0) ? 0 : -1}
               className="preset-tab-btn"
               onClick={() => handleTabSelect(preset.id)}
+              onKeyDown={(e) => handleTabKeyDown(e, index)}
             >
               <span className="preset-tab-title">
                 {index + 1}. {preset.titleJa}
@@ -610,7 +670,6 @@ export function DispatchWorkbench(): React.JSX.Element {
           <form
             toolname="simulate_agri_dispatch_roi"
             tooldescription="特定技能「農業」派遣の月次収支・推奨請求単価 B*・派遣法第23条第5項マージン率・労基法第26条休業手当・令和8年度（FY2026）地域別最低賃金適合性・農家ROIを試算します（個人情報入力厳禁）。"
-            toolautosubmit="false"
             onSubmit={handleRecalculateFormSubmit}
             style={{ display: "flex", flexDirection: "column", gap: "0.95rem" }}
           >
@@ -739,11 +798,13 @@ export function DispatchWorkbench(): React.JSX.Element {
               </label>
               <input
                 id="ctrl-headcount"
-                name="headcount"
+                name="requestedCount"
                 type="range"
                 min={1}
                 max={30}
                 step={1}
+                toolparamtitle="受入・リレー希望人数"
+                toolparamdescription="受入または季節リレーを希望する派遣スタッフ人数（1〜30名）"
                 className="control-slider"
                 value={headcount}
                 onChange={(e) => {
@@ -805,6 +866,9 @@ export function DispatchWorkbench(): React.JSX.Element {
               <label htmlFor="ctrl-crop">主力作目・営農類型</label>
               <select
                 id="ctrl-crop"
+                name="cropPreset"
+                toolparamtitle="主力作目・営農類型"
+                toolparamdescription="対象となる主力作目プリセットのインデックス（0〜6）"
                 className="control-select"
                 value={cropIndex}
                 onChange={(e) => {
@@ -833,6 +897,9 @@ export function DispatchWorkbench(): React.JSX.Element {
               <label htmlFor="ctrl-track">調達トラック（逆算リードタイム用）</label>
               <select
                 id="ctrl-track"
+                name="track"
+                toolparamtitle="調達トラック"
+                toolparamdescription="逆算リードタイム計算対象の調達トラック（all / lombok_lpk / domestic_transfer / internal_relay）"
                 className="control-select"
                 value={track}
                 onChange={(e) => {
@@ -863,7 +930,10 @@ export function DispatchWorkbench(): React.JSX.Element {
               <label htmlFor="ctrl-target-date">希望稼働開始日</label>
               <input
                 id="ctrl-target-date"
+                name="targetStartDate"
                 type="date"
+                toolparamtitle="希望稼働開始日"
+                toolparamdescription="収穫・稼働開始を希望する日付（YYYY-MM-DD）"
                 className="control-input"
                 value={targetStartDate}
                 onChange={(e) => {
@@ -892,7 +962,13 @@ export function DispatchWorkbench(): React.JSX.Element {
         </aside>
 
         {/* Right Stage: Live @a2ui/react Surface + Locked Statutory Subsidy Disclaimer */}
-        <div className="surface-stage">
+        <div
+          id="workbench-tabpanel"
+          role="tabpanel"
+          aria-labelledby={modeLabel === "mode1" ? `preset-tab-${activePresetId}` : undefined}
+          tabIndex={0}
+          className="surface-stage"
+        >
           {activePreset.requiresSubsidyDisclaimer || modeLabel === "mode2" ? (
             <div
               className="subsidy-lock-banner"

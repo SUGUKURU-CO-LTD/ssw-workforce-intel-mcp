@@ -348,6 +348,7 @@ class FallbackMcpApp {
     });
   }
   _handleMessage(event) {
+    if (event.source !== window.parent) return;
     const msg = event.data;
     if (!msg || typeof msg !== "object" || msg.jsonrpc !== "2.0") return;
 

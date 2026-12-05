@@ -54,7 +54,7 @@ export const A2UI_SURFACE_ELEMENT_CTOR: typeof A2uiSurface = A2uiSurface;
 
 export const SUGUKURU_SURFACE_TAG = "sugukuru-workforce-surface" as const;
 
-export const DEFAULT_EMBED_ENDPOINT = "http://127.0.0.1:8080" as const;
+export const DEFAULT_EMBED_ENDPOINT = "http://127.0.0.1:8081" as const;
 export const DEFAULT_EMBED_TOOL = "intel_simulate_dispatch_unit_economics" as const;
 export const DEFAULT_EMBED_PREFECTURE = "熊本県" as const;
 export const DEFAULT_EMBED_HOURLY_RATE = 1200 as const;
@@ -215,7 +215,7 @@ export class SugukuruWorkforceSurface extends LitElement {
       font-weight: 700;
       letter-spacing: 0.02em;
       background: var(--sugukuru-brand-primary, #14532d);
-      color: #ffffff;
+      color: var(--a2ui-color-on-primary, #ffffff);
     }
 
     .sws-preset-nav {
@@ -423,6 +423,10 @@ export class SugukuruWorkforceSurface extends LitElement {
   private _dataSubscription: { unsubscribe: () => void } | null = null;
   private _hasManualOrExplicitSurface = false;
   private _surfaceGeneration = 0;
+  private _hasFirstUpdated = false;
+  private _processorDisposed = false;
+  private _isInternalToolSync = false;
+  private _lastMessageBatches: unknown[][] = [];
 
   constructor() {
     super();
@@ -494,10 +498,28 @@ export class SugukuruWorkforceSurface extends LitElement {
   override connectedCallback(): void {
     super.connectedCallback();
     ensureA2uiSurfaceDefined();
+    if (this._processorDisposed) {
+      this._processor = createWorkforceMessageProcessor({
+        onAction: (action) => this._handleProcessorAction(action),
+      });
+      this._processorDisposed = false;
+    }
     applySugukuruTheme(this, this.normalizedTheme);
+    if (this._hasFirstUpdated) {
+      ensureBasicCatalogStyles(this.shadowRoot);
+      this._syncWebMcpRegistration();
+      if (this._lastMessageBatches.length > 0) {
+        for (const batch of this._lastMessageBatches) {
+          this._ingestMessagesSync(batch, this._activeTool || this.tool, false);
+        }
+      } else if (this.autoLoad && !this._hasManualOrExplicitSurface) {
+        void this._runInitialAutoLoad();
+      }
+    }
   }
 
   protected override firstUpdated(): void {
+    this._hasFirstUpdated = true;
     applySugukuruTheme(this, this.normalizedTheme);
     ensureBasicCatalogStyles(this.shadowRoot);
     ensureBasicCatalogStyles(typeof document !== "undefined" ? document : null);
@@ -519,17 +541,34 @@ export class SugukuruWorkforceSurface extends LitElement {
     ) {
       this._syncWebMcpRegistration();
     }
+
+    if (this._hasFirstUpdated && this.autoLoad && !this._isInternalToolSync) {
+      const reactiveConfigKeys = ["endpoint", "tool", "prefecture", "hourlyRate", "bearerToken"];
+      const hasReactiveChange = reactiveConfigKeys.some(
+        (key) => changedProperties.has(key) && changedProperties.get(key) !== undefined,
+      );
+      if (hasReactiveChange) {
+        void this._runInitialAutoLoad();
+      }
+    }
+    this._isInternalToolSync = false;
   }
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
     this._surfaceGeneration++;
+    this._loading = false;
     this._dataSubscription?.unsubscribe();
     this._dataSubscription = null;
     this._webMcpRegistration?.dispose();
     this._webMcpRegistration = null;
     this._webMcpActiveKey = "";
     this._client?.abortAll();
+    if (!this._processorDisposed) {
+      this._processor.dispose();
+      this._processorDisposed = true;
+    }
+    this._surface = undefined;
   }
 
   private get normalizedTheme(): SugukuruThemeMode {
@@ -573,6 +612,7 @@ export class SugukuruWorkforceSurface extends LitElement {
         this._hasManualOrExplicitSurface = true;
         this._surfaceGeneration++;
         this._activeTool = meta.mcpToolName;
+        this._isInternalToolSync = true;
         this.tool = meta.mcpToolName;
         this._ingestMessagesSync(messages, meta.mcpToolName);
       },
@@ -750,7 +790,27 @@ export class SugukuruWorkforceSurface extends LitElement {
     return surfaces[surfaces.length - 1];
   }
 
-  private _ingestMessagesSync(messages: readonly unknown[], toolHint: string): void {
+  private _ingestMessagesSync(
+    messages: readonly unknown[],
+    toolHint: string,
+    recordHistory = true,
+  ): void {
+    if (this._processorDisposed) {
+      this._processor = createWorkforceMessageProcessor({
+        onAction: (action) => this._handleProcessorAction(action),
+      });
+      this._processorDisposed = false;
+    }
+    if (recordHistory) {
+      const resetsSurface = messages.some(
+        (m) => isPlainRecord(m) && ("createSurface" in m || "deleteSurface" in m),
+      );
+      if (resetsSurface) {
+        this._lastMessageBatches = [[...messages]];
+      } else if (messages.length > 0) {
+        this._lastMessageBatches = [...this._lastMessageBatches, [...messages]];
+      }
+    }
     ensureBasicCatalogStyles(this.shadowRoot);
     const surfaces = applyWorkforceMessages(this._processor, messages);
     const target = this._selectTargetSurface(surfaces, messages);
@@ -852,6 +912,7 @@ export class SugukuruWorkforceSurface extends LitElement {
     const gen = ++this._surfaceGeneration;
 
     const resolvedTool = (toolName ?? this.tool ?? DEFAULT_EMBED_TOOL).trim() || DEFAULT_EMBED_TOOL;
+    this._isInternalToolSync = true;
     this.tool = resolvedTool;
     this._activeTool = resolvedTool;
 
@@ -982,9 +1043,13 @@ export class SugukuruWorkforceSurface extends LitElement {
       return [];
     }
 
+    const gen = this._surfaceGeneration;
     this._loading = true;
     try {
       const patchMessages = await this._getClient().sendAction(wireMessage);
+      if (gen !== this._surfaceGeneration || !this.isConnected) {
+        return [];
+      }
       if (patchMessages.length > 0) {
         this._errorDetail = null;
         this._ingestMessagesSync(patchMessages, this._activeTool);
@@ -992,17 +1057,23 @@ export class SugukuruWorkforceSurface extends LitElement {
       }
       return patchMessages;
     } catch (err) {
+      if (gen !== this._surfaceGeneration || !this.isConnected) {
+        return [];
+      }
       this._emitError(this._errorToDetail(err, "action", this._activeTool, actionName));
       if (rethrowOnError) {
         throw err;
       }
       return [];
     } finally {
-      this._loading = false;
+      if (gen === this._surfaceGeneration) {
+        this._loading = false;
+      }
     }
   }
 
   private _onPresetClick(preset: WorkforceExperiencePreset): void {
+    this._isInternalToolSync = true;
     this.tool = preset.toolName;
     void this.loadSurface(preset.toolName).catch(() => {
       // Error already surfaced via sugukuru-a2ui-error & error banner
@@ -1171,8 +1242,17 @@ export function defineSugukuruWorkforceSurface(
   tagName: string = SUGUKURU_SURFACE_TAG,
 ): typeof SugukuruWorkforceSurface {
   ensureA2uiSurfaceDefined();
-  if (typeof customElements !== "undefined" && !customElements.get(tagName)) {
-    customElements.define(tagName, SugukuruWorkforceSurface);
+  if (typeof customElements !== "undefined") {
+    const existing = customElements.get(tagName);
+    if (existing) {
+      return existing as typeof SugukuruWorkforceSurface;
+    }
+    const ctor =
+      tagName === SUGUKURU_SURFACE_TAG
+        ? SugukuruWorkforceSurface
+        : class extends SugukuruWorkforceSurface {};
+    customElements.define(tagName, ctor);
+    return ctor;
   }
   return SugukuruWorkforceSurface;
 }

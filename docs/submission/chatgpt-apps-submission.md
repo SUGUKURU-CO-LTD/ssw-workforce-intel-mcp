@@ -25,6 +25,7 @@
      - `readOnlyHint: true`
      - `destructiveHint: false`
    - No mutations, no external account writes, and no user state side effects occur.
+5. **Visual Assets, A2UI `v1.0` Interoperability & Cold-Start Protection (`--min-instances=1`):**
    - **App Icon (`512x512`):** `docs/submission/assets/app-icon-512.png`
    - **5 Screenshots (`>= 1000px`):** `docs/submission/assets/01-pricing-simulator.png` through `05-stats-table.png` (and `workforce-walkthrough.webm`)
    - **A2UI `v1.0` Interoperability:** Alongside the 5 zero-CSP `ui://` MCP Apps, all 29 tools also attach `_meta.a2ui` (`a2ui://workforce/surface/{toolName}`) and stateless `/a2ui/{catalog,surface,action}` endpoints (`application/a2ui+json`).
@@ -39,11 +40,11 @@
 
 - **App Name:** `日本の外国人雇用・賃金と単価データ`
 - **Slug / Service Name:** `japan-foreign-workforce-data`
-- **Short Summary (120 chars <= 160 chars):**
+- **Short Summary (122 chars <= 160 chars):**
   `全国47都道府県・特定技能19分野の外国人雇用統計、令和8年度最低賃金・賃金相場、派遣単価・法定マージン試算データ。[EN] Japan foreign workforce stats, FY2026 wages & pricing data.`
 - **Full Description:**
   Use the Japanese-first + `--- [English Overview for Reviewers & Global Users] ---` Full Description from [claude-connectors-submission.md](./claude-connectors-submission.md).
-- **Category:** `Data & Analytics` / `Productivity & Business Intelligence`
+- **Category:** `Data & Analytics` / `Government & Public Data`
 - **MCP Server URL:** `https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/mcp`
 - **Challenge Verification URL:** `https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/.well-known/openai-apps-challenge`
 - **Documentation / Preview URL:** `https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/docs`
@@ -84,16 +85,16 @@ Paste or attach these exact test cases in the **App Review / Testing Instruction
 
 #### Positive Case 2: FY2026 Minimum Wage vs Foreign Wage Benchmark
 - **Tool:** `intel_get_minimum_wage_premium`
-- **Prompt (JA):** `全国47都道府県の令和8年度最低賃金と特定技能の平均賃金（月168時間換算）を比較してください。`
-- **Prompt (EN Note):** `"Check FY2026 minimum wage compliance and SSW wage premium across Japan (168 hours/month)."`
+- **Prompt (JA):** `全国47都道府県の令和8年度最低賃金と特定技能の平均賃金（月174時間換算）を比較してください。`
+- **Prompt (EN Note):** `"Check FY2026 minimum wage compliance and SSW wage premium across Japan (174 hours/month)."`
 - **Arguments:**
   ```json
   {
-    "monthlyHours": 168
+    "monthlyHours": 174
   }
   ```
 - **Expected Result:**
-  - Returns 47 prefecture rows with FY2026 (`fiscalYear: 2026`) minimum wages, `sswMonthlyWageYen` (221,400 JPY per 2025 MHLW Basic Survey on Wage Structure), `premiumRate`, and `minWageViolation` boolean flags per prefecture (flagging prefectures where 221,400 / 168 ≈ 1,318 JPY falls below local FY2026 minimum wage, e.g., Tokyo).
+  - Returns 47 prefecture rows with FY2026 (`fiscalYear: 2026`) minimum wages, `sswMonthlyWageYen` (221,400 JPY per 2025 MHLW Basic Survey on Wage Structure), `premiumRate`, and `minWageViolation` boolean flags per prefecture (flagging prefectures where 221,400 / 174 ≈ 1,272 JPY falls below local FY2026 minimum wage, e.g., Tokyo 1,280 JPY and Kanagawa 1,279 JPY; note that at 168 h/month, 221,400 / 168 ≈ 1,318 JPY exceeds Tokyo's 1,280 JPY so all 47 prefectures pass).
 
 #### Positive Case 3: 19-Field SSW Quota Headroom
 - **Tool:** `intel_get_quota_status`
@@ -119,7 +120,7 @@ Paste or attach these exact test cases in the **App Review / Testing Instruction
   }
   ```
 - **Expected Result:**
-  - Returns ranked prefectures with `gapScore`, `laborGap`, `sswCount`, `supportOrgDensity`, 2025 Agricultural Census attribution, and binds UI `ui://ssw-workforce-intel-mcp/market-map.html`.
+  - Returns ranked prefectures with `gapScore`, `laborGap`, `foreignDependencyRate`, `supportOrgDensity`, 2025 Agricultural Census attribution, and binds UI `ui://ssw-workforce-intel-mcp/market-map.html`.
 
 #### Positive Case 5: Recruitment Lead-Time Planner
 - **Tool:** `intel_plan_recruitment_leadtime`

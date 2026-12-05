@@ -22,7 +22,7 @@ import {
   type A2uiWireMessage,
 } from "@sugukuru/workforce-a2ui-core";
 import Link from "next/link";
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import type { PortalApiResponse } from "@/app/api/portal/[token]/route";
 import { buildDispatchThreeDocsPreview } from "@/lib/phase3/compliance-calendar";
 import { simulateMonthlyOvertimeAndBilling } from "@/lib/phase3/overtime-billing-engine";
@@ -67,6 +67,7 @@ const REQUIRED_DOC_CATEGORIES = [
 const VISA_STEP_ORDER: VisaCaseStep[] = [
   "PENDING",
   "PREPARING",
+  "DOCS_COLLECTING",
   "SUBMITTED_READY",
   "SUBMITTED",
   "UNDER_REVIEW",
@@ -77,12 +78,42 @@ const VISA_STEP_ORDER: VisaCaseStep[] = [
 const VISA_STEP_LABELS: Record<VisaCaseStep, string> = {
   PENDING: "未着手 (PENDING)",
   PREPARING: "書類準備中 (PREPARING)",
+  DOCS_COLLECTING: "書類収集中 (DOCS_COLLECTING)",
   SUBMITTED_READY: "提出準備完了 (SUBMITTED_READY)",
   SUBMITTED: "入管提出済 (SUBMITTED)",
   UNDER_REVIEW: "審査中 (UNDER_REVIEW)",
   APPROVED: "許可済 (APPROVED)",
   COMPLETED: "手続完了 (COMPLETED)",
 };
+
+const VISUALLY_HIDDEN_INPUT_STYLE: React.CSSProperties = {
+  position: "absolute",
+  width: "1px",
+  height: "1px",
+  padding: 0,
+  margin: "-1px",
+  overflow: "hidden",
+  clip: "rect(0, 0, 0, 0)",
+  whiteSpace: "nowrap",
+  border: 0,
+};
+
+function parseClampedInt(raw: string, fallback: number, min: number, max: number): number {
+  const trimmed = raw.trim();
+  if (!trimmed) return fallback;
+  const n = Number(trimmed);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, Math.round(n)));
+}
+
+async function safeParseJson<T>(res: Response): Promise<Partial<T>> {
+  try {
+    const parsed: unknown = await res.json();
+    return parsed && typeof parsed === "object" ? (parsed as Partial<T>) : {};
+  } catch {
+    return {};
+  }
+}
 
 const CASE_TYPE_LABELS: Record<string, string> = {
   dispatch_change: "派遣先変更随時届出（14日以内）",
@@ -167,13 +198,15 @@ export function ClientPortalClient({
     initialSite?.working_hours.start ?? "08:00",
   );
   const [workEnd, setWorkEnd] = useState<string>(initialSite?.working_hours.end ?? "17:00");
-  const [breakMinutes, setBreakMinutes] = useState<number>(
-    initialSite?.working_hours.break_minutes ?? 60,
+  const [breakMinutesInput, setBreakMinutesInput] = useState<string>(
+    String(initialSite?.working_hours.break_minutes ?? 60),
   );
   const [workingDays, setWorkingDays] = useState<string>(initialSite?.working_days ?? "");
-  const [overtimeExpectedHours, setOvertimeExpectedHours] = useState<number>(
-    initialSite?.overtime_expected_hours ?? 15,
+  const [overtimeExpectedHoursInput, setOvertimeExpectedHoursInput] = useState<string>(
+    String(initialSite?.overtime_expected_hours ?? 15),
   );
+  const breakMinutes = parseClampedInt(breakMinutesInput, 0, 0, 240);
+  const overtimeExpectedHours = parseClampedInt(overtimeExpectedHoursInput, 0, 0, 120);
 
   // Step 3 pending uploads
   const [pendingDocs, setPendingDocs] = useState<
@@ -205,12 +238,14 @@ export function ClientPortalClient({
     initialData.attendanceRule.standard_start,
   );
   const [stdEnd, setStdEnd] = useState<string>(initialData.attendanceRule.standard_end);
-  const [stdBreak, setStdBreak] = useState<number>(
-    initialData.attendanceRule.standard_break,
+  const [stdBreakInput, setStdBreakInput] = useState<string>(
+    String(initialData.attendanceRule.standard_break),
   );
-  const [stdDaysPerWeek, setStdDaysPerWeek] = useState<number>(
-    initialData.attendanceRule.standard_days_per_week,
+  const [stdDaysPerWeekInput, setStdDaysPerWeekInput] = useState<string>(
+    String(initialData.attendanceRule.standard_days_per_week),
   );
+  const stdBreak = parseClampedInt(stdBreakInput, 0, 0, 240);
+  const stdDaysPerWeek = parseClampedInt(stdDaysPerWeekInput, 5, 1, 7);
   const [overtimeCalc, setOvertimeCalc] = useState<OvertimeCalculation>(
     initialData.attendanceRule.overtime_calculation,
   );
@@ -319,6 +354,41 @@ export function ClientPortalClient({
     reportDeadline,
   ]);
 
+  // Live Step 5 baseline schedule hours (without reported override) so slider syncs cleanly on schedule edits
+  const baselineMonthlyHours = useMemo(() => {
+    return simulateMonthlyOvertimeAndBilling({
+      billingRateYen: portal.company.billing_rate,
+      hourlyRateYen: portal.company.hourly_rate,
+      headcount: portal.deal.requested_count,
+      attendanceRule: {
+        ...portal.attendanceRule,
+        standard_start: stdStart,
+        standard_end: stdEnd,
+        standard_break: stdBreak,
+        standard_days_per_week: stdDaysPerWeek,
+        overtime_calculation: overtimeCalc,
+      },
+    }).totalHoursMonthlyPerPerson;
+  }, [
+    portal.company.billing_rate,
+    portal.company.hourly_rate,
+    portal.deal.requested_count,
+    portal.attendanceRule,
+    stdStart,
+    stdEnd,
+    stdBreak,
+    stdDaysPerWeek,
+    overtimeCalc,
+  ]);
+
+  const prevBaselineHoursRef = useRef<number>(baselineMonthlyHours);
+  useEffect(() => {
+    if (prevBaselineHoursRef.current !== baselineMonthlyHours) {
+      prevBaselineHoursRef.current = baselineMonthlyHours;
+      setReportedMonthlyHours(baselineMonthlyHours);
+    }
+  }, [baselineMonthlyHours]);
+
   // Live Step 5 overtime + drift simulation
   const liveOvertimeSim = useMemo(() => {
     return simulateMonthlyOvertimeAndBilling({
@@ -333,7 +403,7 @@ export function ClientPortalClient({
         standard_days_per_week: stdDaysPerWeek,
         overtime_calculation: overtimeCalc,
       },
-      reportedMonthlyHoursPerPerson: reportedMonthlyHours,
+      reportedMonthlyHoursPerPerson: Math.max(0, reportedMonthlyHours),
     });
   }, [
     portal.company.billing_rate,
@@ -364,24 +434,27 @@ export function ClientPortalClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
-      const data = (await res.json()) as PortalApiResponse & {
-        error?: string;
-        message?: string;
-      };
-      if (!res.ok) {
+      const data = await safeParseJson<
+        PortalApiResponse & {
+          error?: string;
+          message?: string;
+        }
+      >(res);
+      if (!res.ok || !data.session) {
         setStatusBanner({
           type: "error",
-          text: data.message ?? data.error ?? "更新に失敗しました。",
+          text: data.message ?? data.error ?? `更新に失敗しました (HTTP ${res.status})。`,
         });
         return null;
       }
+      const nextPortal = data as PortalApiResponse;
       // Preserve existing leadtimeSurface when PATCH skips upstream MCP fetch
       setPortal((prev) => ({
-        ...data,
-        leadtimeSurface: data.leadtimeSurface ?? prev.leadtimeSurface,
+        ...nextPortal,
+        leadtimeSurface: nextPortal.leadtimeSurface ?? prev.leadtimeSurface,
       }));
       setStatusBanner({ type: "ok", text: successText });
-      return data;
+      return nextPortal;
     } catch {
       setStatusBanner({
         type: "error",
@@ -394,13 +467,21 @@ export function ClientPortalClient({
   }
 
   async function handleCorporateLookup() {
+    const trimmedCorp = corpNumber.trim();
+    if (!trimmedCorp) {
+      setCorpLookupNote({
+        ok: false,
+        message: "法人番号（13桁）を入力してから照会してください。",
+      });
+      return;
+    }
     setCorpLookupLoading(true);
     setCorpLookupNote(null);
     try {
       const res = await fetch(
-        `/api/corporate-number/${encodeURIComponent(corpNumber.trim())}`,
+        `/api/corporate-number/${encodeURIComponent(trimmedCorp)}`,
       );
-      const data = (await res.json()) as {
+      const data = await safeParseJson<{
         valid: boolean;
         found?: boolean;
         corporateNumber?: string;
@@ -410,7 +491,7 @@ export function ClientPortalClient({
         address?: string | null;
         source?: string;
         error?: string;
-      };
+      }>(res);
       if (!res.ok || !data.valid) {
         setCorpLookupNote({
           ok: false,
@@ -672,6 +753,27 @@ export function ClientPortalClient({
 
   const progress = portal.deal.portal_progress;
   const opsUnlocked = portal.company.portal_completed || portal.session.step6_completed;
+  const isPostSignLocked = portal.session.step6_completed;
+
+  const missingRequiredDocs = useMemo(
+    () => REQUIRED_DOC_CATEGORIES.filter((item) => !effectiveDocs.has(item.category)),
+    [effectiveDocs],
+  );
+
+  const missingStep6Prereqs = useMemo(() => {
+    const missing: string[] = [];
+    if (!portal.session.step1_completed) missing.push("Step 1（法人基本情報）");
+    if (!portal.session.step2_completed) missing.push("Step 2（派遣先事業所）");
+    if (!portal.session.step3_completed) missing.push("Step 3（必須3書類）");
+    if (!portal.session.step4_completed || !portal.session.explanation_confirmed_at) {
+      missing.push("Step 4（派遣法36条重要事項説明・IP証跡）");
+    }
+    if (!portal.session.step5_completed) missing.push("Step 5（勤怠管理ルール）");
+    if (!portal.threeDocsPreview.readyToIssue) {
+      missing.push("派遣3点セット必須項目の充足");
+    }
+    return missing;
+  }, [portal.session, portal.threeDocsPreview.readyToIssue]);
 
   return (
     <div style={{ minHeight: "100vh", background: "var(--slate-50)" }}>
@@ -753,6 +855,7 @@ export function ClientPortalClient({
               </div>
               <div
                 role="progressbar"
+                aria-label="オンボーディング進捗"
                 aria-valuenow={progress}
                 aria-valuemin={0}
                 aria-valuemax={100}
@@ -816,30 +919,42 @@ export function ClientPortalClient({
                     color: isSelected ? "#0f172a" : "#ffffff",
                   }}
                 >
-                  <div
-                    style={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                      fontSize: "0.72rem",
-                      fontWeight: 800,
-                      color: isSelected ? "#15803d" : "#fde68a",
-                    }}
-                  >
-                    <span>STEP {s.step}</span>
-                    <span>{s.completed ? "✓ 完了" : "未完了"}</span>
-                  </div>
-                  <div style={{ fontWeight: 700, fontSize: "0.86rem", marginTop: "0.15rem" }}>
-                    {s.shortTitle}
-                  </div>
-                  <div
-                    style={{
-                      fontSize: "0.7rem",
-                      opacity: isSelected ? 0.72 : 0.85,
-                    }}
-                  >
-                    {s.subtitle}
-                  </div>
+                    <div
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        gap: "0.35rem",
+                        fontSize: "0.72rem",
+                        fontWeight: 800,
+                        color: isSelected ? "#15803d" : "#fde68a",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      <span>STEP {s.step}</span>
+                      <span>{s.completed ? "✓ 完了" : "未完了"}</span>
+                    </div>
+                    <div
+                      style={{
+                        fontWeight: 700,
+                        fontSize: "0.86rem",
+                        marginTop: "0.15rem",
+                        wordBreak: "keep-all",
+                        overflowWrap: "anywhere",
+                      }}
+                    >
+                      {s.shortTitle}
+                    </div>
+                    <div
+                      style={{
+                        fontSize: "0.7rem",
+                        opacity: isSelected ? 0.72 : 0.85,
+                        wordBreak: "keep-all",
+                        overflowWrap: "anywhere",
+                      }}
+                    >
+                      {s.subtitle}
+                    </div>
                 </button>
               );
             })}
@@ -869,18 +984,35 @@ export function ClientPortalClient({
                 style={{
                   display: "flex",
                   justifyContent: "space-between",
+                  gap: "0.35rem",
                   fontSize: "0.72rem",
                   fontWeight: 800,
                   color: activeTab === "ops" ? "#b45309" : "#fde68a",
+                  whiteSpace: "nowrap",
                 }}
               >
                 <span>ACTIVE OPS</span>
                 <span>{opsUnlocked ? "🔓 開放済" : "プレビュー"}</span>
               </div>
-              <div style={{ fontWeight: 700, fontSize: "0.86rem", marginTop: "0.15rem" }}>
+              <div
+                style={{
+                  fontWeight: 700,
+                  fontSize: "0.86rem",
+                  marginTop: "0.15rem",
+                  wordBreak: "keep-all",
+                  overflowWrap: "anywhere",
+                }}
+              >
                 稼働後・法令運用ハブ
               </div>
-              <div style={{ fontSize: "0.7rem", opacity: 0.85 }}>
+              <div
+                style={{
+                  fontSize: "0.7rem",
+                  opacity: 0.85,
+                  wordBreak: "keep-all",
+                  overflowWrap: "anywhere",
+                }}
+              >
                 巡回・14日届出・A2UI工程
               </div>
             </button>
@@ -1059,8 +1191,16 @@ export function ClientPortalClient({
             </div>
 
             <div style={{ marginTop: "1.4rem", display: "flex", justifyContent: "flex-end" }}>
-              <button type="submit" className="btn-primary" disabled={saving}>
-                {saving ? "保存中…" : "Step 1 を保存して次へ →"}
+              <button
+                type="submit"
+                className="btn-primary"
+                disabled={saving || isPostSignLocked}
+              >
+                {saving
+                  ? "保存中…"
+                  : isPostSignLocked
+                    ? "電子署名完了済（変更不可）"
+                    : "Step 1 を保存して次へ →"}
               </button>
             </div>
           </form>
@@ -1192,8 +1332,8 @@ export function ClientPortalClient({
                       min={0}
                       max={240}
                       className="control-input"
-                      value={breakMinutes}
-                      onChange={(e) => setBreakMinutes(Number(e.target.value))}
+                      value={breakMinutesInput}
+                      onChange={(e) => setBreakMinutesInput(e.target.value)}
                     />
                   </div>
                 </div>
@@ -1221,8 +1361,8 @@ export function ClientPortalClient({
                       min={0}
                       max={120}
                       className="control-input"
-                      value={overtimeExpectedHours}
-                      onChange={(e) => setOvertimeExpectedHours(Number(e.target.value))}
+                      value={overtimeExpectedHoursInput}
+                      onChange={(e) => setOvertimeExpectedHoursInput(e.target.value)}
                     />
                   </div>
                 </div>
@@ -1242,8 +1382,16 @@ export function ClientPortalClient({
                 >
                   ← Step 1
                 </button>
-                <button type="submit" className="btn-primary" disabled={saving}>
-                  {saving ? "保存中…" : "Step 2 を保存して次へ →"}
+                <button
+                  type="submit"
+                  className="btn-primary"
+                  disabled={saving || isPostSignLocked}
+                >
+                  {saving
+                    ? "保存中…"
+                    : isPostSignLocked
+                      ? "電子署名完了済（変更不可）"
+                      : "Step 2 を保存して次へ →"}
                 </button>
               </div>
             </form>
@@ -1327,7 +1475,7 @@ export function ClientPortalClient({
                         fontSize: "0.77rem",
                       }}
                     >
-                      {doc.fields.slice(0, 6).map((f) => (
+                      {doc.fields.map((f) => (
                         <div
                           key={f.key}
                           style={{
@@ -1425,11 +1573,19 @@ export function ClientPortalClient({
                     </div>
 
                     <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                      <label className="btn-outline" style={{ cursor: "pointer" }}>
+                      <label
+                        htmlFor={`doc-upload-${item.category}`}
+                        className="btn-outline"
+                        style={{ cursor: "pointer", position: "relative" }}
+                      >
                         ファイル選択
                         <input
+                          id={`doc-upload-${item.category}`}
+                          name={`doc_upload_${item.category}`}
+                          aria-label={`${item.label}のファイルを選択`}
                           type="file"
-                          style={{ display: "none" }}
+                          style={VISUALLY_HIDDEN_INPUT_STYLE}
+                          disabled={isPostSignLocked}
                           onChange={(e) => {
                             const f = e.target.files?.[0];
                             if (f) handleAttachDoc(item.category, f.name);
@@ -1440,6 +1596,7 @@ export function ClientPortalClient({
                         <button
                           type="button"
                           className="btn-outline"
+                          disabled={isPostSignLocked}
                           onClick={() => handleAttachDoc(item.category, item.sampleFile)}
                         >
                           サンプルPDF添付
@@ -1450,6 +1607,13 @@ export function ClientPortalClient({
                 );
               })}
             </div>
+
+            {missingRequiredDocs.length > 0 && (
+              <div className="compliance-box violation" style={{ marginTop: "1rem" }}>
+                <strong>必須書類が未添付です（残り {missingRequiredDocs.length}件）:</strong>{" "}
+                {missingRequiredDocs.map((d) => d.label).join("・")}
+              </div>
+            )}
 
             <div
               style={{
@@ -1464,9 +1628,13 @@ export function ClientPortalClient({
               <button
                 type="submit"
                 className="btn-primary"
-                disabled={saving || effectiveDocs.size === 0}
+                disabled={saving || missingRequiredDocs.length > 0 || isPostSignLocked}
               >
-                {saving ? "登録中…" : "Step 3 書類を確定して次へ →"}
+                {saving
+                  ? "登録中…"
+                  : isPostSignLocked
+                    ? "電子署名完了済（変更不可）"
+                    : "Step 3 書類を確定して次へ →"}
               </button>
             </div>
           </form>
@@ -1527,6 +1695,7 @@ export function ClientPortalClient({
 
             <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
               <label
+                htmlFor="step4-law36"
                 style={{
                   display: "flex",
                   gap: "0.65rem",
@@ -1534,12 +1703,15 @@ export function ClientPortalClient({
                   padding: "0.75rem",
                   borderRadius: "10px",
                   border: "1px solid var(--slate-200)",
-                  cursor: "pointer",
+                  cursor: portal.session.step4_completed ? "default" : "pointer",
                 }}
               >
                 <input
+                  id="step4-law36"
+                  name="confirmedLaw36"
                   type="checkbox"
                   checked={confirmedLaw36}
+                  disabled={portal.session.step4_completed || isPostSignLocked}
                   onChange={(e) => setConfirmedLaw36(e.target.checked)}
                 />
                 <span>
@@ -1549,6 +1721,7 @@ export function ClientPortalClient({
               </label>
 
               <label
+                htmlFor="step4-margin"
                 style={{
                   display: "flex",
                   gap: "0.65rem",
@@ -1556,12 +1729,15 @@ export function ClientPortalClient({
                   padding: "0.75rem",
                   borderRadius: "10px",
                   border: "1px solid var(--slate-200)",
-                  cursor: "pointer",
+                  cursor: portal.session.step4_completed ? "default" : "pointer",
                 }}
               >
                 <input
+                  id="step4-margin"
+                  name="confirmedMarginDisclosure"
                   type="checkbox"
                   checked={confirmedMarginDisclosure}
+                  disabled={portal.session.step4_completed || isPostSignLocked}
                   onChange={(e) => setConfirmedMarginDisclosure(e.target.checked)}
                 />
                 <span>
@@ -1571,6 +1747,7 @@ export function ClientPortalClient({
               </label>
 
               <label
+                htmlFor="step4-roshi-kyotei"
                 style={{
                   display: "flex",
                   gap: "0.65rem",
@@ -1578,12 +1755,15 @@ export function ClientPortalClient({
                   padding: "0.75rem",
                   borderRadius: "10px",
                   border: "1px solid var(--slate-200)",
-                  cursor: "pointer",
+                  cursor: portal.session.step4_completed ? "default" : "pointer",
                 }}
               >
                 <input
+                  id="step4-roshi-kyotei"
+                  name="confirmedRoshiKyotei"
                   type="checkbox"
                   checked={confirmedRoshiKyotei}
+                  disabled={portal.session.step4_completed || isPostSignLocked}
                   onChange={(e) => setConfirmedRoshiKyotei(e.target.checked)}
                 />
                 <span>
@@ -1593,6 +1773,7 @@ export function ClientPortalClient({
               </label>
 
               <label
+                htmlFor="step4-agri-council"
                 style={{
                   display: "flex",
                   gap: "0.65rem",
@@ -1600,12 +1781,15 @@ export function ClientPortalClient({
                   padding: "0.75rem",
                   borderRadius: "10px",
                   border: "1px solid var(--slate-200)",
-                  cursor: "pointer",
+                  cursor: portal.session.step4_completed ? "default" : "pointer",
                 }}
               >
                 <input
+                  id="step4-agri-council"
+                  name="confirmedAgriCouncil"
                   type="checkbox"
                   checked={confirmedAgriCouncil}
+                  disabled={portal.session.step4_completed || isPostSignLocked}
                   onChange={(e) => setConfirmedAgriCouncil(e.target.checked)}
                 />
                 <span>
@@ -1628,9 +1812,18 @@ export function ClientPortalClient({
               <button
                 type="submit"
                 className="btn-primary"
-                disabled={saving || !allStep4Checked}
+                disabled={
+                  saving ||
+                  !allStep4Checked ||
+                  portal.session.step4_completed ||
+                  isPostSignLocked
+                }
               >
-                {saving ? "証跡記録中…" : "重要事項に同意しIP/日時を記録して次へ →"}
+                {saving
+                  ? "証跡記録中…"
+                  : portal.session.step4_completed
+                    ? "重要事項説明 証跡記録済み（変更不可）"
+                    : "重要事項に同意しIP/日時を記録して次へ →"}
               </button>
             </div>
           </form>
@@ -1660,20 +1853,38 @@ export function ClientPortalClient({
               </p>
 
               <div style={{ display: "flex", flexDirection: "column", gap: "0.85rem" }}>
-                <div className="control-group">
-                  <label>残業集計方式（労働基準法第32条・第37条）</label>
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.6rem" }}>
+                <fieldset
+                  className="control-group"
+                  style={{ border: 0, padding: 0, margin: 0 }}
+                >
+                  <legend
+                    id="overtime-calc-legend"
+                    style={{
+                      fontSize: "0.82rem",
+                      fontWeight: 700,
+                      color: "var(--slate-700)",
+                      marginBottom: "0.4rem",
+                    }}
+                  >
+                    残業集計方式（労働基準法第32条・第37条）
+                  </legend>
+                  <div
+                    role="group"
+                    aria-labelledby="overtime-calc-legend"
+                    style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.6rem" }}
+                  >
                     {(["1日8時間超", "週40時間超"] as const).map((opt) => (
                       <button
                         key={opt}
                         type="button"
+                        disabled={isPostSignLocked}
                         onClick={() => setOvertimeCalc(opt)}
                         aria-pressed={overtimeCalc === opt}
                         style={{
                           padding: "0.7rem",
                           borderRadius: "10px",
                           fontWeight: 700,
-                          cursor: "pointer",
+                          cursor: isPostSignLocked ? "not-allowed" : "pointer",
                           border:
                             overtimeCalc === opt
                               ? "2px solid var(--brand-emerald-800)"
@@ -1686,11 +1897,16 @@ export function ClientPortalClient({
                               : "var(--slate-700)",
                         }}
                       >
-                        {opt}
+                        <div>{opt}</div>
+                        <div style={{ fontSize: "0.68rem", fontWeight: 500, marginTop: "0.15rem" }}>
+                          {opt === "1日8時間超"
+                            ? "法定標準（日次8h超＋週40h超合算）"
+                            : "変形労働時間制・労基法41条1号前提"}
+                        </div>
                       </button>
                     ))}
                   </div>
-                </div>
+                </fieldset>
 
                 <div
                   style={{
@@ -1761,8 +1977,8 @@ export function ClientPortalClient({
                       min={0}
                       max={240}
                       className="control-input"
-                      value={stdBreak}
-                      onChange={(e) => setStdBreak(Number(e.target.value))}
+                      value={stdBreakInput}
+                      onChange={(e) => setStdBreakInput(e.target.value)}
                     />
                   </div>
                   <div className="control-group">
@@ -1773,8 +1989,8 @@ export function ClientPortalClient({
                       min={1}
                       max={7}
                       className="control-input"
-                      value={stdDaysPerWeek}
-                      onChange={(e) => setStdDaysPerWeek(Number(e.target.value))}
+                      value={stdDaysPerWeekInput}
+                      onChange={(e) => setStdDaysPerWeekInput(e.target.value)}
                     />
                   </div>
                 </div>
@@ -1809,8 +2025,16 @@ export function ClientPortalClient({
                 <button type="button" className="btn-outline" onClick={() => setActiveTab(4)}>
                   ← Step 4
                 </button>
-                <button type="submit" className="btn-primary" disabled={saving}>
-                  {saving ? "保存中…" : "Step 5 勤怠ルールを確定して次へ →"}
+                <button
+                  type="submit"
+                  className="btn-primary"
+                  disabled={saving || isPostSignLocked}
+                >
+                  {saving
+                    ? "保存中…"
+                    : isPostSignLocked
+                      ? "電子署名完了済（変更不可）"
+                      : "Step 5 勤怠ルールを確定して次へ →"}
                 </button>
               </div>
             </form>
@@ -2020,18 +2244,33 @@ export function ClientPortalClient({
               </div>
             )}
 
+            {!portal.session.step6_completed && missingStep6Prereqs.length > 0 && (
+              <div
+                className="compliance-box violation"
+                role="alert"
+                data-testid="step6-prereq-warning"
+                style={{ marginBottom: "1rem" }}
+              >
+                <strong>電子署名前に以下の必須ステップを完了してください（労働者派遣法遵守）:</strong>
+                <div style={{ marginTop: "0.3rem" }}>{missingStep6Prereqs.join("・")}</div>
+              </div>
+            )}
+
             <div className="control-group" style={{ maxWidth: "420px", marginBottom: "0.9rem" }}>
               <label htmlFor="signer-name">電子署名者 氏名（代表者または契約権限者）*</label>
               <input
                 id="signer-name"
+                name="signerName"
                 className="control-input"
                 value={signerName}
+                disabled={isPostSignLocked}
                 onChange={(e) => setSignerName(e.target.value)}
                 required
               />
             </div>
 
             <label
+              htmlFor="step6-agree-contracts"
               style={{
                 display: "flex",
                 gap: "0.6rem",
@@ -2040,13 +2279,16 @@ export function ClientPortalClient({
                 borderRadius: "10px",
                 border: "1.5px solid var(--brand-emerald-700)",
                 background: "var(--brand-emerald-50)",
-                cursor: "pointer",
+                cursor: isPostSignLocked ? "default" : "pointer",
                 marginBottom: "1.2rem",
               }}
             >
               <input
+                id="step6-agree-contracts"
+                name="agreedToContracts"
                 type="checkbox"
                 checked={agreedToContracts}
+                disabled={isPostSignLocked}
                 onChange={(e) => setAgreedToContracts(e.target.checked)}
               />
               <strong>
@@ -2061,11 +2303,20 @@ export function ClientPortalClient({
               <button
                 type="submit"
                 className="btn-primary"
-                disabled={saving || !agreedToContracts || !signerName.trim()}
+                data-testid="step6-submit-btn"
+                disabled={
+                  saving ||
+                  !agreedToContracts ||
+                  !signerName.trim() ||
+                  missingStep6Prereqs.length > 0 ||
+                  isPostSignLocked
+                }
               >
                 {saving
                   ? "署名処理中…"
-                  : "電子署名を完了し「稼働後・法令運用ハブ」を開放 →"}
+                  : isPostSignLocked
+                    ? "電子署名完了済み"
+                    : "電子署名を完了し「稼働後・法令運用ハブ」を開放 →"}
               </button>
             </div>
           </form>
@@ -2099,12 +2350,21 @@ export function ClientPortalClient({
                     display: "flex",
                     justifyContent: "space-between",
                     alignItems: "center",
+                    flexWrap: "wrap",
+                    gap: "0.5rem",
                     marginBottom: "0.65rem",
                   }}
                 >
                   <div>
                     <span className="lp-badge-pill">農業特定技能派遣 特例必須</span>
-                    <h2 style={{ margin: "0.35rem 0 0", fontSize: "1.15rem" }}>
+                    <h2
+                      style={{
+                        margin: "0.35rem 0 0",
+                        fontSize: "1.15rem",
+                        wordBreak: "keep-all",
+                        overflowWrap: "anywhere",
+                      }}
+                    >
                       月1回巡回訪問トラッカー
                     </h2>
                   </div>
@@ -2114,6 +2374,7 @@ export function ClientPortalClient({
                         ? ""
                         : "lp-badge-amber"
                     }`}
+                    style={{ whiteSpace: "nowrap" }}
                   >
                     {portal.complianceCalendar.patrolCompliance.status === "compliant"
                       ? "✓ 適合中"
@@ -2150,6 +2411,7 @@ export function ClientPortalClient({
                         type="date"
                         className="control-input"
                         value={patrolDate}
+                        disabled={!opsUnlocked}
                         onChange={(e) => setPatrolDate(e.target.value)}
                         required
                       />
@@ -2160,6 +2422,7 @@ export function ClientPortalClient({
                         id="patrol-inspector"
                         className="control-input"
                         value={patrolInspector}
+                        disabled={!opsUnlocked}
                         onChange={(e) => setPatrolInspector(e.target.value)}
                         required
                       />
@@ -2171,12 +2434,21 @@ export function ClientPortalClient({
                       id="patrol-summary"
                       className="control-input"
                       value={patrolSummary}
+                      disabled={!opsUnlocked}
                       onChange={(e) => setPatrolSummary(e.target.value)}
                       required
                     />
                   </div>
-                  <button type="submit" className="btn-primary" disabled={saving}>
-                    {saving ? "記録中…" : "＋ 月1回巡回訪問を記録"}
+                  <button
+                    type="submit"
+                    className="btn-primary"
+                    disabled={saving || !opsUnlocked}
+                  >
+                    {saving
+                      ? "記録中…"
+                      : !opsUnlocked
+                        ? "Step 6 電子署名完了後に登録可能"
+                        : "＋ 月1回巡回訪問を記録"}
                   </button>
                 </form>
 
@@ -2215,16 +2487,25 @@ export function ClientPortalClient({
                     display: "flex",
                     justifyContent: "space-between",
                     alignItems: "center",
+                    flexWrap: "wrap",
+                    gap: "0.5rem",
                     marginBottom: "0.65rem",
                   }}
                 >
                   <div>
                     <span className="lp-badge-pill lp-badge-amber">入管法第19条の18 随時届出</span>
-                    <h2 style={{ margin: "0.35rem 0 0", fontSize: "1.15rem" }}>
+                    <h2
+                      style={{
+                        margin: "0.35rem 0 0",
+                        fontSize: "1.15rem",
+                        wordBreak: "keep-all",
+                        overflowWrap: "anywhere",
+                      }}
+                    >
                       dispatch_change（14日以内）＆ 在留更新トラッカー
                     </h2>
                   </div>
-                  <span className="lp-badge-pill">
+                  <span className="lp-badge-pill" style={{ whiteSpace: "nowrap" }}>
                     進行中 {portal.complianceCalendar.summary.activeFilings}件
                   </span>
                 </div>
@@ -2322,10 +2603,12 @@ export function ClientPortalClient({
                             <button
                               type="button"
                               className="btn-outline"
-                              disabled={saving}
+                              disabled={saving || !opsUnlocked}
                               onClick={() => handleAdvanceFilingStep(f.id, nextStep)}
                             >
-                              次へ進める → {nextStep}
+                              {!opsUnlocked
+                                ? "Step 6 署名後に更新可能"
+                                : `次へ進める → ${nextStep}`}
                             </button>
                           )}
                         </div>

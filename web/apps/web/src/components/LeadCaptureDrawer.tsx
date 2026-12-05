@@ -8,7 +8,7 @@
  *   NEVER sends contact PII to `/api/a2ui/*` or `/mcp`.
  */
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 
 export interface SimulationLeadSnapshot {
   prefecture: string;
@@ -42,10 +42,49 @@ export function LeadCaptureDrawer({
   const [submitting, setSubmitting] = useState(false);
   const [resultMsg, setResultMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
-  if (!isOpen) return null;
+  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
+  const companyInputRef = useRef<HTMLInputElement | null>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const wasOpenRef = useRef<boolean>(false);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   const isBlocked =
     snapshot.minWageViolation || snapshot.hourlyRateYen < snapshot.minWage2026Yen;
+
+  // Manage reopen reset, initial focus move, focus restoration on close, and Escape-to-close
+  useEffect(() => {
+    if (isOpen && !wasOpenRef.current) {
+      previousFocusRef.current =
+        typeof document !== "undefined" && document.activeElement instanceof HTMLElement
+          ? document.activeElement
+          : null;
+      setResultMsg(null);
+      const focusTarget =
+        !isBlocked && companyInputRef.current ? companyInputRef.current : closeButtonRef.current;
+      focusTarget?.focus();
+    } else if (!isOpen && wasOpenRef.current) {
+      previousFocusRef.current?.focus();
+      previousFocusRef.current = null;
+    }
+    wasOpenRef.current = isOpen;
+  }, [isOpen, isBlocked]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onCloseRef.current();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isOpen]);
+
+  if (!isOpen) return null;
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -115,7 +154,12 @@ export function LeadCaptureDrawer({
               試算条件を添付して正式見積・受入相談
             </h2>
           </div>
-          <button type="button" className="btn-outline" onClick={onClose}>
+          <button
+            ref={closeButtonRef}
+            type="button"
+            className="btn-outline"
+            onClick={onClose}
+          >
             閉じる
           </button>
         </div>
@@ -163,6 +207,7 @@ export function LeadCaptureDrawer({
           <div className="control-group">
             <label htmlFor="lead-company">農業法人名・農園名・JA名 *</label>
             <input
+              ref={companyInputRef}
               id="lead-company"
               className="control-input"
               required

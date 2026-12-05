@@ -100,7 +100,47 @@ export type ToolContentBlock =
 export interface ToolDispatchResult {
   content: ToolContentBlock[];
   structuredContent?: Record<string, unknown>;
+  parsedArgs?: Record<string, unknown>;
   isError?: true;
+}
+
+/**
+ * Strips `"Proprietary"` qualifiers from an attribution license string for `public` edition.
+ */
+export function sanitizePublicLicense(license: string): string {
+  const cleaned = license
+    .replace(/\s*\+\s*Proprietary\b/gi, "")
+    .replace(/\bProprietary\s*\+\s*/gi, "")
+    .replace(/\bProprietary\b/gi, "")
+    .trim();
+  return cleaned.length > 0 ? cleaned : "政府標準利用規約 第2.0版（CC BY 4.0 互換）";
+}
+
+function stripProprietaryAttribution(
+  validated: Record<string, unknown>,
+  edition: McpEdition,
+): Record<string, unknown> {
+  if (edition !== "public") return validated;
+  const attr = validated.attribution;
+  if (
+    attr &&
+    typeof attr === "object" &&
+    !Array.isArray(attr) &&
+    typeof (attr as Record<string, unknown>).license === "string"
+  ) {
+    const attrRecord = attr as Record<string, unknown>;
+    const cleanedLicense = sanitizePublicLicense(attrRecord.license as string);
+    if (cleanedLicense !== attrRecord.license) {
+      return {
+        ...validated,
+        attribution: {
+          ...attrRecord,
+          license: cleanedLicense,
+        },
+      };
+    }
+  }
+  return validated;
 }
 
 export type ToolDispatchFn = (
@@ -284,7 +324,6 @@ export function registerStandardTool<
     handler,
   } = options;
 
-  const inputShape = inputSchema.shape as unknown as ZodRawShapeCompat;
   const outputShape = normalizeOutputShape(outputSchema);
 
   const callback: ToolDispatchFn = async (
@@ -321,7 +360,11 @@ export function registerStandardTool<
         return buildErrorResponse(result.error);
       }
 
-      const validated = outputSchema.parse(result) as Record<string, unknown>;
+      const edition = getServerEdition(server);
+      const validated = stripProprietaryAttribution(
+        outputSchema.parse(result) as Record<string, unknown>,
+        edition,
+      );
       const content: ToolContentBlock[] = [
         { type: "text" as const, text: JSON.stringify(validated, null, 2) },
       ];
@@ -331,7 +374,6 @@ export function registerStandardTool<
       )?.a2ui?.includeDataModel;
 
       if (a2uiMetaOptIn === true && isWorkforceToolName(name)) {
-        const edition = getServerEdition(server);
         const patch = buildA2uiDataPatch(name, parsed.data, validated, edition);
         content.push({
           type: "resource" as const,
@@ -347,11 +389,27 @@ export function registerStandardTool<
       return {
         content,
         structuredContent: validated,
+        parsedArgs: parsed.data as Record<string, unknown>,
       };
     });
   };
 
   getToolDispatcher(server).set(name, callback);
+
+  // Wire callback for MCP SDK omits internal `parsedArgs` metadata
+  const mcpCallback = async (
+    rawArgs: Record<string, unknown>,
+    extra?: ToolCallbackExtra,
+  ) => {
+    const res = await callback(rawArgs, extra);
+    if (res.isError) {
+      return { content: res.content, isError: true as const };
+    }
+    return {
+      content: res.content,
+      ...(res.structuredContent !== undefined ? { structuredContent: res.structuredContent } : {}),
+    };
+  };
 
   const resolvedAnnotations: StandardToolAnnotations & { destructiveHint: boolean } = {
     ...annotations,
@@ -382,7 +440,7 @@ export function registerStandardTool<
       {
         title,
         description,
-        inputSchema: inputShape,
+        inputSchema: inputSchema as unknown as ZodRawShapeCompat,
         outputSchema: outputShape,
         annotations: resolvedAnnotations,
         _meta: meta as { ui: { resourceUri: string; visibility?: ("model" | "app")[] } } & Record<
@@ -390,7 +448,7 @@ export function registerStandardTool<
           unknown
         >,
       },
-      callback as never,
+      mcpCallback as never,
     );
     return;
   }
@@ -405,11 +463,11 @@ export function registerStandardTool<
     {
       title,
       description,
-      inputSchema: inputShape,
+      inputSchema: inputSchema as unknown as ZodRawShapeCompat,
       outputSchema: outputShape,
       annotations: resolvedAnnotations,
       _meta: standardMeta,
     },
-    callback as never,
+    mcpCallback as never,
   );
 }

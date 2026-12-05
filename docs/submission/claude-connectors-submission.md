@@ -59,7 +59,7 @@
 - **Secondary Category:** `Government & Public Data`
 - **Authentication:** `None (Public Read-Only)`
 
-### Short Summary / One-Liner (120 chars — fits BOTH OpenAI `<=160` & Claude `<=200`)
+### Short Summary / One-Liner (122 chars — fits BOTH OpenAI `<=160` & Claude `<=200`)
 
 ```text
 全国47都道府県・特定技能19分野の外国人雇用統計、令和8年度最低賃金・賃金相場、派遣単価・法定マージン試算データ。[EN] Japan foreign workforce stats, FY2026 wages & pricing data.

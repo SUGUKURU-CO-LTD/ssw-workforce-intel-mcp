@@ -33,10 +33,11 @@ describe("A2UI v1.0 Wire Spec Schema Compliance", () => {
     expect(A2UI_MIME_TYPE).toBe("application/a2ui+json");
   });
 
-  it("enforces @path on DataBinding and @call on FunctionCall", () => {
+  it("enforces @path on DataBinding (including RFC 6901 root '') and @call on FunctionCall", () => {
     expect(DataBindingSchema.safeParse({ "@path": "/result/minWage2026Yen" }).success).toBe(true);
+    expect(DataBindingSchema.safeParse({ "@path": "" }).success).toBe(true);
     expect(DataBindingSchema.safeParse({ path: "/result/minWage2026Yen" }).success).toBe(false);
-    expect(DataBindingSchema.safeParse({ "@path": "" }).success).toBe(false);
+    expect(DataBindingSchema.safeParse({ "@path": 123 }).success).toBe(false);
 
     expect(
       FunctionCallSchema.safeParse({
@@ -426,9 +427,10 @@ describe("Statutory Guardrails & Confidence Normalization", () => {
         sourceComponentId: "econ-auto-fix-min-wage-btn",
         context: {
           prefecture: "東京都",
-          hourlyRateYen: 950,
+          hourlyRateYen: "950",
+          billingRateYen: 1900,
           minWage2026Yen: 1230,
-          targetNetMarginRate: 0.18,
+          targetNetMarginRate: "0.18",
         },
       },
     });
@@ -436,11 +438,28 @@ describe("Statutory Guardrails & Confidence Normalization", () => {
       toolName: "intel_simulate_dispatch_unit_economics",
       arguments: {
         prefecture: "東京都",
-        hourlyRateYen: 1230,
+        hourlyRateYen: 1280,
         targetNetMarginRate: 0.18,
       },
     });
     expect("minWage2026Yen" in (fixed?.arguments ?? {})).toBe(false);
+    expect("billingRateYen" in (fixed?.arguments ?? {})).toBe(false);
+
+    // Omitting minWage2026Yen must still resolve authoritative FY2026 minimum wages (never 1200)
+    for (const [pref, expectedMin] of [
+      ["東京都", 1280],
+      ["神奈川県", 1279],
+      ["大阪府", 1231],
+    ] as const) {
+      const autoFixed = resolveActionToToolCall({
+        name: "auto_fix_min_wage",
+        surfaceId: "s1",
+        sourceComponentId: "econ-auto-fix-min-wage-btn",
+        context: { prefecture: pref, hourlyRateYen: 900, billingRateYen: 1800 },
+      });
+      expect(autoFixed?.arguments.hourlyRateYen).toBe(expectedMin);
+      expect("billingRateYen" in (autoFixed?.arguments ?? {})).toBe(false);
+    }
 
     const refreshed = resolveActionToToolCall({
       name: "refresh_tool",

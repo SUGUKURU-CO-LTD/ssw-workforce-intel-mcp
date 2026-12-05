@@ -45,6 +45,20 @@ export type AttendanceMethod = z.infer<typeof AttendanceMethodSchema>;
 export const OvertimeCalculationSchema = z.enum(["1日8時間超", "週40時間超"]);
 export type OvertimeCalculation = z.infer<typeof OvertimeCalculationSchema>;
 
+export const PortalDocumentCategorySchema = z.enum([
+  "business_license",
+  "labor_agreement",
+  "agriculture_council",
+  "general",
+]);
+export type PortalDocumentCategory = z.infer<typeof PortalDocumentCategorySchema>;
+
+export const REQUIRED_PORTAL_DOCUMENT_CATEGORIES: readonly PortalDocumentCategory[] = [
+  "business_license",
+  "labor_agreement",
+  "agriculture_council",
+] as const;
+
 export const PortalDocumentStatusSchema = z.enum(["uploaded", "verified"]);
 export type PortalDocumentStatus = z.infer<typeof PortalDocumentStatusSchema>;
 
@@ -66,6 +80,7 @@ export type VisaCaseType = z.infer<typeof VisaCaseTypeSchema>;
 export const VisaCaseStepSchema = z.enum([
   "PENDING",
   "PREPARING",
+  "DOCS_COLLECTING",
   "SUBMITTED_READY",
   "SUBMITTED",
   "UNDER_REVIEW",
@@ -74,9 +89,44 @@ export const VisaCaseStepSchema = z.enum([
 ]);
 export type VisaCaseStep = z.infer<typeof VisaCaseStepSchema>;
 
+export const VISA_CASE_STEP_RANK: Record<VisaCaseStep, number> = {
+  PENDING: 0,
+  PREPARING: 1,
+  DOCS_COLLECTING: 2,
+  SUBMITTED_READY: 3,
+  SUBMITTED: 4,
+  UNDER_REVIEW: 5,
+  APPROVED: 6,
+  COMPLETED: 7,
+};
+
 const TimeHhMmSchema = z
   .string()
   .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "時刻は HH:MM 形式で入力してください。");
+
+export function isValidCalendarYmd(ymd: string): boolean {
+  if (typeof ymd !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(ymd)) {
+    return false;
+  }
+  const [y, m, d] = ymd.split("-").map(Number);
+  if (!Number.isInteger(y) || !Number.isInteger(m) || !Number.isInteger(d)) {
+    return false;
+  }
+  if (m < 1 || m > 12 || d < 1 || d > 31) {
+    return false;
+  }
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return (
+    dt.getUTCFullYear() === y &&
+    dt.getUTCMonth() === m - 1 &&
+    dt.getUTCDate() === d
+  );
+}
+
+const CalendarYmdSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "日付は YYYY-MM-DD 形式で入力してください。")
+  .refine(isValidCalendarYmd, "実在する日付（YYYY-MM-DD）を入力してください。");
 
 // ============================================================================
 // Core Supabase SSOT Table Schemas
@@ -266,28 +316,38 @@ export const ProposalTermsPatchSchema = z.object({
   billingRateYen: z.number().finite().positive().max(20000).optional(),
   expectedAnnualStandbyDays: z.number().finite().min(0).max(120).optional(),
   targetNetMarginRate: z.number().finite().min(0.05).max(0.5).optional(),
-  targetStartDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-  cropTypes: z.array(z.string().min(1)).min(1).max(10).optional(),
-  recommendedTrack: z.string().min(1).optional(),
+  targetStartDate: CalendarYmdSchema.optional(),
+  cropTypes: z
+    .array(
+      z
+        .string()
+        .trim()
+        .min(1, "品目名は1文字以上で入力してください。")
+        .max(24, "品目名は24文字以内で入力してください。")
+        .refine(
+          (v) => !/[0-9０-９@]/.test(v),
+          "品目名に数字・電話番号・メールアドレスは含められません。",
+        ),
+    )
+    .min(1)
+    .max(10)
+    .optional(),
+  recommendedTrack: z.string().trim().min(1).max(40).optional(),
 });
 export type ProposalTermsPatch = z.infer<typeof ProposalTermsPatchSchema>;
 
 export const ProposalAcceptInputSchema = z.object({
   acceptedBy: z.string().trim().min(1, "合意担当者名を入力してください。").max(120),
   confirmTerms: z.literal(true),
-  minWage2026Yen: z.number().finite().positive().optional(),
-  contactEmail: z.string().email().optional(),
+  contactEmail: z.string().trim().email().max(254).optional(),
 });
 export type ProposalAcceptInput = z.infer<typeof ProposalAcceptInputSchema>;
 
 export const PatrolVisitInputSchema = z.object({
-  visit_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  visit_date: CalendarYmdSchema,
   inspector_name: z.string().trim().min(1).max(80),
   status: PatrolVisitStatusSchema.optional().default("completed"),
   summary: z.string().trim().min(1).max(1000),
-  next_visit_due: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/)
-    .optional(),
+  next_visit_due: CalendarYmdSchema.optional(),
 });
 export type PatrolVisitInput = z.infer<typeof PatrolVisitInputSchema>;

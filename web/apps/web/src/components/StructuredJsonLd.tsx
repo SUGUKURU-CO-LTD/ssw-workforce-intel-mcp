@@ -78,11 +78,13 @@ export function StructuredJsonLd(): React.JSX.Element {
     ],
   };
 
+  const safeJsonLd = JSON.stringify(jsonLd).replace(/</g, "\\u003c");
+
   return (
     <script
       type="application/ld+json"
-      // Safe static server-serialized JSON-LD graph
-      dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+      // Safe static server-serialized JSON-LD graph with '<' escaped to prevent script-tag breakout
+      dangerouslySetInnerHTML={{ __html: safeJsonLd }}
     />
   );
 }

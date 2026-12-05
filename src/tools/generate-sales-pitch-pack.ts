@@ -322,7 +322,9 @@ export function registerGenerateSalesPitchPack(
           source:
             "MAFF 2025年農林業センサス + MAFF 令和6年農業産出額 + ISA 2026-06 + JFT-Basic/ASAT + MHLW/MAFF FY2026補助金",
           sourceUrl: "https://www.maff.go.jp/j/tokei/census/afc/",
-          license: "政府標準利用規約 第2.0版（CC BY 4.0 互換）+ Proprietary",
+          license: isPublic
+            ? "政府標準利用規約 第2.0版（CC BY 4.0 互換）"
+            : "政府標準利用規約 第2.0版（CC BY 4.0 互換）+ Proprietary",
           asOf: today,
         },
         confidence: {

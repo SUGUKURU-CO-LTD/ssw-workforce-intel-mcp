@@ -28,6 +28,31 @@ import {
   type WorkforceToolName,
 } from "./common.js";
 
+function buildFullEconomicsInputContext(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    prefecture: bind("/inputs/prefecture"),
+    municipality: bind("/inputs/municipality"),
+    cropTypes: bind("/inputs/cropTypes"),
+    hourlyRateYen: bind("/inputs/hourlyRateYen"),
+    billingRateYen: bind("/inputs/billingRateYen"),
+    targetNetMarginRate: bind("/inputs/targetNetMarginRate"),
+    monthlyScheduledHours: bind("/inputs/monthlyScheduledHours"),
+    overtimeHoursMonthly: bind("/inputs/overtimeHoursMonthly"),
+    overtimeBillMultiplier: bind("/inputs/overtimeBillMultiplier"),
+    employerSocialInsuranceRate: bind("/inputs/employerSocialInsuranceRate"),
+    paidLeaveReserveRate: bind("/inputs/paidLeaveReserveRate"),
+    housingSubsidyNetYen: bind("/inputs/housingSubsidyNetYen"),
+    shuttleCostMonthlyYen: bind("/inputs/shuttleCostMonthlyYen"),
+    registrationSupportAndCouncilMonthlyYen: bind("/inputs/registrationSupportAndCouncilMonthlyYen"),
+    initialRecruitmentAndTravelYen: bind("/inputs/initialRecruitmentAndTravelYen"),
+    contractMonths: bind("/inputs/contractMonths"),
+    expectedAnnualStandbyDays: bind("/inputs/expectedAnnualStandbyDays"),
+    farmerAlternativeCostMonthlyYen: bind("/inputs/farmerAlternativeCostMonthlyYen"),
+    expectedAvoidedCropLossYenMonthly: bind("/inputs/expectedAvoidedCropLossYenMonthly"),
+    ...overrides,
+  };
+}
+
 function buildUnitEconomicsComponents(edition: McpEdition): A2uiComponent[] {
   const domainCatalogId = getWorkforceCatalogId(edition);
   const chrome = buildSurfaceChrome({
@@ -87,14 +112,13 @@ function buildUnitEconomicsComponents(edition: McpEdition): A2uiComponent[] {
       action: {
         event: {
           name: "auto_fix_min_wage",
-          context: {
-            prefecture: bind("/inputs/prefecture"),
-            minWage2026Yen: bind("/compliance/minWage2026Yen"),
-            hourlyRateYen: bind("/inputs/hourlyRateYen"),
-            cropTypes: bind("/inputs/cropTypes"),
-            targetNetMarginRate: bind("/inputs/targetNetMarginRate"),
-            expectedAnnualStandbyDays: bind("/inputs/expectedAnnualStandbyDays"),
-          },
+          context: (() => {
+            const ctx = buildFullEconomicsInputContext({
+              minWage2026Yen: bind("/compliance/minWage2026Yen"),
+            });
+            delete ctx.billingRateYen;
+            return ctx;
+          })(),
         },
       },
     },
@@ -190,14 +214,7 @@ function buildUnitEconomicsComponents(edition: McpEdition): A2uiComponent[] {
       action: {
         event: {
           name: "recalculate_economics",
-          context: {
-            prefecture: bind("/inputs/prefecture"),
-            cropTypes: bind("/inputs/cropTypes"),
-            hourlyRateYen: bind("/inputs/hourlyRateYen"),
-            billingRateYen: bind("/inputs/billingRateYen"),
-            targetNetMarginRate: bind("/inputs/targetNetMarginRate"),
-            expectedAnnualStandbyDays: bind("/inputs/expectedAnnualStandbyDays"),
-          },
+          context: buildFullEconomicsInputContext(),
         },
       },
     },
@@ -224,11 +241,9 @@ function buildUnitEconomicsComponents(edition: McpEdition): A2uiComponent[] {
       action: {
         event: {
           name: "recalculate_economics",
-          context: {
-            prefecture: bind("/inputs/prefecture"),
-            hourlyRateYen: bind("/inputs/hourlyRateYen"),
+          context: buildFullEconomicsInputContext({
             billingRateYen: bind("/result/recommendedBillingRateYen"),
-          },
+          }),
         },
       },
     },

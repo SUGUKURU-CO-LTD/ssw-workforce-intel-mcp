@@ -137,6 +137,23 @@ function formatPct(ratio: number | null, digits = 1): string {
   return `${(ratio * 100).toFixed(digits)}%`;
 }
 
+async function safeParseJson<T>(res: Response): Promise<Partial<T>> {
+  try {
+    const parsed: unknown = await res.json();
+    return parsed && typeof parsed === "object" ? (parsed as Partial<T>) : {};
+  } catch {
+    return {};
+  }
+}
+
+interface ProposalSliderPatch {
+  hourlyRateYen?: number;
+  requestedCount?: number;
+  expectedAnnualStandbyDays?: number;
+  targetNetMarginRate?: number;
+  targetStartDate?: string;
+}
+
 export function ProposalRoomClient({
   initialData,
 }: {
@@ -200,6 +217,7 @@ export function ProposalRoomClient({
 
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const pendingPatchRef = useRef<ProposalSliderPatch>({});
 
   // Clean up timers/in-flight requests on unmount
   useEffect(() => {
@@ -226,13 +244,8 @@ export function ProposalRoomClient({
   }, [economicsMetrics.disclosedMarginRate, proposal.billing_rate_yen, hourlyRateYen]);
 
   const sendProposalPatch = useCallback(
-    async (patchPayload: {
-      hourlyRateYen?: number;
-      requestedCount?: number;
-      expectedAnnualStandbyDays?: number;
-      targetNetMarginRate?: number;
-      targetStartDate?: string;
-    }) => {
+    async (patchPayload: ProposalSliderPatch) => {
+      if (isAlreadyAgreed) return;
       if (abortRef.current) {
         abortRef.current.abort();
       }
@@ -251,73 +264,77 @@ export function ProposalRoomClient({
           signal: controller.signal,
         });
 
-        const data = (await res.json()) as ProposalPatchResponse;
+        const data = await safeParseJson<ProposalPatchResponse>(res);
         if (!res.ok) {
           setPatchError(data.message ?? `条件更新に失敗しました (HTTP ${res.status})`);
           return;
         }
 
-        setProposal(data.proposal);
-        setCompany(data.company);
-        setDeal(data.deal);
-        setMinWage2026Yen(data.minWage2026Yen);
-        setEconomicsMetrics(data.economicsMetrics);
-        setUpstreamMode(data.upstreamMode);
+        if (data.proposal) setProposal(data.proposal);
+        if (data.company) setCompany(data.company);
+        if (data.deal) setDeal(data.deal);
+        if (typeof data.minWage2026Yen === "number") setMinWage2026Yen(data.minWage2026Yen);
+        if (data.economicsMetrics) setEconomicsMetrics(data.economicsMetrics);
+        if (data.upstreamMode) setUpstreamMode(data.upstreamMode);
         setLastLatencyMs(data.elapsedMs ?? Math.round(performance.now() - t0));
 
         if (Array.isArray(data.a2uiMessages) && data.a2uiMessages.length > 0) {
+          const a2uiMsgs = data.a2uiMessages;
           const isIncrementalPatch =
-            data.a2uiMessages.length === 1 &&
-            data.a2uiMessages[0]?.updateDataModel !== undefined &&
-            data.a2uiMessages[0]?.createSurface === undefined;
+            a2uiMsgs.length === 1 &&
+            a2uiMsgs[0]?.updateDataModel !== undefined &&
+            a2uiMsgs[0]?.createSurface === undefined;
 
           setEconomicsBatches((prev) => {
             if (isIncrementalPatch && prev.length > 0) {
-              return [...prev, data.a2uiMessages];
+              return [...prev, a2uiMsgs];
             }
-            return [data.a2uiMessages];
+            return [a2uiMsgs];
           });
         }
 
         if (Array.isArray(data.leadtimeMessages) && data.leadtimeMessages.length > 0) {
+          const leadMsgs = data.leadtimeMessages;
           const isLeadPatch =
-            data.leadtimeMessages.length === 1 &&
-            data.leadtimeMessages[0]?.updateDataModel !== undefined &&
-            data.leadtimeMessages[0]?.createSurface === undefined;
+            leadMsgs.length === 1 &&
+            leadMsgs[0]?.updateDataModel !== undefined &&
+            leadMsgs[0]?.createSurface === undefined;
 
           setLeadtimeBatches((prev) => {
             if (isLeadPatch && prev.length > 0) {
-              return [...prev, data.leadtimeMessages!];
+              return [...prev, leadMsgs];
             }
-            return [data.leadtimeMessages!];
+            return [leadMsgs];
           });
         }
       } catch (err) {
         if ((err as Error)?.name === "AbortError") return;
         setPatchError("条件更新中に通信エラーが発生しました。");
       } finally {
-        setIsPatching(false);
+        if (abortRef.current === controller) {
+          setIsPatching(false);
+        }
       }
     },
-    [initialData.token],
+    [initialData.token, isAlreadyAgreed],
   );
 
   const scheduleSliderPatch = useCallback(
-    (next: {
-      hourlyRateYen?: number;
-      requestedCount?: number;
-      expectedAnnualStandbyDays?: number;
-      targetNetMarginRate?: number;
-      targetStartDate?: string;
-    }) => {
+    (next: ProposalSliderPatch) => {
+      if (isAlreadyAgreed) return;
+      pendingPatchRef.current = { ...pendingPatchRef.current, ...next };
       if (debounceTimerRef.current) {
         clearTimeout(debounceTimerRef.current);
       }
       debounceTimerRef.current = setTimeout(() => {
-        void sendProposalPatch(next);
+        const merged = pendingPatchRef.current;
+        pendingPatchRef.current = {};
+        if (Object.keys(merged).length > 0) {
+          void sendProposalPatch(merged);
+        }
       }, 65);
     },
-    [sendProposalPatch],
+    [sendProposalPatch, isAlreadyAgreed],
   );
 
   const handleTabSwitch = (tabId: ProposalTabId) => {
@@ -393,7 +410,7 @@ export function ProposalRoomClient({
         },
       );
 
-      const data = (await res.json()) as ProposalAcceptResponse;
+      const data = await safeParseJson<ProposalAcceptResponse>(res);
       if (!res.ok) {
         setAcceptError(data.message ?? `基本合意の確定に失敗しました (HTTP ${res.status})`);
         return;
@@ -474,7 +491,7 @@ export function ProposalRoomClient({
 
             <nav
               aria-label="デモ切替・ナビゲーション"
-              style={{ display: "flex", alignItems: "center", gap: "0.45rem" }}
+              style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0.45rem" }}
             >
               <Link
                 href="/proposals/demo-kumamoto"
@@ -721,6 +738,12 @@ export function ProposalRoomClient({
                 </p>
               </div>
 
+              {isAlreadyAgreed && (
+                <div className="compliance-box ok" role="status">
+                  基本合意済みのため、提案条件スライダーはロックされています（確定条件は導入ポータルへ連携済み）。
+                </div>
+              )}
+
               {patchError && (
                 <div className="compliance-box violation" role="alert">
                   {patchError}
@@ -737,12 +760,14 @@ export function ProposalRoomClient({
                 </label>
                 <input
                   id="proposal-hourly-rate"
+                  name="hourlyRateYen"
                   type="range"
                   className="control-slider"
                   min={950}
                   max={2000}
                   step={1}
                   value={hourlyRateYen}
+                  disabled={isAlreadyAgreed}
                   onChange={(e) => {
                     const nextVal = Number(e.target.value);
                     setHourlyRateYen(nextVal);
@@ -774,12 +799,14 @@ export function ProposalRoomClient({
                 </label>
                 <input
                   id="proposal-headcount"
+                  name="requestedCount"
                   type="range"
                   className="control-slider"
                   min={1}
                   max={25}
                   step={1}
                   value={requestedCount}
+                  disabled={isAlreadyAgreed}
                   onChange={(e) => {
                     const nextVal = Number(e.target.value);
                     setRequestedCount(nextVal);
@@ -796,12 +823,14 @@ export function ProposalRoomClient({
                 </label>
                 <input
                   id="proposal-standby-days"
+                  name="expectedAnnualStandbyDays"
                   type="range"
                   className="control-slider"
                   min={0}
                   max={60}
                   step={1}
                   value={standbyDays}
+                  disabled={isAlreadyAgreed}
                   onChange={(e) => {
                     const nextVal = Number(e.target.value);
                     setStandbyDays(nextVal);
@@ -818,12 +847,14 @@ export function ProposalRoomClient({
                 </label>
                 <input
                   id="proposal-target-margin"
+                  name="targetNetMarginPct"
                   type="range"
                   className="control-slider"
                   min={10}
                   max={35}
                   step={1}
                   value={targetNetMarginPct}
+                  disabled={isAlreadyAgreed}
                   onChange={(e) => {
                     const nextVal = Number(e.target.value);
                     setTargetNetMarginPct(nextVal);
@@ -842,9 +873,11 @@ export function ProposalRoomClient({
                 </label>
                 <input
                   id="proposal-start-date"
+                  name="targetStartDate"
                   type="date"
                   className="control-input"
                   value={targetStartDate}
+                  disabled={isAlreadyAgreed}
                   onChange={(e) => {
                     const nextVal = e.target.value;
                     setTargetStartDate(nextVal);
@@ -866,7 +899,7 @@ export function ProposalRoomClient({
                     : "【法定適合】FY2026 地域別最低賃金準拠"}
                 </strong>
                 <div style={{ marginTop: "0.25rem" }}>{minWageEval.statusLabel}</div>
-                {minWageEval.minWageViolation && (
+                {minWageEval.minWageViolation && !isAlreadyAgreed && (
                   <button
                     type="button"
                     className="btn-amber"
@@ -951,6 +984,7 @@ export function ProposalRoomClient({
                       </label>
                       <input
                         id="proposal-signer-name"
+                        name="signerName"
                         type="text"
                         className="control-input"
                         placeholder={company.representative || "例: 肥後 健一"}
@@ -961,6 +995,7 @@ export function ProposalRoomClient({
                     </div>
 
                     <label
+                      htmlFor="proposal-confirm-terms"
                       style={{
                         display: "flex",
                         alignItems: "flex-start",
@@ -971,6 +1006,8 @@ export function ProposalRoomClient({
                       }}
                     >
                       <input
+                        id="proposal-confirm-terms"
+                        name="confirmTerms"
                         type="checkbox"
                         checked={confirmTerms}
                         onChange={(e) => setConfirmTerms(e.target.checked)}

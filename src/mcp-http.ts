@@ -5,12 +5,16 @@ import type { Context } from "hono";
 import {
   checkRateLimit,
   createCorsPreflightResponse,
+  createPayloadTooLargeResponse,
   getClientIp,
   isAllowedOrigin,
+  MAX_REQUEST_BODY_BYTES,
+  readBoundedRequestText,
   resetRateLimitStore,
   withCorsHeaders,
 } from "./http-security.js";
 import { logger } from "./logging/pino-logger.js";
+import { containsPiiInValue } from "./security/index.js";
 
 export { isAllowedOrigin };
 
@@ -30,11 +34,51 @@ export { isAllowedOrigin };
 // hanya sesi dengan `activeStreamCounts === 0` yang menjadi target TTL.
 const SESSION_TTL_MS = 4 * 60 * 60 * 1000;
 const REAPER_INTERVAL_MS = 5 * 60 * 1000;
+export const DEFAULT_MAX_SESSIONS = 1000;
 
 const mcpTransports = new Map<string, WebStandardStreamableHTTPServerTransport>();
 const lastUsedTimestamps = new Map<string, number>();
 const activeStreamCounts = new Map<string, number>();
 let reaperInterval: ReturnType<typeof setInterval> | null = null;
+
+function getMaxSessions(): number {
+  const raw = process.env.MCP_MAX_SESSIONS;
+  if (raw === undefined) return DEFAULT_MAX_SESSIONS;
+  const parsed = Number.parseInt(raw, 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : DEFAULT_MAX_SESSIONS;
+}
+
+function evictOldestIdleSession(): boolean {
+  let oldestSessionId: string | null = null;
+  let oldestTimestamp = Number.POSITIVE_INFINITY;
+
+  for (const [sessionId, lastUsed] of lastUsedTimestamps.entries()) {
+    if ((activeStreamCounts.get(sessionId) ?? 0) > 0) continue;
+    if (lastUsed < oldestTimestamp) {
+      oldestTimestamp = lastUsed;
+      oldestSessionId = sessionId;
+    }
+  }
+
+  if (!oldestSessionId) return false;
+
+  const transport = mcpTransports.get(oldestSessionId);
+  if (transport) {
+    try {
+      (transport as unknown as { close?: () => void }).close?.();
+    } catch {
+      /* ignore close errors */
+    }
+  }
+  mcpTransports.delete(oldestSessionId);
+  lastUsedTimestamps.delete(oldestSessionId);
+  activeStreamCounts.delete(oldestSessionId);
+  logger.info(
+    { sessionId: oldestSessionId, reason: "max_sessions_cap" },
+    "Intel MCP idle session evicted due to MAX_SESSIONS cap",
+  );
+  return true;
+}
 
 function incrementActiveStream(sessionId: string): void {
   activeStreamCounts.set(sessionId, (activeStreamCounts.get(sessionId) ?? 0) + 1);
@@ -102,9 +146,43 @@ export async function createMcpSessionTransport(
  * menganggap sesi yang sedang terhubung sebagai idle. Pemutusan dideteksi melalui
  * AbortSignal permintaan dan handler cancel pada stream body.
  */
+export interface HandleMcpRequestOptions {
+  /** Skip rate limit check when already enforced by an upstream route middleware. */
+  skipRateLimit?: boolean;
+}
+
+function checkToolsCallPii(
+  payload: unknown,
+): { detected: false } | { detected: true; reason?: string; singleId?: unknown } {
+  if (typeof payload !== "object" || payload === null) {
+    return { detected: false };
+  }
+  const isBatch = Array.isArray(payload);
+  const messages = isBatch ? payload : [payload];
+  for (const message of messages) {
+    if (typeof message !== "object" || message === null) continue;
+    const msg = message as Record<string, unknown>;
+    if (msg.method !== "tools/call") continue;
+    const params = msg.params;
+    if (typeof params !== "object" || params === null || Array.isArray(params)) continue;
+    const rawArgs = (params as Record<string, unknown>).arguments;
+    if (rawArgs === undefined) continue;
+    const pii = containsPiiInValue(rawArgs);
+    if (pii.detected) {
+      return {
+        detected: true,
+        ...(pii.reason !== undefined ? { reason: pii.reason } : {}),
+        ...(!isBatch && "id" in msg && msg.id !== undefined ? { singleId: msg.id } : {}),
+      };
+    }
+  }
+  return { detected: false };
+}
+
 export async function handleMcpRequest(
   c: Context,
   createServer: () => McpServer,
+  options?: HandleMcpRequestOptions,
 ): Promise<Response> {
   const origin = c.req.header("origin");
   if (origin && !isAllowedOrigin(origin)) {
@@ -115,24 +193,50 @@ export async function handleMcpRequest(
     return createCorsPreflightResponse(origin);
   }
 
-  const rateLimit = checkRateLimit(getClientIp(c));
-  if (!rateLimit.allowed) {
-    return withCorsHeaders(
-      new Response(
-        JSON.stringify({ jsonrpc: "2.0", error: { code: -32000, message: "Rate limit exceeded" }, id: null }),
-        {
-          status: 429,
-          headers: {
-            "content-type": "application/json",
-            "retry-after": String(rateLimit.retryAfterSec ?? 60),
+  if (!options?.skipRateLimit) {
+    const rateLimit = checkRateLimit(getClientIp(c));
+    if (!rateLimit.allowed) {
+      return withCorsHeaders(
+        new Response(
+          JSON.stringify({
+            jsonrpc: "2.0",
+            error: { code: -32000, message: "Rate limit exceeded" },
+            id: null,
+          }),
+          {
+            status: 429,
+            headers: {
+              "content-type": "application/json",
+              "retry-after": String(rateLimit.retryAfterSec ?? 60),
+              "x-content-type-options": "nosniff",
+            },
           },
-        },
-      ),
-      origin,
-    );
+        ),
+        origin,
+      );
+    }
   }
 
   const sessionId = c.req.header("mcp-session-id");
+
+  let forwardedRequest = c.req.raw;
+  let parsedBody: unknown;
+  if (c.req.method === "POST") {
+    const bodyResult = await readBoundedRequestText(c.req.raw, MAX_REQUEST_BODY_BYTES);
+    if (!bodyResult.ok) {
+      return createPayloadTooLargeResponse(origin, true);
+    }
+    try {
+      parsedBody = JSON.parse(bodyResult.text);
+    } catch {
+      parsedBody = undefined;
+    }
+    forwardedRequest = new Request(c.req.raw.url, {
+      method: c.req.raw.method,
+      headers: c.req.raw.headers,
+      body: bodyResult.text,
+    });
+  }
 
   if (sessionId) {
     const existingTransport = mcpTransports.get(sessionId);
@@ -141,18 +245,65 @@ export async function handleMcpRequest(
     }
     lastUsedTimestamps.set(sessionId, Date.now());
 
+    if (c.req.method === "POST" && parsedBody !== undefined) {
+      const piiCheck = checkToolsCallPii(parsedBody);
+      if (piiCheck.detected) {
+        if ("singleId" in piiCheck) {
+          return withCorsHeaders(
+            new Response(
+              JSON.stringify({
+                jsonrpc: "2.0",
+                id: piiCheck.singleId,
+                result: {
+                  content: [
+                    {
+                      type: "text",
+                      text: JSON.stringify({
+                        error: "PII detected in input",
+                        reason: piiCheck.reason,
+                      }),
+                    },
+                  ],
+                  isError: true,
+                },
+              }),
+              {
+                status: 200,
+                headers: {
+                  "content-type": "application/json; charset=utf-8",
+                  "x-content-type-options": "nosniff",
+                },
+              },
+            ),
+            origin,
+          );
+        }
+        return withCorsHeaders(
+          jsonRpcError(400, -32602, `PII detected in input: ${piiCheck.reason ?? "PII"}`),
+          origin,
+        );
+      }
+    }
+
     if (c.req.method === "GET") {
       return withCorsHeaders(
         await handleLongLivedRequest(sessionId, existingTransport, c.req.raw),
         origin,
       );
     }
-    return withCorsHeaders(await existingTransport.handleRequest(c.req.raw), origin);
+    return withCorsHeaders(await existingTransport.handleRequest(forwardedRequest), origin);
   }
 
-  if (c.req.method === "POST" && (await isInitializeRequest(c.req.raw))) {
+  if (c.req.method === "POST" && isInitializePayload(parsedBody)) {
+    const maxSessions = getMaxSessions();
+    if (mcpTransports.size >= maxSessions && !evictOldestIdleSession()) {
+      return withCorsHeaders(
+        jsonRpcError(503, -32000, "Maximum active MCP sessions reached; retry later"),
+        origin,
+      );
+    }
     const transport = await createMcpSessionTransport(createServer);
-    return withCorsHeaders(await transport.handleRequest(c.req.raw), origin);
+    return withCorsHeaders(await transport.handleRequest(forwardedRequest), origin);
   }
 
   return withCorsHeaders(
@@ -189,84 +340,85 @@ async function handleLongLivedRequest(
     signal.addEventListener("abort", release, { once: true });
   }
 
-  const response = await transport.handleRequest(request);
+  try {
+    const response = await transport.handleRequest(request);
 
-  // SSE のレスポンスボディを wrap して cancel/close を検知（AbortSignal の冗長な保険）
-  // Wrap the SSE response body to detect cancel/close (defensive fallback for AbortSignal)
-  // Bungkus body respons SSE untuk mendeteksi cancel/close (fallback untuk AbortSignal)
-  const sourceBody = response.body;
-  if (!sourceBody || !response.headers.get("content-type")?.includes("event-stream")) {
-    release();
-    return response;
-  }
-
-  let sourceReader: ReadableStreamDefaultReader<Uint8Array> | null = null;
-  const wrappedBody = new ReadableStream<Uint8Array>({
-    start(controller) {
-      const reader = sourceBody.getReader();
-      sourceReader = reader;
-      const pump = async () => {
-        try {
-          while (true) {
-            const { done, value } = await reader.read();
-            if (done) {
-              controller.close();
-              return;
-            }
-            controller.enqueue(value);
-          }
-        } catch (err) {
-          // 下流が cancel した後の enqueue 失敗は正常終了として扱う
-          // After downstream cancel, enqueue failures are expected and not an error
-          // Setelah cancel di hilir, enqueue gagal adalah hal normal, bukan error
-          try {
-            controller.error(err);
-          } catch {
-            /* controller may already be closed */
-          }
-        } finally {
-          release();
-        }
-      };
-      void pump();
-    },
-    async cancel(reason) {
+    // SSE のレスポンスボディを wrap して cancel/close を検知（AbortSignal の冗長な保険）
+    // Wrap the SSE response body to detect cancel/close (defensive fallback for AbortSignal)
+    // Bungkus body respons SSE untuk mendeteksi cancel/close (fallback untuk AbortSignal)
+    const sourceBody = response.body;
+    if (!sourceBody || !response.headers.get("content-type")?.includes("event-stream")) {
       release();
-      // 下流（Hono / Node）からの cancel を SDK の SSE source にも伝搬し、
-      // SDK 側の `_streamMapping` をクリーンアップさせる。
-      // Propagate downstream cancel to the SDK's SSE source so that SDK's
-      // `_streamMapping` cleanup runs and the reader is released.
-      // Teruskan cancel dari hilir ke source SSE SDK agar pembersihan
-      // `_streamMapping` SDK berjalan dan reader dilepas.
-      try {
-        await sourceReader?.cancel(reason);
-      } catch {
-        /* ignore cancellation errors */
-      }
-    },
-  });
+      return response;
+    }
 
-  return new Response(wrappedBody, {
-    status: response.status,
-    statusText: response.statusText,
-    headers: response.headers,
-  });
+    let sourceReader: ReadableStreamDefaultReader<Uint8Array> | null = null;
+    const wrappedBody = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const reader = sourceBody.getReader();
+        sourceReader = reader;
+        const pump = async () => {
+          try {
+            while (true) {
+              const { done, value } = await reader.read();
+              if (done) {
+                controller.close();
+                return;
+              }
+              controller.enqueue(value);
+            }
+          } catch (err) {
+            // 下流が cancel した後の enqueue 失敗は正常終了として扱う
+            // After downstream cancel, enqueue failures are expected and not an error
+            // Setelah cancel di hilir, enqueue gagal adalah hal normal, bukan error
+            try {
+              controller.error(err);
+            } catch {
+              /* controller may already be closed */
+            }
+          } finally {
+            release();
+          }
+        };
+        void pump();
+      },
+      async cancel(reason) {
+        release();
+        // 下流（Hono / Node）からの cancel を SDK の SSE source にも伝搬し、
+        // SDK 側の `_streamMapping` をクリーンアップさせる。
+        // Propagate downstream cancel to the SDK's SSE source so that SDK's
+        // `_streamMapping` cleanup runs and the reader is released.
+        // Teruskan cancel dari hilir ke source SSE SDK agar pembersihan
+        // `_streamMapping` SDK berjalan dan reader dilepas.
+        try {
+          await sourceReader?.cancel(reason);
+        } catch {
+          /* ignore cancellation errors */
+        }
+      },
+    });
+
+    return new Response(wrappedBody, {
+      status: response.status,
+      statusText: response.statusText,
+      headers: response.headers,
+    });
+  } catch (err) {
+    release();
+    throw err;
+  }
 }
 
-async function isInitializeRequest(request: Request): Promise<boolean> {
-  try {
-    const raw = await request.clone().json();
-    const messages = Array.isArray(raw) ? raw : [raw];
-    return messages.some(
-      (message) =>
-        typeof message === "object" &&
-        message !== null &&
-        "method" in message &&
-        message.method === "initialize",
-    );
-  } catch {
-    return false;
-  }
+function isInitializePayload(raw: unknown): boolean {
+  if (raw === undefined || raw === null) return false;
+  const messages = Array.isArray(raw) ? raw : [raw];
+  return messages.some(
+    (message) =>
+      typeof message === "object" &&
+      message !== null &&
+      "method" in message &&
+      (message as Record<string, unknown>).method === "initialize",
+  );
 }
 
 function jsonRpcError(status: number, code: number, message: string): Response {
@@ -299,6 +451,14 @@ export function __clearSessions(): void {
  */
 export function __getActiveStreamCount(sessionId: string): number {
   return activeStreamCounts.get(sessionId) ?? 0;
+}
+
+/**
+ * テスト用: 現在の MCP セッション数を取得する。
+ * For testing: get current MCP session count.
+ */
+export function __getSessionCount(): number {
+  return mcpTransports.size;
 }
 
 /**

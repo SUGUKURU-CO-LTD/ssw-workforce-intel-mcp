@@ -14,85 +14,109 @@ import { NextResponse } from "next/server";
 import {
   getPhase3Store,
   MinWageViolationError,
+  Phase3ConflictError,
   Phase3NotFoundError,
   Phase3ValidationError,
   ProposalAcceptInputSchema,
+  safeDecodeToken,
 } from "@/lib/phase3";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+function acceptJson(payload: unknown, status: number): Response {
+  return NextResponse.json(payload, {
+    status,
+    headers: {
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
+}
+
 export async function POST(
   req: Request,
   context: { params: Promise<{ token: string }> },
 ): Promise<Response> {
-  const { token } = await context.params;
+  const { token: rawToken } = await context.params;
+  const token = safeDecodeToken(rawToken);
 
   let rawBody: unknown;
   try {
     rawBody = await req.json();
   } catch {
-    return NextResponse.json(
+    return acceptJson(
       {
         error: "INVALID_JSON",
         message: "リクエストボディは有効なJSONである必要があります。",
       },
-      { status: 400 },
+      400,
     );
   }
 
   const parsed = ProposalAcceptInputSchema.safeParse(rawBody);
   if (!parsed.success) {
-    return NextResponse.json(
+    return acceptJson(
       {
         error: "VALIDATION_ERROR",
         message: parsed.error.issues
           .map((i) => `${i.path.join(".")}: ${i.message}`)
           .join("; "),
       },
-      { status: 400 },
+      400,
     );
   }
 
   const store = getPhase3Store();
-  const existing = await store.getProposalBundle(token);
-  if (!existing) {
-    return NextResponse.json(
-      {
-        error: "NOT_FOUND",
-        message: `提案ルーム「${token}」が見つかりません。`,
-      },
-      { status: 404 },
-    );
-  }
-
-  // Authoritative server-side FY2026 regional minimum wage verification
-  const minWage2026Yen =
-    getPrefectureMinWage2026(existing.proposal.prefecture) ?? existing.minWage2026Yen;
-
-  if (existing.proposal.hourly_rate_yen < minWage2026Yen) {
-    const shortfallYen = Math.max(0, Math.ceil(minWage2026Yen - existing.proposal.hourly_rate_yen));
-    return NextResponse.json(
-      {
-        error: "MIN_WAGE_VIOLATION",
-        message: `令和8年度（FY2026）${existing.proposal.prefecture}地域別最低賃金（${minWage2026Yen.toLocaleString("ja-JP")}円/時）を下回る時給（${existing.proposal.hourly_rate_yen.toLocaleString("ja-JP")}円/時・不足${shortfallYen}円）では基本合意および導入ポータル発行はできません。`,
-        prefecture: existing.proposal.prefecture,
-        hourlyRateYen: existing.proposal.hourly_rate_yen,
-        minWage2026Yen,
-        shortfallYen,
-      },
-      { status: 422 },
-    );
-  }
 
   try {
+    const existing = await store.getProposalBundle(token);
+    if (!existing) {
+      return acceptJson(
+        {
+          error: "NOT_FOUND",
+          message: `提案ルーム「${token}」が見つかりません。`,
+        },
+        404,
+      );
+    }
+
+    // M3: Authoritative fail-closed FY2026 regional minimum wage verification
+    const minWage2026Yen = getPrefectureMinWage2026(existing.proposal.prefecture);
+    if (minWage2026Yen === null) {
+      return acceptJson(
+        {
+          error: "VALIDATION_ERROR",
+          message: `対象都道府県「${existing.proposal.prefecture}」の令和8年度地域別最低賃金が確定できないため、基本合意を実行できません。`,
+        },
+        400,
+      );
+    }
+
+    if (existing.proposal.status === "open" && existing.proposal.hourly_rate_yen < minWage2026Yen) {
+      const shortfallYen = Math.max(
+        0,
+        Math.ceil(minWage2026Yen - existing.proposal.hourly_rate_yen),
+      );
+      return acceptJson(
+        {
+          error: "MIN_WAGE_VIOLATION",
+          message: `令和8年度（FY2026）${existing.proposal.prefecture}地域別最低賃金（${minWage2026Yen.toLocaleString("ja-JP")}円/時）を下回る時給（${existing.proposal.hourly_rate_yen.toLocaleString("ja-JP")}円/時・不足${shortfallYen}円）では基本合意および導入ポータル発行はできません。`,
+          prefecture: existing.proposal.prefecture,
+          hourlyRateYen: existing.proposal.hourly_rate_yen,
+          minWage2026Yen,
+          shortfallYen,
+        },
+        422,
+      );
+    }
+
     const result = await store.acceptProposalTerms(token, {
       acceptedBy: parsed.data.acceptedBy,
-      minWage2026Yen,
       contactEmail: parsed.data.contactEmail,
     });
 
-    return NextResponse.json(
+    return acceptJson(
       {
         ok: true,
         dealStage: result.deal.stage,
@@ -105,16 +129,11 @@ export async function POST(
         company: result.company,
         persistenceMode: result.persistenceMode,
       },
-      {
-        status: 200,
-        headers: {
-          "Cache-Control": "no-store",
-        },
-      },
+      200,
     );
   } catch (err) {
     if (err instanceof MinWageViolationError) {
-      return NextResponse.json(
+      return acceptJson(
         {
           error: err.code,
           message: err.message,
@@ -123,21 +142,25 @@ export async function POST(
           minWage2026Yen: err.minWage2026Yen,
           shortfallYen: err.shortfallYen,
         },
-        { status: err.httpStatus },
+        err.httpStatus,
       );
+    }
+    if (err instanceof Phase3ConflictError) {
+      return acceptJson({ error: err.code, message: err.message }, err.httpStatus);
     }
     if (err instanceof Phase3NotFoundError) {
-      return NextResponse.json(
-        { error: err.code, message: err.message },
-        { status: err.httpStatus },
-      );
+      return acceptJson({ error: err.code, message: err.message }, err.httpStatus);
     }
     if (err instanceof Phase3ValidationError) {
-      return NextResponse.json(
-        { error: err.code, message: err.message },
-        { status: err.httpStatus },
-      );
+      return acceptJson({ error: err.code, message: err.message }, err.httpStatus);
     }
-    throw err;
+    console.error("[api/proposals/accept POST] unexpected error:", err);
+    return acceptJson(
+      {
+        error: "INTERNAL_ERROR",
+        message: "基本合意処理中にエラーが発生しました。",
+      },
+      500,
+    );
   }
 }

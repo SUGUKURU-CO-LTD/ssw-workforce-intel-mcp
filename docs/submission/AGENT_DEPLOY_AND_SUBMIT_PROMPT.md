@@ -13,7 +13,7 @@
 - Display Name (アプリ / コネクタ名): 日本の外国人雇用・賃金と単価データ
 - English Subtitle (レビュアー向け副題): Japan Foreign Workforce Wage & Pricing Data
 - Slug / Cloud Run Service Name: japan-foreign-workforce-data
-- Short Summary (120文字): 全国47都道府県・特定技能19分野の外国人雇用統計、令和8年度最低賃金・賃金相場、派遣単価・法定マージン試算データ。[EN] Japan foreign workforce stats, FY2026 wages & pricing data.
+- Short Summary (122文字): 全国47都道府県・特定技能19分野の外国人雇用統計、令和8年度最低賃金・賃金相場、派遣単価・法定マージン試算データ。[EN] Japan foreign workforce stats, FY2026 wages & pricing data.
 - 命名規約チェック: Display Name は末尾に "MCP"・"プラグイン"・"コネクタ" を含めず、"公式" も含めないこと。
 
 【フェーズ 1: ローカル・プリフライト検証（すべて exit 0 必須）】
@@ -58,7 +58,7 @@
    - フォーム入力（`docs/submission/claude-connectors-submission.md` 準拠）:
      - Connector Name: `日本の外国人雇用・賃金と単価データ`
      - Slug: `japan-foreign-workforce-data`
-     - Short Summary: 120文字共通ワンライナー
+     - Short Summary: 122文字共通ワンライナー
      - Full Description: 日本語優先＋`--- [English Overview for Reviewers & Global Users] ---`
      - MCP Server URL: `https://<CLOUD_RUN_URL>/mcp`
      - Auth: `None`
@@ -69,7 +69,7 @@
 2. **OpenAI Platform (`https://platform.openai.com/`)**:
    - 未ログインまたは組織本人確認（Organization / Identity Verification）が未完了の場合は、そこでクリーンに一時停止してユーザーへ案内する。
    - ドメイン検証トークンが発行された場合は、Cloud Run に `-OpenAiChallengeToken "<TOKEN>"` で再デプロイし、`GET https://<CLOUD_RUN_URL>/.well-known/openai-apps-challenge` が `200` で一致することを確認してから検証を実行する。
-   - `docs/submission/chatgpt-apps-submission.md` および `docs/submission/openai-app-manifest.json` に従い、App Name (`日本の外国人雇用・賃金と単価データ`)・120文字 Short Summary・日英 Full Description・`csp: {}` 注記・5ポジティブ＋3ネガティブテスト手順・512x512 アイコン・5枚スクリーンショットを入力する。
+   - `docs/submission/chatgpt-apps-submission.md` および `docs/submission/openai-app-manifest.json` に従い、App Name (`日本の外国人雇用・賃金と単価データ`)・122文字 Short Summary・日英 Full Description・`csp: {}` 注記・5ポジティブ＋3ネガティブテスト手順・512x512 アイコン・5枚スクリーンショットを入力する。
    - **最終「Submit」直前で一時停止**し、ユーザーの最終確認を得てから提出する。
 3. **Antigravity Marketplace (`Antigravity Plugin Interest Form`)**:
    - `plugins/japan-foreign-workforce-data/`（`plugin.json`, `mcp_config.json`, `skills/`, `rules/AGENTS.md`, `assets/logo.png`）が GitHub `main` に公開されていることを確認する。

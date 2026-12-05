@@ -476,6 +476,7 @@ class FallbackMcpApp {
     });
   }
   _handleMessage(event) {
+    if (event.source !== window.parent) return;
     const msg = event.data;
     if (!msg || typeof msg !== "object" || msg.jsonrpc !== "2.0") return;
     if (msg.id !== undefined && (Object.prototype.hasOwnProperty.call(msg, "result") || Object.prototype.hasOwnProperty.call(msg, "error"))) {
@@ -942,7 +943,7 @@ document.addEventListener("DOMContentLoaded", () => {
     } catch (e) {
       btn.disabled = false;
       btn.textContent = "💬 会話に連携して案件検討";
-      note.textContent = `送信エラー: ${escapeHtml(e?.message || "利用不可")}`;
+      note.textContent = `送信エラー: ${e?.message || "利用不可"}`;
       note.style.display = "block";
     }
   });
