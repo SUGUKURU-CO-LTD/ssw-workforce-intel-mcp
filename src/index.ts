@@ -9,7 +9,7 @@ import {
 } from "./core/index.js";
 import { PublicMcpJpClient } from "./utils/public-mcp-jp-client.js";
 import { serve } from "@hono/node-server";
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import { A2UI_MIME_TYPE, A2UI_VERSION } from "./a2ui/schema.js";
 import { registerA2uiHttpRoutes } from "./a2ui/http-routes.js";
 import { CsvDataFetcher } from "./adapters/csv-data-fetcher.js";
@@ -160,12 +160,59 @@ const startedAt = Date.now();
 
 export const app = new Hono();
 
+function getRequestHost(c: Context): string | undefined {
+  return (
+    c.req.header("x-forwarded-host")?.split(",")[0]?.trim() ||
+    c.req.header("host")?.trim() ||
+    undefined
+  );
+}
+
+function resolveRequestOrigin(c: Context): string | null {
+  const host = getRequestHost(c);
+  if (host) {
+    const forwardedProto = c.req.header("x-forwarded-proto")?.split(",")[0]?.trim();
+    const proto =
+      forwardedProto ||
+      (host.startsWith("localhost") || host.startsWith("127.0.0.1") ? "http" : "https");
+    return `${proto}://${host}`;
+  }
+  try {
+    return new URL(c.req.url).origin;
+  } catch {
+    return null;
+  }
+}
+
+for (const publicDiscoveryPath of [
+  "/",
+  "/health",
+  "/.well-known/mcp.json",
+  "/.well-known/openai-apps-challenge",
+  "/privacy",
+  "/terms",
+  "/docs",
+] as const) {
+  app.options(publicDiscoveryPath, () =>
+    new Response(null, {
+      status: 204,
+      headers: {
+        "Access-Control-Allow-Origin": "*",
+        "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
+        "Access-Control-Allow-Headers": "Content-Type, Accept, Authorization",
+        "Access-Control-Max-Age": "86400",
+      },
+    }),
+  );
+}
+
 if (MCP_EDITION === "public") {
   registerPublicSubmissionRoutes(app);
 }
 
-app.get("/", (c) =>
-  c.json({
+app.get("/", (c) => {
+  c.header("Access-Control-Allow-Origin", "*");
+  return c.json({
     service: EDITION_META.serverName,
     edition: MCP_EDITION,
     status: "ok",
@@ -174,8 +221,8 @@ app.get("/", (c) =>
     privacy: "/privacy",
     terms: "/terms",
     auth: INTEL_MCP_BEARER_TOKEN ? "bearer" : "none",
-  }),
-);
+  });
+});
 
 app.get("/health", (c) => {
   c.header("Access-Control-Allow-Origin", "*");
@@ -199,6 +246,8 @@ app.get("/health", (c) => {
 
 app.get("/.well-known/mcp.json", (c) => {
   c.header("Access-Control-Allow-Origin", "*");
+  const baseOrigin = resolveRequestOrigin(c);
+  const mcpUrl = baseOrigin ? `${baseOrigin}/mcp` : "/mcp";
   return c.json({
     schema_version: "2025-12-draft",
     name: EDITION_META.serverName,
@@ -213,7 +262,18 @@ app.get("/.well-known/mcp.json", (c) => {
           "Server MCP yang menyediakan analisis pasar tenaga kerja untuk Pekerja Terampil Khusus.",
     privacy_policy: "/privacy",
     terms_of_service: "/terms",
-    transports: [{ type: "streamable_http", url: "/mcp" }],
+    ...(baseOrigin
+      ? {
+          privacy_policy_url: `${baseOrigin}/privacy`,
+          terms_of_service_url: `${baseOrigin}/terms`,
+          documentation_url: `${baseOrigin}/docs`,
+          endpoint: mcpUrl,
+        }
+      : {}),
+    authentication: {
+      type: INTEL_MCP_BEARER_TOKEN ? "bearer" : "none",
+    },
+    transports: [{ type: "streamable_http", url: mcpUrl }],
     capabilities: {
       tools: true,
       resources: true,
@@ -234,6 +294,7 @@ app.get("/.well-known/mcp.json", (c) => {
 });
 
 app.get("/.well-known/openai-apps-challenge", (c) => {
+  c.header("Access-Control-Allow-Origin", "*");
   const token = (process.env.OPENAI_APPS_CHALLENGE ?? "").trim();
   if (token) {
     return c.text(token, 200);
@@ -241,8 +302,9 @@ app.get("/.well-known/openai-apps-challenge", (c) => {
   return c.json({ error: "not_configured" }, 404);
 });
 
-app.get("/privacy", (c) =>
-  c.html(`<!DOCTYPE html>
+app.get("/privacy", (c) => {
+  c.header("Access-Control-Allow-Origin", "*");
+  return c.html(`<!DOCTYPE html>
 <html lang="ja">
 <head>
   <meta charset="utf-8">
@@ -280,11 +342,12 @@ app.get("/privacy", (c) =>
     </ul>
   </section>
 </body>
-</html>`),
-);
+</html>`);
+});
 
-app.get("/terms", (c) =>
-  c.html(`<!DOCTYPE html>
+app.get("/terms", (c) => {
+  c.header("Access-Control-Allow-Origin", "*");
+  return c.html(`<!DOCTYPE html>
 <html lang="ja">
 <head>
   <meta charset="utf-8">
@@ -316,12 +379,13 @@ app.get("/terms", (c) =>
     </ul>
   </section>
 </body>
-</html>`),
-);
+</html>`);
+});
 
 app.use("/mcp", async (c, next) => {
   const origin = c.req.header("origin");
-  if (origin && !isAllowedOrigin(origin)) {
+  const requestHost = getRequestHost(c);
+  if (origin && !isAllowedOrigin(origin, requestHost)) {
     return new Response(
       JSON.stringify({
         jsonrpc: "2.0",
@@ -361,6 +425,7 @@ app.use("/mcp", async (c, next) => {
         },
       ),
       origin,
+      requestHost,
     );
   }
 
@@ -386,6 +451,7 @@ app.use("/mcp", async (c, next) => {
         },
       ),
       origin,
+      requestHost,
     );
   }
 

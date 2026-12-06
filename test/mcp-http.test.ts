@@ -3,6 +3,11 @@
  * Integration tests for the /mcp endpoint (Streamable HTTP, tools/call, prompts/get, resources/read, DELETE, Bearer auth, Origin).
  */
 
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { serve } from "@hono/node-server";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { app } from "../src/index.js";
 import { __clearSessions, __getActiveStreamCount, isAllowedOrigin } from "../src/mcp-http.js";
@@ -443,5 +448,205 @@ describe("/mcp Streamable HTTP", () => {
     await new Promise((r) => setTimeout(r, 10));
 
     expect(__getActiveStreamCount(sessionId)).toBe(0);
+  });
+
+  it("Directory compatibility: Accept が application/json / */* / 未指定でも 406 にならず初期化・tools/list が成功する", async () => {
+    for (const acceptHeader of ["application/json", "*/*", undefined] as const) {
+      const headers: Record<string, string> = {
+        "content-type": "application/json",
+      };
+      if (acceptHeader !== undefined) {
+        headers.accept = acceptHeader;
+      }
+
+      const initRes = await app.request("/mcp", {
+        method: "POST",
+        headers,
+        body: JSON.stringify(
+          jsonRpcRequest("initialize", {
+            protocolVersion: "2025-03-26",
+            capabilities: {},
+            clientInfo: { name: "directory-probe", version: "1.0.0" },
+          }),
+        ),
+      });
+      expect(initRes.status).toBe(200);
+      const sessionId = initRes.headers.get("mcp-session-id") ?? "";
+      expect(sessionId).toBeTruthy();
+
+      const listRes = await app.request("/mcp", {
+        method: "POST",
+        headers: {
+          ...headers,
+          "mcp-session-id": sessionId,
+        },
+        body: JSON.stringify(jsonRpcRequest("tools/list", {}, 2)),
+      });
+      expect(listRes.status).toBe(200);
+      const listBody = JSON.parse(await listRes.text()) as {
+        result?: { tools?: unknown[] };
+      };
+      expect(listRes.headers.get("content-type")).toContain("application/json");
+      expect(listBody.result?.tools).toHaveLength(29);
+    }
+  });
+
+  it("公開エンドポイント (/, /privacy, /terms, /.well-known/openai-apps-challenge) が ACAO: * を付与する", async () => {
+    const rootRes = await app.request("/");
+    expect(rootRes.status).toBe(200);
+    expect(rootRes.headers.get("access-control-allow-origin")).toBe("*");
+
+    const privacyRes = await app.request("/privacy");
+    expect(privacyRes.status).toBe(200);
+    expect(privacyRes.headers.get("access-control-allow-origin")).toBe("*");
+
+    const termsRes = await app.request("/terms");
+    expect(termsRes.status).toBe(200);
+    expect(termsRes.headers.get("access-control-allow-origin")).toBe("*");
+
+    const challengeRes = await app.request("/.well-known/openai-apps-challenge");
+    expect(challengeRes.status).toBe(404);
+    expect(challengeRes.headers.get("access-control-allow-origin")).toBe("*");
+
+    for (const path of ["/privacy", "/terms", "/docs"] as const) {
+      const optRes = await app.request(path, { method: "OPTIONS" });
+      expect(optRes.status).toBe(204);
+      expect(optRes.headers.get("access-control-allow-origin")).toBe("*");
+    }
+  });
+
+  it("server.json が Official MCP Registry スキーマ制約（description <= 100文字等）を満たす", () => {
+    const raw = readFileSync(resolve(process.cwd(), "server.json"), "utf8");
+    const manifest = JSON.parse(raw) as {
+      name: string;
+      title?: string;
+      description: string;
+      version: string;
+      icons?: Array<{ src: string; mimeType?: string; sizes?: string[] }>;
+      remotes?: Array<{ type: string; url: string }>;
+    };
+    expect(manifest.name).toMatch(/^[a-zA-Z0-9.-]+\/[a-zA-Z0-9._-]+$/);
+    expect(manifest.description.length).toBeGreaterThanOrEqual(1);
+    expect(manifest.description.length).toBeLessThanOrEqual(100);
+    expect((manifest.title ?? "").length).toBeLessThanOrEqual(100);
+    expect(manifest.remotes?.[0]?.type).toBe("streamable-http");
+    expect(manifest.remotes?.[0]?.url).toBe(
+      "https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/mcp",
+    );
+    expect(manifest.icons?.[0]?.src).toBe(
+      "https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/assets/app-icon-512.png",
+    );
+  });
+
+  it("公式 @modelcontextprotocol/sdk StreamableHTTPClientTransport で実 HTTP 接続・listTools・callTool が成功する", async () => {
+    const server = serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1" });
+    await new Promise<void>((resolveReady) => {
+      server.once("listening", () => resolveReady());
+    });
+    const addr = server.address();
+    if (!addr || typeof addr === "string") {
+      server.close();
+      throw new Error("Expected numeric server address");
+    }
+    const baseUrl = new URL(`http://127.0.0.1:${addr.port}/mcp`);
+    const client = new Client({ name: "sdk-wire-test", version: "1.0.0" });
+    const transport = new StreamableHTTPClientTransport(baseUrl);
+    try {
+      await client.connect(transport);
+      const { tools } = await client.listTools();
+      expect(tools).toHaveLength(29);
+      const res = await client.callTool({
+        name: "intel_get_quota_status",
+        arguments: { includeNew2024: true },
+      });
+      expect(res.isError).toBeFalsy();
+      await transport.terminateSession();
+    } finally {
+      await client.close();
+      await new Promise<void>((resolveClose) => {
+        server.close(() => resolveClose());
+      });
+    }
+  });
+
+  it("HEAD /mcp は 200 を返し、OPTIONS /.well-known/mcp.json と OPTIONS /health は 204 + ACAO:* を返す", async () => {
+    const headRes = await app.request("/mcp", {
+      method: "HEAD",
+      headers: { origin: "https://smithery.ai" },
+    });
+    expect(headRes.status).toBe(200);
+    expect(headRes.headers.get("access-control-allow-origin")).toBe("https://smithery.ai");
+
+    for (const path of ["/.well-known/mcp.json", "/health", "/", "/.well-known/openai-apps-challenge"] as const) {
+      const optRes = await app.request(path, { method: "OPTIONS" });
+      expect(optRes.status).toBe(204);
+      expect(optRes.headers.get("access-control-allow-origin")).toBe("*");
+    }
+  });
+
+  it("GET /.well-known/mcp.json は X-Forwarded-* ヘッダーに基づき絶対 URL の transports を返す", async () => {
+    const res = await app.request("/.well-known/mcp.json", {
+      headers: {
+        "x-forwarded-proto": "https",
+        "x-forwarded-host": "japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app",
+      },
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      transports: Array<{ type: string; url: string }>;
+      endpoint?: string;
+      privacy_policy_url?: string;
+      terms_of_service_url?: string;
+    };
+    expect(body.transports[0]?.url).toBe(
+      "https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/mcp",
+    );
+    expect(body.endpoint).toBe(
+      "https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/mcp",
+    );
+    expect(body.privacy_policy_url).toBe(
+      "https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/privacy",
+    );
+    expect(body.terms_of_service_url).toBe(
+      "https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/terms",
+    );
+  });
+
+  it("主要ディレクトリ・コンソール Origin および同一オリジン Host からの OPTIONS/POST /mcp を許可し、不正 Origin は引き続き 403 とする", async () => {
+    for (const origin of [
+      "https://console.anthropic.com",
+      "https://smithery.ai",
+      "https://glama.ai",
+      "https://inspector.modelcontextprotocol.io",
+      "https://cursor.com",
+    ]) {
+      const optRes = await app.request("/mcp", {
+        method: "OPTIONS",
+        headers: { origin },
+      });
+      expect(optRes.status).toBe(204);
+      expect(optRes.headers.get("access-control-allow-origin")).toBe(origin);
+    }
+
+    const sameOriginRes = await app.request("/mcp", {
+      method: "OPTIONS",
+      headers: {
+        origin: "https://custom-deploy.example.com",
+        host: "custom-deploy.example.com",
+      },
+    });
+    expect(sameOriginRes.status).toBe(204);
+    expect(sameOriginRes.headers.get("access-control-allow-origin")).toBe(
+      "https://custom-deploy.example.com",
+    );
+
+    const evilRes = await app.request("/mcp", {
+      method: "OPTIONS",
+      headers: {
+        origin: "https://evil.example.com",
+        host: "custom-deploy.example.com",
+      },
+    });
+    expect(evilRes.status).toBe(403);
   });
 });

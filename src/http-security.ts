@@ -10,18 +10,56 @@ import type { Context } from "hono";
 export const DEFAULT_ALLOWED_ORIGINS = [
   "https://claude.ai",
   "https://claude.com",
+  "https://console.anthropic.com",
+  "https://platform.claude.com",
   "https://chatgpt.com",
   "https://chat.openai.com",
   "https://platform.openai.com",
   "https://gemini.google.com",
+  "https://aistudio.google.com",
+  "https://idx.google.com",
+  "https://studio.firebase.google.com",
+  "https://antigravity.google",
+  "https://cursor.com",
+  "https://www.cursor.com",
+  "https://app.cursor.com",
+  "https://vscode.dev",
+  "https://insiders.vscode.dev",
+  "https://github.dev",
+  "https://github.com",
+  "https://inspector.modelcontextprotocol.io",
+  "https://modelcontextprotocol.io",
+  "https://registry.modelcontextprotocol.io",
+  "https://smithery.ai",
+  "https://www.smithery.ai",
+  "https://app.smithery.ai",
+  "https://glama.ai",
+  "https://www.glama.ai",
+  "https://mcp.so",
+  "https://www.mcp.so",
+  "https://pulsemcp.com",
+  "https://www.pulsemcp.com",
+  "https://mcp.run",
+  "https://www.mcp.run",
+  "https://mcpmarket.com",
+  "https://www.mcpmarket.com",
+  "https://mcpservers.org",
+  "https://www.mcpservers.org",
+  "https://perplexity.ai",
+  "https://www.perplexity.ai",
+  "https://poe.com",
+  "https://copilot.microsoft.com",
+  "https://huggingface.co",
   "https://sugu-kuru.co.jp",
+  "https://www.sugu-kuru.co.jp",
   "https://portal.sugu-kuru.co.jp",
+  "https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app",
 ] as const;
 
-export const CORS_ALLOW_METHODS = "GET, POST, DELETE, OPTIONS";
+export const CORS_ALLOW_METHODS = "GET, POST, DELETE, HEAD, OPTIONS";
 export const CORS_ALLOW_HEADERS =
-  "Content-Type, Accept, Authorization, Mcp-Session-Id, MCP-Protocol-Version, Last-Event-ID";
-export const CORS_EXPOSE_HEADERS = "Mcp-Session-Id";
+  "Content-Type, Accept, Authorization, Mcp-Session-Id, MCP-Protocol-Version, Last-Event-ID, Cache-Control, Pragma, X-Requested-With";
+export const CORS_EXPOSE_HEADERS = "Mcp-Session-Id, MCP-Protocol-Version";
 export const CORS_MAX_AGE = "86400";
 
 const LOCAL_ORIGIN_REGEX = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i;
@@ -59,8 +97,18 @@ export function getConfiguredAllowedOrigins(): string[] {
  * リクエストの Origin ヘッダーが許可リストまたはローカル開発オリジンに一致するか判定する。
  * Checks whether the given Origin header is permitted.
  */
-export function isAllowedOrigin(origin: string): boolean {
+export function isAllowedOrigin(origin: string, requestHost?: string): boolean {
   if (LOCAL_ORIGIN_REGEX.test(origin)) return true;
+  if (requestHost) {
+    const normalizedHost = requestHost.trim().toLowerCase();
+    if (
+      normalizedHost &&
+      (origin.toLowerCase() === `https://${normalizedHost}` ||
+        origin.toLowerCase() === `http://${normalizedHost}`)
+    ) {
+      return true;
+    }
+  }
   return getConfiguredAllowedOrigins().includes(origin);
 }
 
@@ -279,8 +327,12 @@ export function appendVaryOrigin(headers: Headers): void {
  * 許可された Origin の場合のみレスポンスに CORS ヘッダーを付与する。
  * Clones the response with CORS headers when origin is allowed.
  */
-export function withCorsHeaders(response: Response, origin: string | undefined): Response {
-  if (!origin || !isAllowedOrigin(origin)) {
+export function withCorsHeaders(
+  response: Response,
+  origin: string | undefined,
+  requestHost?: string,
+): Response {
+  if (!origin || !isAllowedOrigin(origin, requestHost)) {
     return response;
   }
   const headers = new Headers(response.headers);
@@ -298,14 +350,17 @@ export function withCorsHeaders(response: Response, origin: string | undefined):
  * CORS プリフライト（OPTIONS）用の 204 レスポンスを生成する。
  * Creates a 204 No Content response with CORS preflight headers.
  */
-export function createCorsPreflightResponse(origin: string | undefined): Response {
+export function createCorsPreflightResponse(
+  origin: string | undefined,
+  requestHost?: string,
+): Response {
   const headers = new Headers({
     "Access-Control-Allow-Methods": CORS_ALLOW_METHODS,
     "Access-Control-Allow-Headers": CORS_ALLOW_HEADERS,
     "Access-Control-Expose-Headers": CORS_EXPOSE_HEADERS,
     "Access-Control-Max-Age": CORS_MAX_AGE,
   });
-  if (origin && isAllowedOrigin(origin)) {
+  if (origin && isAllowedOrigin(origin, requestHost)) {
     headers.set("Access-Control-Allow-Origin", origin);
     appendVaryOrigin(headers);
   }

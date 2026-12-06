@@ -1,0 +1,25 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.SUGUKURU-CO-LTD/japan-foreign-workforce-data",
+  "title": "日本の外国人雇用・賃金と単価データ (Japan Foreign Workforce Wage & Pricing Data)",
+  "description": "全国47都道府県の外国人雇用統計・令和8年度最低賃金・派遣単価試算。Japan foreign workforce stats & FY2026 wages.",
+  "version": "1.0.0",
+  "repository": {
+    "url": "https://github.com/SUGUKURU-CO-LTD/ssw-workforce-intel-mcp",
+    "source": "github"
+  },
+  "websiteUrl": "https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/docs",
+  "icons": [
+    {
+      "src": "https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/assets/app-icon-512.png",
+      "mimeType": "image/png",
+      "sizes": ["512x512"]
+    }
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/mcp"
+    }
+  ]
+}

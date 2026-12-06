@@ -39,6 +39,7 @@ async function serveSubmissionFile(file: string, contentType: string): Promise<R
         "content-type": contentType,
         "cache-control": contentType === "image/png" ? "public, max-age=3600" : "no-cache",
         "x-content-type-options": "nosniff",
+        "access-control-allow-origin": "*",
       },
     });
   } catch (error) {

@@ -130,7 +130,10 @@ export function registerA2uiHttpRoutes(app: Hono, options: A2uiHttpRouteOptions)
   // Shared security middleware for all /a2ui/* endpoints
   app.use("/a2ui/*", async (c, next) => {
     const origin = c.req.header("origin");
-    if (origin && !isAllowedOrigin(origin)) {
+    const requestHost =
+      c.req.header("x-forwarded-host")?.split(",")[0]?.trim() ||
+      c.req.header("host")?.trim();
+    if (origin && !isAllowedOrigin(origin, requestHost)) {
       return new Response(
         JSON.stringify({
           error: "forbidden_origin",
@@ -148,7 +151,7 @@ export function registerA2uiHttpRoutes(app: Hono, options: A2uiHttpRouteOptions)
 
     // Handle CORS preflight BEFORE rate limit & Bearer token check
     if (c.req.method === "OPTIONS") {
-      return createCorsPreflightResponse(origin);
+      return createCorsPreflightResponse(origin, requestHost);
     }
 
     // Rate limit BEFORE Bearer auth to protect against token brute-force & flood
@@ -170,19 +173,29 @@ export function registerA2uiHttpRoutes(app: Hono, options: A2uiHttpRouteOptions)
           },
         ),
         origin,
+        requestHost,
       );
     }
 
     if (bearerToken) {
       const authorization = c.req.header("Authorization") ?? "";
       if (!verifyBearerToken(authorization, bearerToken)) {
-        return jsonWithCors(
-          {
-            error: "unauthorized",
-            message: "Authorization Bearer token is required for A2UI access.",
-          },
-          401,
+        return withCorsHeaders(
+          new Response(
+            JSON.stringify({
+              error: "unauthorized",
+              message: "Authorization Bearer token is required for A2UI access.",
+            }),
+            {
+              status: 401,
+              headers: {
+                "content-type": "application/json; charset=utf-8",
+                "x-content-type-options": "nosniff",
+              },
+            },
+          ),
           origin,
+          requestHost,
         );
       }
     }

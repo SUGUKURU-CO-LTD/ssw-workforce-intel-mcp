@@ -108,6 +108,7 @@ export async function createMcpSessionTransport(
   const mcpServer = createServer();
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: () => randomUUID(),
+    enableJsonResponse: true,
     onsessioninitialized: (sessionId: string) => {
       mcpTransports.set(sessionId, transport);
       lastUsedTimestamps.set(sessionId, Date.now());
@@ -179,18 +180,64 @@ function checkToolsCallPii(
   return { detected: false };
 }
 
+function normalizeMcpAcceptHeaders(headers: Headers, method: string): Headers {
+  const cloned = new Headers(headers);
+  const rawAccept = cloned.get("accept") ?? "";
+  const lower = rawAccept.toLowerCase();
+
+  if (method === "POST") {
+    const hasJson = lower.includes("application/json");
+    const hasSse = lower.includes("text/event-stream");
+    if (!hasJson || !hasSse) {
+      const parts = [
+        ...(rawAccept && rawAccept.trim() !== "*/*" ? [rawAccept.trim()] : []),
+        ...(hasJson ? [] : ["application/json"]),
+        ...(hasSse ? [] : ["text/event-stream"]),
+      ];
+      cloned.set("accept", parts.join(", "));
+    }
+  } else if (method === "GET") {
+    if (!lower.includes("text/event-stream")) {
+      const parts = [
+        ...(rawAccept && rawAccept.trim() !== "*/*" ? [rawAccept.trim()] : []),
+        "text/event-stream",
+      ];
+      cloned.set("accept", parts.join(", "));
+    }
+  }
+
+  return cloned;
+}
+
 export async function handleMcpRequest(
   c: Context,
   createServer: () => McpServer,
   options?: HandleMcpRequestOptions,
 ): Promise<Response> {
   const origin = c.req.header("origin");
-  if (origin && !isAllowedOrigin(origin)) {
+  const requestHost =
+    c.req.header("x-forwarded-host")?.split(",")[0]?.trim() ||
+    c.req.header("host")?.trim();
+  if (origin && !isAllowedOrigin(origin, requestHost)) {
     return jsonRpcError(403, -32000, `Invalid Origin header: ${origin}`);
   }
 
   if (c.req.method === "OPTIONS") {
-    return createCorsPreflightResponse(origin);
+    return createCorsPreflightResponse(origin, requestHost);
+  }
+
+  if (c.req.method === "HEAD") {
+    return withCorsHeaders(
+      new Response(null, {
+        status: 200,
+        headers: {
+          "content-type": "application/json; charset=utf-8",
+          "x-content-type-options": "nosniff",
+        },
+      }),
+      origin,
+      requestHost,
+    );
   }
 
   if (!options?.skipRateLimit) {
@@ -213,6 +260,7 @@ export async function handleMcpRequest(
           },
         ),
         origin,
+        requestHost,
       );
     }
   }
@@ -233,15 +281,20 @@ export async function handleMcpRequest(
     }
     forwardedRequest = new Request(c.req.raw.url, {
       method: c.req.raw.method,
-      headers: c.req.raw.headers,
+      headers: normalizeMcpAcceptHeaders(c.req.raw.headers, "POST"),
       body: bodyResult.text,
+    });
+  } else if (c.req.method === "GET") {
+    forwardedRequest = new Request(c.req.raw.url, {
+      method: c.req.raw.method,
+      headers: normalizeMcpAcceptHeaders(c.req.raw.headers, "GET"),
     });
   }
 
   if (sessionId) {
     const existingTransport = mcpTransports.get(sessionId);
     if (!existingTransport) {
-      return withCorsHeaders(jsonRpcError(404, -32001, "MCP session not found"), origin);
+      return withCorsHeaders(jsonRpcError(404, -32001, "MCP session not found"), origin, requestHost);
     }
     lastUsedTimestamps.set(sessionId, Date.now());
 
@@ -276,22 +329,29 @@ export async function handleMcpRequest(
               },
             ),
             origin,
+            requestHost,
           );
         }
         return withCorsHeaders(
           jsonRpcError(400, -32602, `PII detected in input: ${piiCheck.reason ?? "PII"}`),
           origin,
+          requestHost,
         );
       }
     }
 
     if (c.req.method === "GET") {
       return withCorsHeaders(
-        await handleLongLivedRequest(sessionId, existingTransport, c.req.raw),
+        await handleLongLivedRequest(sessionId, existingTransport, forwardedRequest),
         origin,
+        requestHost,
       );
     }
-    return withCorsHeaders(await existingTransport.handleRequest(forwardedRequest), origin);
+    return withCorsHeaders(
+      await existingTransport.handleRequest(forwardedRequest),
+      origin,
+      requestHost,
+    );
   }
 
   if (c.req.method === "POST" && isInitializePayload(parsedBody)) {
@@ -300,15 +360,17 @@ export async function handleMcpRequest(
       return withCorsHeaders(
         jsonRpcError(503, -32000, "Maximum active MCP sessions reached; retry later"),
         origin,
+        requestHost,
       );
     }
     const transport = await createMcpSessionTransport(createServer);
-    return withCorsHeaders(await transport.handleRequest(forwardedRequest), origin);
+    return withCorsHeaders(await transport.handleRequest(forwardedRequest), origin, requestHost);
   }
 
   return withCorsHeaders(
     jsonRpcError(400, -32000, "Mcp-Session-Id header is required after initialization"),
     origin,
+    requestHost,
   );
 }
 

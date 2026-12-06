@@ -6,7 +6,7 @@ import { fetchUpstreamDiscovery } from "@/lib/mcp-upstream";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, OPTIONS",
+  "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type, Accept",
   "Cache-Control": "public, max-age=300",
   "X-Content-Type-Options": "nosniff",

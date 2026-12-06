@@ -1988,16 +1988,27 @@ export function buildEmbeddedCatalog(): Record<string, unknown> {
 }
 
 export function buildEmbeddedDiscoveryDocument(): Record<string, unknown> {
+  const mcpBaseUrl = (
+    process.env.WORKFORCE_MCP_BASE_URL ?? "https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app"
+  )
+    .trim()
+    .replace(/\/+$/, "");
   return {
     schema_version: "2025-12-draft",
-    name: "ssw-workforce-intel-mcp",
-    title: "特定技能・農業派遣インテリジェンス MCP & A2UI サーバー",
-    title_en: "Japan SSW & Agricultural Dispatch Workforce Intelligence MCP",
+    name: "japan-foreign-workforce-data",
+    title: "日本の外国人雇用・賃金と単価データ",
+    title_en: "Japan Foreign Workforce Wage & Pricing Data",
     version: "1.0.0",
     description:
       "全国47都道府県・特定技能19分野の公的統計、令和8年度（FY2026）地域別最低賃金、農業派遣ユニットエコノミクス、12か月季節リレー、収穫期逆算リードタイムを提供する Zero-PII MCP & A2UI v1.0 エンドポイント。",
     privacy_policy: "/privacy",
     terms_of_service: "/terms",
+    privacy_policy_url: `${mcpBaseUrl}/privacy`,
+    terms_of_service_url: `${mcpBaseUrl}/terms`,
+    documentation_url: `${mcpBaseUrl}/docs`,
+    authentication: {
+      type: "none",
+    },
     zero_pii_policy: {
       enforced: true,
       normalization: "NFKC",
@@ -2010,7 +2021,8 @@ export function buildEmbeddedDiscoveryDocument(): Record<string, unknown> {
         "emailAddress",
       ],
     },
-    transports: [{ type: "streamable_http", url: "/mcp" }],
+    transports: [{ type: "streamable_http", url: `${mcpBaseUrl}/mcp` }],
+    endpoint: `${mcpBaseUrl}/mcp`,
     capabilities: {
       tools: true,
       resources: true,
