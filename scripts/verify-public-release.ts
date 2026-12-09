@@ -194,20 +194,27 @@ async function main(): Promise<void> {
     }
   }
 
-  const docsRes = await app.request("/docs");
-  const docsHtml = await docsRes.text();
-  const docsCt = docsRes.headers.get("content-type") ?? "";
-  // Allow the official corporate publisher name "SUGUKURU CO., LTD." in the /docs footer while scanning for any internal leaks.
-  const docsLeaks = findForbiddenMatches(docsHtml.replace("SUGUKURU CO., LTD.", ""));
-  record(
-    "HTTP",
-    "GET /docs returns 200 HTML with zero internal leaks",
-    docsRes.status === 200 &&
-      docsCt.includes("text/html") &&
-      docsHtml.toLowerCase().includes("<!doctype html>") &&
-      docsLeaks.length === 0,
-    `status=${docsRes.status}, contentType=${docsCt}, leaks=${docsLeaks.length === 0 ? "none" : docsLeaks.join(",")}`,
-  );
+  for (const docsRoute of ["/docs", "/docs/claude-code", "/docs/claude-api"] as const) {
+    const docsRes = await app.request(docsRoute);
+    const docsHtml = await docsRes.text();
+    const docsCt = docsRes.headers.get("content-type") ?? "";
+    // Allow explicit public identifiers in /docs while strictly rejecting internal leaks.
+    const sanitizedDocsHtml = docsHtml
+      .replaceAll("SUGUKURU CO., LTD.", "")
+      .replaceAll("SUGUKURU-CO-LTD", "")
+      .replaceAll("@sugukuru/ssw-workforce-intel-mcp", "")
+      .replaceAll("sugukuru-workforce-plugins", "");
+    const docsLeaks = findForbiddenMatches(sanitizedDocsHtml);
+    record(
+      "HTTP",
+      `GET ${docsRoute} returns 200 HTML with zero internal leaks`,
+      docsRes.status === 200 &&
+        docsCt.includes("text/html") &&
+        docsHtml.toLowerCase().includes("<!doctype html>") &&
+        docsLeaks.length === 0,
+      `status=${docsRes.status}, contentType=${docsCt}, leaks=${docsLeaks.length === 0 ? "none" : docsLeaks.join(",")}`,
+    );
+  }
 
   const submissionBinaryRoutes: Array<{ path: string; expectedType: string }> = [
     { path: "/favicon.ico", expectedType: "image/png" },
@@ -217,6 +224,8 @@ async function main(): Promise<void> {
     { path: "/assets/03-gap-dashboard.png", expectedType: "image/png" },
     { path: "/assets/04-intel-command.png", expectedType: "image/png" },
     { path: "/assets/05-stats-table.png", expectedType: "image/png" },
+    { path: "/assets/hero-video.mp4", expectedType: "video/mp4" },
+    { path: "/assets/workforce-walkthrough.mp4", expectedType: "video/mp4" },
     { path: "/assets/workforce-walkthrough.webm", expectedType: "video/webm" },
   ];
   for (const route of submissionBinaryRoutes) {
@@ -230,6 +239,20 @@ async function main(): Promise<void> {
       `status=${res.status}, contentType=${ct}, bytes=${buf.byteLength}`,
     );
   }
+
+  const heroRangeRes = await app.request("/assets/hero-video.mp4", {
+    headers: { Range: "bytes=0-1023" },
+  });
+  const heroRangeBuf = await heroRangeRes.arrayBuffer();
+  record(
+    "HTTP",
+    "GET /assets/hero-video.mp4 supports 206 byte-range streaming",
+    heroRangeRes.status === 206 &&
+      (heroRangeRes.headers.get("content-type") ?? "").includes("video/mp4") &&
+      (heroRangeRes.headers.get("content-range") ?? "").startsWith("bytes 0-1023/") &&
+      heroRangeBuf.byteLength === 1024,
+    `status=${heroRangeRes.status}, contentRange=${heroRangeRes.headers.get("content-range") ?? ""}, bytes=${heroRangeBuf.byteLength}`,
+  );
 
   for (const origin of ["https://claude.ai", "https://chatgpt.com"] as const) {
     const optRes = await app.request("/mcp", {

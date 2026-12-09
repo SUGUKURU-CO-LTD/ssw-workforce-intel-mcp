@@ -1,0 +1,20 @@
+{
+  "name": "sugukuru-workforce-plugins",
+  "owner": {
+    "name": "SUGUKURU Co., Ltd.",
+    "email": "info@sugu-kuru.co.jp"
+  },
+  "metadata": {
+    "description": "Public read-only MCP plugins for Japan Specified Skilled Worker (SSW) labor statistics, FY2026 minimum wages, and statutory dispatch pricing benchmarks.",
+    "version": "1.0.0"
+  },
+  "plugins": [
+    {
+      "name": "japan-foreign-workforce-data",
+      "source": "./plugins/japan-foreign-workforce-data",
+      "description": "Read-only Japanese foreign workforce statistics, FY2026 minimum wages across all 47 prefectures, 19-field SSW quotas, and statutory dispatch pricing benchmarks with 5 zero-CSP MCP Apps and A2UI v1.0 support.",
+      "version": "1.0.0",
+      "license": "Apache-2.0"
+    }
+  ]
+}

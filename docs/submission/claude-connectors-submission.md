@@ -19,10 +19,13 @@
    - `https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/.well-known/mcp.json` (`Access-Control-Allow-Origin: *`, `ui_resources` length 5, `a2ui_endpoints.version: "1.0"`)
    - `https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/a2ui/catalog` (`version: "1.0"`, `catalogId: "urn:japan-foreign-workforce-data:a2ui:v1:catalog"`)
    - `https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/docs`
+   - `https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/docs/claude-code`
+   - `https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/docs/claude-api`
+   - `https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/assets/hero-video.mp4` (`200` / `206` byte-range MP4)
    - `https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/privacy`
    - `https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/terms`
    *(Replace the base URL above if deploying to a custom Cloud Run project/region.)*
-3. Confirm `bash scripts/leak-scan.sh --public-strict` (on Windows: `& "C:\Program Files\Git\bin\bash.exe" scripts/leak-scan.sh --public-strict`) and `npx -y pnpm run release:check` (`118/118`) pass with exit code `0` (`34/34` test files / `333/333` tests).
+3. Confirm `bash scripts/leak-scan.sh --public-strict` (on Windows: `& "C:\Program Files\Git\bin\bash.exe" scripts/leak-scan.sh --public-strict`) and `npx -y pnpm run release:check` (`123/123`) pass with exit code `0` (`35/35` test files / `340/340` tests).
 
 ---
 
@@ -127,3 +130,122 @@ Capture each screenshot at `>= 1000px` horizontal width, cropped strictly to the
 ### Showcase Prompt 3 — 採用リードタイム逆算・待機ゼロ計画 (Recruitment Lead-Time & Zero-Standby Planning)
 - **JA (Primary):** `北海道で2027年7月1日稼働開始を目標に特定技能（農業）5名（日本語N5・ASAT未合格）を確保したいです。地方入管局のCOE審査期間を踏まえて各調達トラックの逆算スケジュールを作成してください。`
 - **EN Translation Note:** `We need 5 SSW agriculture workers starting 2027-07-01 in Hokkaido (starting at N5 Japanese, ASAT not yet passed). Reverse-schedule all recruitment tracks using regional ISA COE times and compare overseas training vs. domestic visa transfer.`
+
+---
+
+## 6. Hero Video, Claude Code & Claude API Copy-Paste Blocks
+
+### Hero Video (`hero-video.mp4` & Walkthrough Videos)
+- **Hero Video File (Local Upload):** `docs/submission/assets/hero-video.mp4` (`1920×1080` 16:9, 30 fps, 20.0s, H.264 `yuv420p` `+faststart`, `< 2 MB`)
+- **Hero Video HTTPS URL:** `https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/assets/hero-video.mp4`
+- **Walkthrough MP4 / WebM URLs:**
+  - `https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/assets/workforce-walkthrough.mp4`
+  - `https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/assets/workforce-walkthrough.webm`
+
+### Claude Code External Link
+- **Primary Claude Code Guide URL:** `https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/docs/claude-code`
+- **Anthropic Claude Code MCP Docs:** `https://docs.anthropic.com/en/docs/claude-code/mcp`
+- **GitHub Plugin Bundle:** `https://github.com/SUGUKURU-CO-LTD/ssw-workforce-intel-mcp/tree/main/plugins/japan-foreign-workforce-data`
+
+### Claude Code Copy Text
+- **Remote Streamable HTTP (`claude mcp add`):**
+  ```bash
+  claude mcp add --transport http japan-foreign-workforce-data https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/mcp
+  ```
+- **Claude Code Plugin Marketplace Install:**
+  ```bash
+  claude plugin marketplace add SUGUKURU-CO-LTD/ssw-workforce-intel-mcp
+  claude plugin install japan-foreign-workforce-data@sugukuru-workforce-plugins
+  ```
+- **Local `npx` stdio:**
+  ```bash
+  claude mcp add japan-foreign-workforce-data -- npx -y @sugukuru/ssw-workforce-intel-mcp@1.0.0
+  ```
+
+### Claude API Copy Text (Messages API MCP Connector)
+- **Claude API Guide URL:** `https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/docs/claude-api`
+- **Anthropic MCP Connector Docs:** `https://docs.anthropic.com/en/docs/agents-and-tools/mcp-connector`
+- **Single-Line `curl`:**
+  ```bash
+  curl -s https://api.anthropic.com/v1/messages -H "Content-Type: application/json" -H "x-api-key: $ANTHROPIC_API_KEY" -H "anthropic-version: 2026-10-21" -H "anthropic-beta: mcp-client-2025-11-20" -d '{"model":"claude-opus-5-5","max_tokens":4096,"mcp_servers":[{"type":"url","url":"https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/mcp","name":"japan-foreign-workforce-data"}],"tools":[{"type":"mcp_toolset","mcp_server_name":"japan-foreign-workforce-data"}],"messages":[{"role":"user","content":"茨城県で時給1,250円・目標純利益率18%の農業派遣単価を試算してください。"}]}'
+  ```
+- **Compact `mcp_servers` + `tools` JSON:**
+  ```json
+  {
+    "mcp_servers": [
+      {
+        "type": "url",
+        "url": "https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/mcp",
+        "name": "japan-foreign-workforce-data"
+      }
+    ],
+    "tools": [
+      {
+        "type": "mcp_toolset",
+        "mcp_server_name": "japan-foreign-workforce-data"
+      }
+    ]
+  }
+  ```
+- **TypeScript SDK (`@anthropic-ai/sdk`):**
+  ```ts
+  import Anthropic from "@anthropic-ai/sdk";
+
+  const client = new Anthropic();
+  const response = await client.beta.messages.create({
+    model: "claude-opus-5-5",
+    max_tokens: 4096,
+    betas: ["mcp-client-2025-11-20", "server-side-fallback-2026-07-01"],
+    fallbacks: "default",
+    mcp_servers: [
+      {
+        type: "url",
+        url: "https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/mcp",
+        name: "japan-foreign-workforce-data",
+      },
+    ],
+    tools: [
+      {
+        type: "mcp_toolset",
+        mcp_server_name: "japan-foreign-workforce-data",
+      },
+    ],
+    messages: [
+      {
+        role: "user",
+        content: "茨城県で時給1,250円・目標純利益率18%の農業派遣単価を試算してください。",
+      },
+    ],
+  });
+  ```
+- **Python SDK (`anthropic`):**
+  ```python
+  import anthropic
+
+  client = anthropic.Anthropic()
+  response = client.beta.messages.create(
+      model="claude-opus-5-5",
+      max_tokens=4096,
+      betas=["mcp-client-2025-11-20", "server-side-fallback-2026-07-01"],
+      fallbacks="default",
+      mcp_servers=[
+          {
+              "type": "url",
+              "url": "https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/mcp",
+              "name": "japan-foreign-workforce-data",
+          }
+      ],
+      tools=[
+          {
+              "type": "mcp_toolset",
+              "mcp_server_name": "japan-foreign-workforce-data",
+          }
+      ],
+      messages=[
+          {
+              "role": "user",
+              "content": "茨城県で時給1,250円・目標純利益率18%の農業派遣単価を試算してください。",
+          }
+      ],
+  )
+  ```
