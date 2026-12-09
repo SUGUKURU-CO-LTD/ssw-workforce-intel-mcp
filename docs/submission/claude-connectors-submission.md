@@ -47,7 +47,7 @@
    - **Source Repository URL:** `https://github.com/SUGUKURU-CO-LTD/ssw-workforce-intel-mcp`
    - **License:** `Apache-2.0`
 6. Upload **5 Screenshots** (`docs/submission/assets/01-*.png` – `05-*.png`) matching Section 4 specifications (`>= 1000px` wide, no OS window borders).
-7. Paste the **3 Showcase Prompts** from Section 5.
+7. Enter the paired Japanese prompt from Section 4 for each screenshot. Use Section 5 for additional reviewer examples.
 8. Verify tool discovery in the preview inspector: confirm all **29 tools** appear with `readOnlyHint: true`, `destructiveHint: false`, `idempotentHint: true`, `openWorldHint: false`, flexible bilingual EN/JA/ID/short-name/JIS `01`–`47` input normalization, and all **5 MCP App UIs** render without external network requests (`csp: {}`).
 9. Submit for Anthropic directory review.
 
@@ -72,48 +72,42 @@
 ### Full Description (Copy-Paste — Japanese First + English Reviewer Overview)
 
 ```text
-日本の外国人雇用・賃金と単価データ（Japan Foreign Workforce Wage & Pricing Data）は、日本全国47都道府県・特定技能19分野の労働市場統計、令和8年度（FY2026）地域別最低賃金コンプライアンス、およびサービス料金・派遣単価の法定マージン試算を提供する読み取り専用 MCP サーバー＆MCP Apps スイートです。
+全国47都道府県・特定技能19分野の外国人雇用統計、賃金相場、派遣単価を調べられる読み取り専用コネクタです。人材採用や派遣の計画に、公表データと試算を活用できます。
 
-主な機能（全29ツール・5つの自己完結型 MCP App UI）:
-• サービス料金・法定マージン試算: 1名あたり月次収支、労基法第12条・第26条の休業手当、労働者派遣法第23条第5項の開示マージン率、目標純利益率からの推奨請求単価 B*、受入企業ROIを算出。
-• 令和8年度 最低賃金＆公的賃金ベンチマーク: 全47都道府県の令和8年度地域別最低賃金と令和7年賃金構造基本統計調査（特定技能平均 221,400円/月）を比較し、最賃違反リスク（minWageViolation）を自動判定。
-• 特定技能19分野 受入枠・需給分析: 令和8年1月23日閣議決定（19分野・合計805,700人）と出入国在留管理庁 2026年6月末在留者統計、2025年農林業センサス、令和6年農業産出額、登録支援機関（約11,900機関）、KP2MI / JFT-Basic / ASAT 供給指標を統合分析。
-• 採用・在留申請リードタイム逆算: 地方入管局別COE処理日数と2〜4月繁忙期バッファを加味し、海外教育機関・国内転職・リレー配置の工程表を算出。
-• 5つの完全ゼロ外部通信 UI（csp: {}）＆ A2UI v1.0 対応: 料金シミュレーター、47都道府県カルトグラム市場マップ、ギャップ比較ダッシュボード、ソート対応統計テーブル、戦略司令塔ダッシュボードに加え、全29ツール向けの A2UI v1.0（application/a2ui+json, a2ui://workforce/*）を提供。
+・地域・分野別の特定技能在留者数、受入れ見込数、人手不足の指標を比較
+・令和8年度の地域別最低賃金と公的な賃金相場を照合
+・時給、年間待機日数、目標利益率から、派遣の請求単価と開示マージン率を試算
+・地域別の公表データを使って、採用開始までのスケジュールを逆算
 
-プライバシー・安全性:
-• 全29ツールが読み取り専用（readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false）。
-• PII非収集・非保存、ステートレス POST /mcp ＋ 任意4時間揮発性セッション、日英・JISコード柔軟入力、ローカル NFKC PII ガードによる個人情報入力の自動拒否を実装。
+29の読み取り専用ツールと5つの画面（料金シミュレーター、市場マップ、地域比較、拠点候補、在留者統計）を提供します。結果には出典と推計の有無を表示します。コネクタへのサインインは不要です。都道府県や業種などの集計条件で利用し、個人情報の入力は避けてください。
 
---- [English Overview for Reviewers & Global Users] ---
-
-Japan Foreign Workforce Wage & Pricing Data is a read-only MCP server and interactive MCP Apps suite for analyzing Japan's Specified Skilled Worker (SSW) labor market, FY2026 statutory minimum wage compliance, and service/dispatch pricing economics across all 47 prefectures and 19 official SSW fields.
-
-Key Capabilities (29 Read-Only Tools & 5 Zero-CSP MCP App UIs):
-• Pricing & Statutory Margin Benchmarking: Simulate per-worker monthly unit economics, Labor Standards Act Art. 12/26 standby allowances, Worker Dispatch Act Art. 23(5) disclosed margin rates, target net-margin billing rate (B*), and client ROI.
-• FY2026 Minimum Wage & Wage Benchmarks: Cross-check FY2026 (Reiwa 8) regional minimum wages across all 47 prefectures against MHLW Basic Survey on Wage Structure data (through 2025, SSW avg 221,400 JPY/mo) with explicit minWageViolation flags.
-• 19-Field SSW Quota & Supply Intelligence: Track FY2024–2028 five-year acceptance targets (Jan 23, 2026 Cabinet Decision: 805,700 total across 19 fields) vs. ISA 2026-06-30 resident statistics, 2025 MAFF Agricultural Census, 2024 Agricultural Output, 11,900+ Registered Support Organizations, and KP2MI / JFT-Basic / ASAT supply trends.
-• Reverse-Schedule Recruitment Planning: Calculate milestone schedules across overseas LPK training, domestic visa transfer (no pre-approval work), and seasonal relay tracks using regional ISA bureau COE processing times.
-• 5 Self-Contained MCP App UIs (csp: {}) & A2UI v1.0: Pricing Simulator, 47-Prefecture Japan Cartogram Market Map, Gap Comparison Dashboard, Interactive Statistics Table, and Strategy Command Dashboard — 100% inline SVG/HTML with light & dark host theming and zero external network calls — plus declarative A2UI v1.0 (application/a2ui+json, a2ui://workforce/*) surfaces across all 29 tools.
-
-Privacy & Safety:
-• Strictly read-only (readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false on all 29 tools).
-• Zero PII collection, zero tracking, stateless POST /mcp + optional 4-hour ephemeral in-memory sessions, flexible bilingual EN/JA/JIS 01–47 input normalization, and a local NFKC PII guard that rejects passport, residence card, MyNumber, NIK, phone, and email inputs before execution.
+[EN] Japan Foreign Workforce Wage & Pricing Data is a read-only connector for comparing public workforce data across Japan’s 47 prefectures and 19 Specified Skilled Worker fields. Compare resident counts, intake targets and wages, or estimate dispatch billing rates and disclosed margins for planning. The 29 tools and five interactive views show sources and identify estimates. No connector sign-in is required. Use aggregate inputs and avoid personal information.
 ```
 
 ---
 
 ## 4. Screenshot Specifications (5 Images, >= 1000px Wide)
 
-Capture each screenshot at `>= 1000px` horizontal width, cropped strictly to the MCP client / MCP App rendered canvas (no OS title bars or desktop chrome):
+Use five PNG images at least 1,000 px wide, cropped to the rendered app response. Enter each numbered prompt separately in the portal. The walkthrough and hero video are available on the public documentation page.
 
 | # | UI Resource URI | Triggering Tool & Sample Input | Visual Elements to Capture |
 |---|---|---|---|
-| 1 | `ui://ssw-workforce-intel-mcp/pricing-simulator.html` | `intel_simulate_dispatch_unit_economics` (`prefecture: "茨城県"`, `hourlyRateYen: 1250`, `targetNetMarginRate: 0.18`) | FY2026 minimum wage compliance badge, wage benchmark comparison bar, stacked monthly cost breakdown, and Art. 23(5) disclosed margin rate card |
+| 1 | `ui://ssw-workforce-intel-mcp/pricing-simulator.html` | `intel_simulate_dispatch_unit_economics` (`prefecture: "茨城県"`, `cropTypes: ["レタス","キャベツ"]`, `hourlyRateYen: 1250`, `monthlyScheduledHours: 168`, `overtimeHoursMonthly: 20`, `expectedAnnualStandbyDays: 10`, `targetNetMarginRate: 0.18`) | FY2026 minimum wage compliance badge, wage benchmark comparison bar, stacked monthly cost breakdown, and Art. 23(5) disclosed margin rate card |
 | 2 | `ui://ssw-workforce-intel-mcp/market-map.html` | `intel_find_underserved_regions` (`industry: "農業"`) | Interactive 47-prefecture inline SVG Japan tile-map/cartogram with gap-score color scale and selected prefecture detail pane |
-| 3 | `ui://ssw-workforce-intel-mcp/gap-dashboard.html` | `intel_compare_prefectures` (`prefectures: ["茨城県","北海道","熊本県","長野県","千葉県"]`, `industry: "農業"`) | Ranked horizontal SVG bar chart comparing gap scores, SSW counts, and support org density |
+| 3 | `ui://ssw-workforce-intel-mcp/gap-dashboard.html` | `intel_compare_prefectures` (`prefectures: ["茨城県","北海道","熊本県","長野県","千葉県"]`, `industry: "農業"`, `metric: "gapScore"`) | Ranked horizontal SVG bar chart comparing gap scores, SSW counts, and support org density |
 | 4 | `ui://ssw-workforce-intel-mcp/intel-command.html` | `intel_find_branch_candidates_v2` (`industry: "農業"`, `topN: 10`) | 19-industry selector, KPI summary cards, 47-prefecture cartogram, and multi-axis branch ranking list |
 | 5 | `ui://ssw-workforce-intel-mcp/stats-table.html` | `intel_get_ssw_stats` (`industry: "農業"`) | Sortable 47-prefecture data table with official ISA 2026-06-30 counts and attribution footer |
+
+
+### Paired carousel prompts
+
+| Image | Japanese prompt for the form | English translation for review |
+|---|---|---|
+| [01-pricing-simulator.png](./assets/01-pricing-simulator.png) | 茨城県でレタス・キャベツの農業派遣単価を、時給1,250円、月168時間、月の残業20時間、年間待機10日、目標純利益率18%で試算してください。 | Estimate dispatch pricing for lettuce and cabbage in Ibaraki at ¥1,250 per hour, with 168 scheduled hours and 20 overtime hours per month, 10 standby days per year, and an 18% target net margin. |
+| [02-market-map.png](./assets/02-market-map.png) | 農業の人手不足と登録支援機関の状況を47都道府県の地図に示してください。 | Map agricultural labor shortages and registered support organization coverage across all 47 prefectures. |
+| [03-gap-dashboard.png](./assets/03-gap-dashboard.png) | 茨城県、北海道、熊本県、長野県、千葉県の農業の人手不足ギャップを、ギャップスコアで比較してください。 | Compare agricultural labor shortages in Ibaraki, Hokkaido, Kumamoto, Nagano, and Chiba by gap score. |
+| [04-intel-command.png](./assets/04-intel-command.png) | 農業の拠点候補を全国から上位10件示し、特定技能の受入れ見込数も表示してください。 | Show the top 10 regions for an agricultural staffing base and the Specified Skilled Worker intake target for agriculture. |
+| [05-stats-table.png](./assets/05-stats-table.png) | 農業分野の特定技能在留者数を47都道府県の表にまとめ、出典も表示してください。 | Tabulate Specified Skilled Worker resident counts in agriculture across all 47 prefectures and show the source. |
 
 ---
 
@@ -136,7 +130,7 @@ Capture each screenshot at `>= 1000px` horizontal width, cropped strictly to the
 ## 6. Hero Video, Claude Code & Claude API Copy-Paste Blocks
 
 ### Hero Video (`hero-video.mp4` & Walkthrough Videos)
-- **Hero Video File (Local Upload):** `docs/submission/assets/hero-video.mp4` (`1920×1080` 16:9, 30 fps, 20.0s, H.264 `yuv420p` `+faststart`, `< 2 MB`)
+- **Hero Video File (Public Documentation):** `docs/submission/assets/hero-video.mp4` (`1920×1080` 16:9, 30 fps, 20.0s, H.264 `yuv420p` `+faststart`, `< 2 MB`)
 - **Hero Video HTTPS URL:** `https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/assets/hero-video.mp4`
 - **Walkthrough MP4 / WebM URLs:**
   - `https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/assets/workforce-walkthrough.mp4`
