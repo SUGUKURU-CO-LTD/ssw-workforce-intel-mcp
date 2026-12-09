@@ -38,6 +38,7 @@
     .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin:1rem 0}
     .copy-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--pre-bg);color:var(--pre-fg);border-radius:10px;padding:10px 12px;margin:.45rem 0 .85rem}
     .copy-row code{background:transparent;color:inherit;padding:0;flex:1;min-width:0;font-size:.88rem}
+    .prompt-row p{flex:1 1 20rem;margin:0;min-width:0}
     .copyable{position:relative;margin:.45rem 0 .95rem}
     .copyable pre{margin:0;background:var(--pre-bg);color:var(--pre-fg);border-radius:10px;padding:14px 96px 14px 14px;overflow-x:auto;font:13.5px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace}
     .copyable pre code{background:transparent;color:inherit;padding:0;overflow-wrap:normal;font-size:inherit}
@@ -111,6 +112,19 @@
           <svg class="icon-copy" width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="5" y="5" width="9" height="9" rx="1.5" stroke="currentColor" stroke-width="1.5"/><path d="M11 3.5V2.5A1.5 1.5 0 0 0 9.5 1H2.5A1.5 1.5 0 0 0 1 2.5v7A1.5 1.5 0 0 0 2.5 11h1" stroke="currentColor" stroke-width="1.5"/></svg>
           <svg class="icon-check" width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
           <span>Copy</span>
+        </button>
+        <span class="tip" role="status"></span>
+      </span>
+    </div>
+    <h3>最初に試す質問</h3>
+    <p>接続後、この質問をチャットに貼り付けてください。</p>
+    <div class="copy-row prompt-row">
+      <p id="first-prompt">茨城県でレタス・キャベツの農業派遣単価を、時給1,250円、月168時間、月の残業20時間、年間待機10日、目標純利益率18%で試算してください。</p>
+      <span class="copy">
+        <button type="button" class="copy-button" command="--copy" commandfor="first-prompt" aria-label="質問をコピー">
+          <svg class="icon-copy" width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="5" y="5" width="9" height="9" rx="1.5" stroke="currentColor" stroke-width="1.5"/><path d="M11 3.5V2.5A1.5 1.5 0 0 0 9.5 1H2.5A1.5 1.5 0 0 0 1 2.5v7A1.5 1.5 0 0 0 2.5 11h1" stroke="currentColor" stroke-width="1.5"/></svg>
+          <svg class="icon-check" width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>質問をコピー</span>
         </button>
         <span class="tip" role="status"></span>
       </span>
@@ -357,7 +371,9 @@ response = client.beta.messages.create(
     clearTimeout(timers.get(button));
     button.removeAttribute('data-copied');
     button.removeAttribute('data-failed');
-    let message = ok ? 'Copied' : 'Copy failed';
+    const japanese = button.getAttribute('commandfor') === 'first-prompt';
+    const messages = japanese ? ['コピーしました', 'コピーできませんでした'] : ['Copied', 'Copy failed'];
+    let message = messages[ok ? 0 : 1];
     if (message === lastMessage) message += '\u00A0';
     lastMessage = message;
     if (tip) tip.textContent = '';
