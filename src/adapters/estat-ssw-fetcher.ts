@@ -242,7 +242,7 @@ export class EStatSswFetcher implements DataFetcher {
   }
 
   async fetchSswStats(params: {
-    industry: string;
+    industry?: string | undefined;
     prefecture?: string | undefined;
   }): Promise<SswStatsRow[]> {
     try {
@@ -284,7 +284,7 @@ export class EStatSswFetcher implements DataFetcher {
       freshnessTracker.recordFetch("estatSsw");
 
       return rows.filter((r) => {
-        if (r.industry !== params.industry) return false;
+        if (params.industry && r.industry !== params.industry) return false;
         if (params.prefecture && r.prefecture !== params.prefecture) return false;
         return true;
       });

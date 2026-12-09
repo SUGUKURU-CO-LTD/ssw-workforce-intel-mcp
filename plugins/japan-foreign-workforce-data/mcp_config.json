@@ -1,7 +1,14 @@
 {
   "mcpServers": {
     "japan-foreign-workforce-data": {
-      "url": "https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/mcp"
+      "serverUrl": "https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/mcp",
+      "tools": {
+        "intel_get_ssw_stats": { "eager": true },
+        "intel_get_quota_status": { "eager": true },
+        "intel_get_regional_dashboard": { "eager": true },
+        "intel_get_minimum_wage_premium": { "eager": true },
+        "intel_simulate_dispatch_unit_economics": { "eager": true }
+      }
     }
   }
 }

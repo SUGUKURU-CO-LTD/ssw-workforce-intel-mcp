@@ -6,9 +6,19 @@
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
+  "bin": {
+    "japan-foreign-workforce-data": "./dist/cli.js"
+  },
+  "mcpName": "io.github.SUGUKURU-CO-LTD/japan-foreign-workforce-data",
   "files": [
-    "dist",
-    "data",
+    "dist/**",
+    "!dist/data/sending-orgs/sugukuru-contracts.json",
+    "!dist/data/submission/0*.png",
+    "!dist/data/submission/*.webm",
+    "!dist/data/submission/app-icon.png",
+    "data/**",
+    "server.json",
+    "README.md",
     "package.json"
   ],
   "scripts": {

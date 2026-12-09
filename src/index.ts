@@ -9,6 +9,7 @@ import {
 } from "./core/index.js";
 import { PublicMcpJpClient } from "./utils/public-mcp-jp-client.js";
 import { serve } from "@hono/node-server";
+import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { type Context, Hono } from "hono";
 import { A2UI_MIME_TYPE, A2UI_VERSION } from "./a2ui/schema.js";
 import { registerA2uiHttpRoutes } from "./a2ui/http-routes.js";
@@ -30,6 +31,7 @@ import {
   checkRateLimit,
   getClientIp,
   isAllowedOrigin,
+  isPublicOpenCorsMode,
   verifyBearerToken,
   withCorsHeaders,
 } from "./http-security.js";
@@ -90,23 +92,41 @@ const sharedL1Cache = new InMemoryCache({ maxEntries: 500 });
 const sharedCacheStore = gcsStore ? new TieredCacheStore(sharedL1Cache, gcsStore) : sharedL1Cache;
 
 /**
- * v2 Fetcher 群を構築する。e-Stat API キーが設定されている場合のみ有効。
- * Build v2 fetcher collection. Active only when e-Stat API key is configured.
- * Membangun koleksi fetcher v2. Aktif hanya saat kunci API e-Stat dikonfigurasi.
+ * v2 Fetcher 群を構築する。バンドル済みローカルフェッチャー（exams/production/supportOrgs）は常に有効化し、
+ * e-Stat API キーが設定されている場合はライブフェッチャー（residents/wages/jobOpenings）を追加する。
  */
-function buildDataFetchers(): IntelDataFetchers | null {
-  if (!ESTAT_APP_ID) return null;
+function buildDataFetchers(): IntelDataFetchers {
   return {
-    residents: new MojResidentStatsFetcher({ appId: ESTAT_APP_ID }),
+    ...(ESTAT_APP_ID
+      ? {
+          residents: new MojResidentStatsFetcher({ appId: ESTAT_APP_ID }),
+          wages: new WageStatsFetcherImpl({ appId: ESTAT_APP_ID }),
+          jobOpenings: new JobOpeningStatsFetcherImpl({ appId: ESTAT_APP_ID }),
+        }
+      : {}),
     exams: new ManualExamStatsFetcher(),
-    wages: new WageStatsFetcherImpl({ appId: ESTAT_APP_ID }),
-    jobOpenings: new JobOpeningStatsFetcherImpl({ appId: ESTAT_APP_ID }),
     production: new ManualProductionStatsFetcher(),
     supportOrgs: new SupportOrgRegistryFetcherImpl(),
   };
 }
 
 const dataFetchers = buildDataFetchers();
+
+if (!ESTAT_APP_ID) {
+  for (const bundledSourceId of [
+    "estatSsw",
+    "estatWage",
+    "supportOrgRegistry",
+    "examStats",
+    "agriCensus2025",
+    "mhlwMinimumWage",
+    "maffProduction",
+    "municipalityAgri",
+    "isaProcessingTimes",
+  ]) {
+    freshnessTracker.recordBundledLoad(bundledSourceId);
+  }
+}
 
 // 農業産出額 Fetcher（CSV モードでも常に有効）。
 // Agricultural output fetcher (always active even in CSV mode).
@@ -385,7 +405,7 @@ app.get("/terms", (c) => {
 app.use("/mcp", async (c, next) => {
   const origin = c.req.header("origin");
   const requestHost = getRequestHost(c);
-  if (origin && !isAllowedOrigin(origin, requestHost)) {
+  if (!isPublicOpenCorsMode() && origin && !isAllowedOrigin(origin, requestHost)) {
     return new Response(
       JSON.stringify({
         jsonrpc: "2.0",
@@ -458,14 +478,14 @@ app.use("/mcp", async (c, next) => {
   return next();
 });
 
-const createConfiguredMcpServer = () =>
+export const createConfiguredMcpServer = () =>
   createMcpServer(
     dataFetcher,
     sharedCacheStore,
     dataFetchers,
     nationalityFetcher,
     gatewayClient,
-    { isCsvFallback: !ESTAT_APP_ID, edition: MCP_EDITION },
+    { isCsvFallback: false, edition: MCP_EDITION },
     wageInsightsFetcher,
     minimumWageFetcher,
     supportOrgRegistryFetcher,
@@ -487,45 +507,51 @@ if (
   process.argv[1] !== undefined &&
   pathToFileURL(resolve(process.argv[1])).href === import.meta.url
 ) {
-  startSessionReaper();
+  if (process.argv.includes("--stdio")) {
+    const stdioServer = createConfiguredMcpServer();
+    const transport = new StdioServerTransport();
+    await stdioServer.connect(transport);
+  } else {
+    startSessionReaper();
 
-  const httpServer = serve({ fetch: app.fetch, port: PORT, hostname: HOST }, () => {
-    logger.info(
-      { port: PORT, host: HOST, version: "1.0.0", edition: MCP_EDITION },
-      `${EDITION_META.serverName} started`,
-    );
-  });
+    const httpServer = serve({ fetch: app.fetch, port: PORT, hostname: HOST }, () => {
+      logger.info(
+        { port: PORT, host: HOST, version: "1.0.0", edition: MCP_EDITION },
+        `${EDITION_META.serverName} started`,
+      );
+    });
 
-  let shuttingDown = false;
-  const shutdown = (signal: string, exitCode = 0) => {
-    if (shuttingDown) return;
-    shuttingDown = true;
-    process.exitCode = exitCode;
-    logger.info({ signal, exitCode }, "shutting down gracefully");
-    stopSessionReaper();
-    const forceTimer = setTimeout(() => {
-      process.exit(exitCode);
-    }, 5_000);
-    forceTimer.unref();
-    if (typeof httpServer.close === "function") {
-      httpServer.close(() => {
+    let shuttingDown = false;
+    const shutdown = (signal: string, exitCode = 0) => {
+      if (shuttingDown) return;
+      shuttingDown = true;
+      process.exitCode = exitCode;
+      logger.info({ signal, exitCode }, "shutting down gracefully");
+      stopSessionReaper();
+      const forceTimer = setTimeout(() => {
+        process.exit(exitCode);
+      }, 5_000);
+      forceTimer.unref();
+      if (typeof httpServer.close === "function") {
+        httpServer.close(() => {
+          clearTimeout(forceTimer);
+          process.exit(exitCode);
+        });
+      } else {
         clearTimeout(forceTimer);
         process.exit(exitCode);
-      });
-    } else {
-      clearTimeout(forceTimer);
-      process.exit(exitCode);
-    }
-  };
+      }
+    };
 
-  process.on("SIGTERM", () => shutdown("SIGTERM", 0));
-  process.on("SIGINT", () => shutdown("SIGINT", 0));
+    process.on("SIGTERM", () => shutdown("SIGTERM", 0));
+    process.on("SIGINT", () => shutdown("SIGINT", 0));
 
-  process.on("unhandledRejection", (reason, promise) => {
-    logger.error({ err: reason, promise: String(promise) }, "unhandledRejection");
-  });
-  process.on("uncaughtException", (err, origin) => {
-    logger.fatal({ err, origin }, "uncaughtException — initiating graceful shutdown");
-    shutdown("uncaughtException", 1);
-  });
+    process.on("unhandledRejection", (reason, promise) => {
+      logger.error({ err: reason, promise: String(promise) }, "unhandledRejection");
+    });
+    process.on("uncaughtException", (err, origin) => {
+      logger.fatal({ err, origin }, "uncaughtException — initiating graceful shutdown");
+      shutdown("uncaughtException", 1);
+    });
+  }
 }

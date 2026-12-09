@@ -2,7 +2,7 @@
  * intel_simulate_dispatch_unit_economics — 特定技能（農業）派遣の単価・粗利・休業手当・最賃・農家ROIシミュレーター。
  */
 
-import type { IntelEngine } from "../core/index.js";
+import { type IntelEngine, normalizePrefecture } from "../core/index.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { MinimumWageBundledCsvFetcher } from "../adapters/minimum-wage-bundled-csv-fetcher.js";
 import { UI_URIS } from "../mcp-server.js";
@@ -34,9 +34,10 @@ export function registerSimulateDispatchUnitEconomics(
 
   registerStandardTool(server, {
     name: "intel_simulate_dispatch_unit_economics",
-    title: "派遣・サービス単価・ユニットエコノミクス シミュレーター",
+    title: "派遣単価・ユニットエコノミクス試算 / Unit Economics & Margin Simulator",
     description:
-      "派遣・特定技能人材の1名あたり月次収支（稼働率・休業手当・社保/有給・社宅/送迎/支援費・初期費用償却）、労働者派遣法第23条第5項マージン率、目標純利益率からの推奨請求単価 B*、令和8年度地域別最低賃金違反チェック、受入先ROIを算出する。",
+      "派遣・特定技能人材の1名あたり月次収支・休業手当・派遣法第23条第5項マージン率・推奨請求単価 B*・令和8年度最賃違反チェック・受入先ROIを算出する。" +
+      " Simulate monthly dispatch unit economics, statutory margin, and FY2026 minimum wage compliance.",
     inputSchema: SimulateDispatchUnitEconomicsInputSchema,
     outputSchema: SimulateDispatchUnitEconomicsOutputSchema,
     annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
@@ -51,8 +52,16 @@ export function registerSimulateDispatchUnitEconomics(
       expectedAnnualStandbyDays: args.expectedAnnualStandbyDays,
     }),
     handler: async (args) => {
+      const prefNorm = normalizePrefecture(args.prefecture);
+      if (!prefNorm.ok) {
+        return {
+          isError: true as const,
+          error: `${prefNorm.error} 候補例: ${prefNorm.candidates.slice(0, 10).join("、")}…`,
+        };
+      }
+      const prefecture = prefNorm.value;
+
       const {
-        prefecture,
         municipality,
         cropTypes,
         hourlyRateYen: W,

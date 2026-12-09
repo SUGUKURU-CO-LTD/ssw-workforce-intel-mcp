@@ -107,7 +107,7 @@ describe("intel_find_business_opportunities", () => {
     expect(result.structuredContent!.opportunities.length).toBeGreaterThan(0);
   });
 
-  it("degraded mode: ゲートウェイなしで空の機会を返す", async () => {
+  it("degraded mode: ゲートウェイなしでも令和8年度公式補助金カタログから代替機会を生成する", async () => {
     const engine = createFakeEngine();
     const server = createFakeServer();
     registerFindBusinessOpportunities(
@@ -118,11 +118,18 @@ describe("intel_find_business_opportunities", () => {
 
     const result = (await server.call("intel_find_business_opportunities", {
       industry: "農業",
-    })) as { structuredContent?: { opportunities: unknown[]; confidence: { overall: string } } };
+    })) as {
+      structuredContent?: {
+        opportunities: Array<{ type: string; title: string }>;
+        degraded: boolean;
+        confidence: { overall: string };
+      };
+    };
 
     expect(result.structuredContent).toBeDefined();
-    expect(result.structuredContent!.opportunities).toEqual([]);
-    expect(result.structuredContent!.confidence.overall).toBe("missing");
+    expect(result.structuredContent!.opportunities.length).toBeGreaterThan(0);
+    expect(result.structuredContent!.degraded).toBe(true);
+    expect(result.structuredContent!.confidence.overall).toBe("mixed");
   });
 
   it("ゲートウェイ失敗時も gracefully にフォールバックする", async () => {

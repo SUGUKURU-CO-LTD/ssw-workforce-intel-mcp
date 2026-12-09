@@ -29,6 +29,7 @@ const FORBIDDEN_PATTERNS = [
   "ヨファ",
   "吉原",
   "ラジュ",
+  "ロンボク",
 ] as const;
 
 const EXPECTED_PUBLIC_PROMPTS = [
@@ -312,14 +313,18 @@ async function main(): Promise<void> {
     return parseSseOrJson(await res.text(), res.headers.get("content-type"));
   }
 
-  // 4. Verify all 29 tools: title, readOnlyHint, destructiveHint, zero leaks in metadata/schemas
+  // 4. Verify all 29 tools: title, readOnlyHint, destructiveHint, openWorldHint, size, zero leaks
   const toolsResp = (await mcpCall("tools/list", {}, 2)) as {
     result?: {
       tools?: Array<{
         name: string;
         title?: string;
         description?: string;
-        annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean };
+        annotations?: {
+          readOnlyHint?: boolean;
+          destructiveHint?: boolean;
+          openWorldHint?: boolean;
+        };
       }>;
     };
   };
@@ -329,16 +334,26 @@ async function main(): Promise<void> {
       !t.title ||
       t.title.trim().length === 0 ||
       t.annotations?.readOnlyHint !== true ||
-      t.annotations?.destructiveHint !== false,
+      t.annotations?.destructiveHint !== false ||
+      t.annotations?.openWorldHint !== false,
   );
   record(
     "Tools",
-    "All 29 tools have non-empty title, readOnlyHint=true, destructiveHint=false",
+    "All 29 tools have non-empty title, readOnlyHint=true, destructiveHint=false, openWorldHint=false",
     tools.length === 29 && missingAnnotations.length === 0,
     `count=${tools.length}, invalid=${missingAnnotations.map((t) => t.name).join(",") || "none"}`,
   );
 
-  const toolsMetaLeaks = findForbiddenMatches(JSON.stringify(tools));
+  const toolsJson = JSON.stringify(tools);
+  const toolsBytes = Buffer.byteLength(toolsJson, "utf-8");
+  record(
+    "Tools",
+    "tools/list payload size is compact (< 65,536 bytes)",
+    toolsBytes < 65_536,
+    `bytes=${toolsBytes}`,
+  );
+
+  const toolsMetaLeaks = findForbiddenMatches(toolsJson);
   record(
     "Tools",
     "Zero proprietary/internal strings in tools/list names, titles, descriptions, schemas",

@@ -11,6 +11,7 @@ import {
   calculateBranchScoresV2,
   computeBranchScoreV3,
   getPrefecturePopulation,
+  normalizeIndustry,
   SSW_INDUSTRY_BY_NAME_JA,
 } from "../core/index.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -30,18 +31,10 @@ import {
 
 const INPUT_SCHEMA = z
   .object({
-    industry: z.string().min(1).describe("対象分野 / Target industry / Bidang target"),
-    topN: z.number().int().min(1).max(47).default(10).describe("上位件数 / Top N / N teratas"),
-    minScore: z
-      .number()
-      .min(0)
-      .max(100)
-      .default(30)
-      .describe("最低スコア閾値 / Min score threshold"),
-    municipality: z
-      .string()
-      .optional()
-      .describe("対象市区町村（指定時は v3 投資判断軸を使用） / Target municipality (optional)"),
+    industry: z.string().min(1).describe("対象分野 / Target industry"),
+    topN: z.number().int().min(1).max(47).default(10).describe("上位件数 / Top N"),
+    minScore: z.number().min(0).max(100).default(30).describe("最低スコア閾値 / Min score"),
+    municipality: z.string().optional().describe("対象市区町村（任意） / Target municipality"),
   })
   .strict();
 
@@ -65,12 +58,14 @@ export function registerFindBranchCandidatesV2(
   const isPublic = edition === "public";
   registerStandardTool(server, {
     name: "intel_find_branch_candidates_v2",
-    title: "支部候補戦略スコア（v2 / v3）",
+    title: isPublic
+      ? "拠点・進出候補 戦略スコア / Strategic Regional Entry Score"
+      : "支部候補戦略スコア（v2 / v3） / Branch Strategic Score (v2 / v3)",
     description: isPublic
-      ? "支部候補スコア v2（7軸融合）および市町村投資判断軸（v3）による戦略地域分析。" +
-        " 生産高（MAFF令和6年）・国勢調査人口・19分野受入枠・試験統計・最低賃金・入管審査日数を統合。"
-      : "支部候補スコア v2（7軸融合）および市町村・スグクル投資軸（v3）による戦略地域分析。" +
-        " 生産高（MAFF令和6年）・国勢調査人口・19分野受入枠・試験統計・最低賃金・入管審査日数を統合。",
+      ? "7軸融合スコア（生産高・人口・19分野受入枠・試験統計・最低賃金・入管審査日数）および市町村軸で進出候補地域を分析する。" +
+        " Multi-axis strategic regional scoring integrating 2024 output, 2025 census, quotas, wages, and ISA review days."
+      : "7軸融合スコア（v2）および市町村・スグクル投資軸（v3）による戦略地域分析。" +
+        " Multi-axis branch scoring integrating output, census, quotas, exams, wages, and ISA review days.",
     inputSchema: INPUT_SCHEMA,
     outputSchema: OUTPUT_SCHEMA,
     annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
@@ -86,7 +81,15 @@ export function registerFindBranchCandidatesV2(
       ...(args.municipality ? { municipality: args.municipality } : {}),
     }),
     handler: async (args) => {
-      const { industry, topN, minScore, municipality } = args;
+      const indNorm = normalizeIndustry(args.industry);
+      if (!indNorm.ok) {
+        return {
+          isError: true as const,
+          error: { message: indNorm.error, candidates: indNorm.candidates },
+        };
+      }
+      const industry = indNorm.value;
+      const { topN, minScore, municipality } = args;
 
       const [sswStats, , supportOrgStats] = await Promise.all([
         engine.getSswStats({ industry }),
@@ -116,7 +119,7 @@ export function registerFindBranchCandidatesV2(
       let hasExamData = false;
       let hasProductionData = false;
 
-      if (engine.dataFetchers) {
+      if (engine.dataFetchers?.jobOpenings) {
         try {
           const jobData = await engine.dataFetchers.jobOpenings.fetch({ industry });
           for (const row of jobData.rows) {
@@ -132,7 +135,9 @@ export function registerFindBranchCandidatesV2(
         } catch {
           /* fallback */
         }
+      }
 
+      if (engine.dataFetchers?.wages) {
         try {
           const wageData = await engine.dataFetchers.wages.fetch({ industry });
           for (const row of wageData.rows) {

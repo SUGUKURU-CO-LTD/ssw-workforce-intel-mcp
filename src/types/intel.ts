@@ -18,16 +18,15 @@ import { z } from "zod";
  * Skema atribusi sumber data.
  */
 export const IntelAttributionSchema = z.object({
-  sourceId: z.string().optional().describe("データソース ID / Data source ID / ID sumber data"),
-  source: z.string().min(1).describe("データソース名 / Data source name / Nama sumber data"),
-  sourceUrl: z.string().url().optional().describe("ソース URL / Source URL / URL sumber"),
-  license: z.string().optional().describe("ライセンス / License / Lisensi"),
+  sourceId: z.string().optional(),
+  source: z.string().min(1),
+  sourceUrl: z.string().url().optional(),
+  license: z.string().optional(),
   asOf: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
-    .optional()
-    .describe("データ基準日 / Data reference date / Tanggal referensi data"),
-  note: z.string().optional().describe("注記 / Note / Catatan"),
+    .optional(),
+  note: z.string().optional(),
 });
 export type IntelAttribution = z.infer<typeof IntelAttributionSchema>;
 
@@ -79,37 +78,33 @@ export type SswStatsRow = z.infer<typeof SswStatsRowSchema>;
  */
 export const GetSswStatsInputSchema = z
   .object({
-    industry: z.string().min(1).describe("対象分野 / Target industry / Bidang target"),
+    industry: z
+      .string()
+      .min(1)
+      .optional()
+      .describe("対象分野（省略時は全19分野集計） / Target industry (all 19 if omitted)"),
     prefecture: z
       .string()
       .optional()
-      .describe(
-        "都道府県（省略時は全国） / Prefecture (all if omitted) / Prefektur (semua jika dihilangkan)",
-      ),
+      .describe("都道府県（省略時は全国） / Prefecture (all if omitted)"),
     asOf: z
       .string()
       .regex(/^\d{4}-\d{2}-\d{2}$/)
       .optional()
-      .describe("基準日（省略時は最新） / Reference date / Tanggal referensi"),
+      .describe("基準日 / Reference date (YYYY-MM-DD)"),
   })
   .strict();
 export type GetSswStatsInput = z.infer<typeof GetSswStatsInputSchema>;
 
 /**
  * intel_get_ssw_stats の出力スキーマ。
- * Output schema for intel_get_ssw_stats tool.
- * Skema output untuk tool intel_get_ssw_stats.
  */
 export const GetSswStatsOutputSchema = z.object({
   rows: z.array(SswStatsRowSchema),
   source: z.string(),
   fetchedAt: z.string(),
-  attribution: IntelAttributionSchema.optional().describe(
-    "データ帰属情報 / Data attribution / Atribusi data",
-  ),
-  confidence: ConfidenceSchema.optional().describe(
-    "データ信頼度 / Data confidence / Kepercayaan data",
-  ),
+  attribution: IntelAttributionSchema.optional(),
+  confidence: ConfidenceSchema.optional(),
   degraded: z.boolean().optional(),
   degradedReasons: z.array(z.string()).optional(),
 });
@@ -141,29 +136,23 @@ export type UnderservedRegion = z.infer<typeof UnderservedRegionSchema>;
  */
 export const FindUnderservedRegionsInputSchema = z
   .object({
-    industry: z.string().min(1).describe("対象分野 / Target industry / Bidang target"),
+    industry: z.string().min(1).describe("対象分野 / Target industry"),
     prefecture: z
       .string()
       .optional()
-      .describe("絞り込み都道府県（省略時は全国） / Filter prefecture / Filter prefektur"),
+      .describe("都道府県（省略時は全国） / Prefecture (all if omitted)"),
   })
   .strict();
 export type FindUnderservedRegionsInput = z.infer<typeof FindUnderservedRegionsInputSchema>;
 
 /**
  * intel_find_underserved_regions の出力スキーマ。
- * Output schema for intel_find_underserved_regions tool.
- * Skema output untuk tool intel_find_underserved_regions.
  */
 export const FindUnderservedRegionsOutputSchema = z.object({
   regions: z.array(UnderservedRegionSchema),
   asOf: z.string(),
-  attribution: IntelAttributionSchema.optional().describe(
-    "データ帰属情報 / Data attribution / Atribusi data",
-  ),
-  confidence: ConfidenceSchema.optional().describe(
-    "データ信頼度 / Data confidence / Kepercayaan data",
-  ),
+  attribution: IntelAttributionSchema.optional(),
+  confidence: ConfidenceSchema.optional(),
   degraded: z.boolean().optional(),
   degradedReasons: z.array(z.string()).optional(),
 });
@@ -180,18 +169,16 @@ export type FindUnderservedRegionsOutput = z.infer<typeof FindUnderservedRegions
  */
 export const ComparePrefecturesInputSchema = z
   .object({
-    industry: z.string().min(1).describe("対象分野 / Target industry / Bidang target"),
+    industry: z.string().min(1).describe("対象分野 / Target industry"),
     prefectures: z
       .array(z.string().min(1))
       .min(2)
       .max(10)
-      .describe(
-        "比較する都道府県リスト（2〜10） / List of prefectures to compare (2-10) / Daftar prefektur yang dibandingkan (2-10)",
-      ),
+      .describe("比較する都道府県（2〜10） / Prefectures to compare (2-10)"),
     metric: z
       .enum(["gapScore", "sswCount", "laborGap", "supportOrgDensity"])
       .default("gapScore")
-      .describe("比較指標 / Comparison metric / Metrik perbandingan"),
+      .describe("比較指標 / Comparison metric"),
   })
   .strict();
 export type ComparePrefecturesInput = z.infer<typeof ComparePrefecturesInputSchema>;
@@ -207,8 +194,6 @@ export type PrefectureComparisonRow = z.infer<typeof PrefectureComparisonRowSche
 
 /**
  * intel_compare_prefectures の出力スキーマ。
- * Output schema for intel_compare_prefectures tool.
- * Skema output untuk tool intel_compare_prefectures.
  */
 export const ComparePrefecturesOutputSchema = z.object({
   industry: z.string(),
@@ -216,9 +201,7 @@ export const ComparePrefecturesOutputSchema = z.object({
   rows: z.array(PrefectureComparisonRowSchema),
   asOf: z.string(),
   attribution: IntelAttributionSchema.optional(),
-  confidence: ConfidenceSchema.optional().describe(
-    "データ信頼度 / Data confidence / Kepercayaan data",
-  ),
+  confidence: ConfidenceSchema.optional(),
   degraded: z.boolean().optional(),
   degradedReasons: z.array(z.string()).optional(),
 });
@@ -235,25 +218,13 @@ export type ComparePrefecturesOutput = z.infer<typeof ComparePrefecturesOutputSc
  */
 export const GetIndustryGrowthInputSchema = z
   .object({
-    industry: z.string().min(1).describe("対象分野 / Target industry / Bidang target"),
+    industry: z.string().min(1).describe("対象分野 / Target industry"),
     prefecture: z
       .string()
       .optional()
-      .describe("都道府県（省略時は全国） / Prefecture (all if omitted) / Prefektur"),
-    fromYear: z
-      .number()
-      .int()
-      .min(2019)
-      .max(2030)
-      .optional()
-      .describe("開始年（省略時は 3 年前） / Start year / Tahun mulai"),
-    toYear: z
-      .number()
-      .int()
-      .min(2019)
-      .max(2030)
-      .optional()
-      .describe("終了年（省略時は最新） / End year / Tahun akhir"),
+      .describe("都道府県（省略時は全国） / Prefecture (all if omitted)"),
+    fromYear: z.number().int().min(2019).max(2030).optional().describe("開始年 / Start year"),
+    toYear: z.number().int().min(2019).max(2030).optional().describe("終了年 / End year"),
   })
   .strict();
 export type GetIndustryGrowthInput = z.infer<typeof GetIndustryGrowthInputSchema>;
@@ -262,26 +233,22 @@ export type GetIndustryGrowthInput = z.infer<typeof GetIndustryGrowthInputSchema
 export const IndustryGrowthRowSchema = z.object({
   year: z.number().int(),
   sswCount: z.number().int().nonnegative(),
-  yoyGrowthRate: z.number().nullable().describe("前年比成長率（初年度は null）"),
+  yoyGrowthRate: z.number().nullable(),
 });
 export type IndustryGrowthRow = z.infer<typeof IndustryGrowthRowSchema>;
 
 /**
  * intel_get_industry_growth の出力スキーマ。
- * Output schema for intel_get_industry_growth tool.
- * Skema output untuk tool intel_get_industry_growth.
  */
 export const GetIndustryGrowthOutputSchema = z.object({
   industry: z.string(),
   prefecture: z.string().nullable(),
   rows: z.array(IndustryGrowthRowSchema),
-  cagr: z.number().nullable().describe("期間内 CAGR / CAGR over period / CAGR selama periode"),
+  cagr: z.number().nullable(),
   availableYears: z.array(z.number().int()).optional(),
   insufficientHistory: z.boolean().optional(),
   attribution: IntelAttributionSchema.optional(),
-  confidence: ConfidenceSchema.optional().describe(
-    "データ信頼度 / Data confidence / Kepercayaan data",
-  ),
+  confidence: ConfidenceSchema.optional(),
   degraded: z.boolean().optional(),
   degradedReasons: z.array(z.string()).optional(),
 });
@@ -298,22 +265,9 @@ export type GetIndustryGrowthOutput = z.infer<typeof GetIndustryGrowthOutputSche
  */
 export const RecommendTargetRegionsInputSchema = z
   .object({
-    industry: z.string().min(1).describe("対象分野 / Target industry / Bidang target"),
-    topN: z
-      .number()
-      .int()
-      .min(1)
-      .max(47)
-      .default(5)
-      .describe(
-        "上位 N 件（デフォルト 5） / Top N results (default 5) / N hasil teratas (default 5)",
-      ),
-    minGapScore: z
-      .number()
-      .min(0)
-      .max(100)
-      .default(50)
-      .describe("最低ギャップスコア閾値 / Minimum gap score threshold / Ambang skor gap minimum"),
+    industry: z.string().min(1).describe("対象分野 / Target industry"),
+    topN: z.number().int().min(1).max(47).default(5).describe("上位件数 / Top N"),
+    minGapScore: z.number().min(0).max(100).default(50).describe("最低ギャップスコア / Min gap score"),
   })
   .strict();
 export type RecommendTargetRegionsInput = z.infer<typeof RecommendTargetRegionsInputSchema>;
@@ -330,17 +284,13 @@ export type TargetRegionRow = z.infer<typeof TargetRegionRowSchema>;
 
 /**
  * intel_recommend_target_regions の出力スキーマ。
- * Output schema for intel_recommend_target_regions tool.
- * Skema output untuk tool intel_recommend_target_regions.
  */
 export const RecommendTargetRegionsOutputSchema = z.object({
   industry: z.string(),
   recommendations: z.array(TargetRegionRowSchema),
   generatedAt: z.string(),
   attribution: IntelAttributionSchema.optional(),
-  confidence: ConfidenceSchema.optional().describe(
-    "データ信頼度 / Data confidence / Kepercayaan data",
-  ),
+  confidence: ConfidenceSchema.optional(),
   degraded: z.boolean().optional(),
   degradedReasons: z.array(z.string()).optional(),
 });
@@ -357,11 +307,15 @@ export type RecommendTargetRegionsOutput = z.infer<typeof RecommendTargetRegions
  */
 export const GetCompetitionDensityInputSchema = z
   .object({
-    industry: z.string().min(1).describe("対象分野 / Target industry / Bidang target"),
+    industry: z
+      .string()
+      .min(1)
+      .optional()
+      .describe("対象分野（省略時は全分野合計） / Target industry (all industries if omitted)"),
     prefecture: z
       .string()
       .optional()
-      .describe("都道府県（省略時は全国） / Prefecture (all if omitted) / Prefektur"),
+      .describe("都道府県（省略時は全国） / Prefecture (all if omitted)"),
   })
   .strict();
 export type GetCompetitionDensityInput = z.infer<typeof GetCompetitionDensityInputSchema>;
@@ -369,14 +323,7 @@ export type GetCompetitionDensityInput = z.infer<typeof GetCompetitionDensityInp
 /** 1 都道府県の競合密度行 */
 export const CompetitionDensityRowSchema = z.object({
   prefecture: z.string().min(1),
-  dispatchCompaniesActual: z
-    .number()
-    .int()
-    .nonnegative()
-    .nullable()
-    .describe(
-      "派遣会社実数（法人番号 API 未接続時は null） / Actual dispatch companies (null if Corporate Number API unavailable)",
-    ),
+  dispatchCompaniesActual: z.number().int().nonnegative().nullable(),
   supportOrgsCount: z.number().int().nonnegative(),
   sswCountPerOrg: z.number().nullable(),
   densityLevel: z.enum(["undersupplied", "low", "medium", "high", "saturated"]),
@@ -385,17 +332,13 @@ export type CompetitionDensityRow = z.infer<typeof CompetitionDensityRowSchema>;
 
 /**
  * intel_get_competition_density の出力スキーマ。
- * Output schema for intel_get_competition_density tool.
- * Skema output untuk tool intel_get_competition_density.
  */
 export const GetCompetitionDensityOutputSchema = z.object({
   industry: z.string(),
   rows: z.array(CompetitionDensityRowSchema),
   asOf: z.string(),
   attribution: IntelAttributionSchema.optional(),
-  confidence: ConfidenceSchema.optional().describe(
-    "データ信頼度 / Data confidence / Kepercayaan data",
-  ),
+  confidence: ConfidenceSchema.optional(),
   degraded: z.boolean().optional(),
   degradedReasons: z.array(z.string()).optional(),
 });
@@ -418,15 +361,11 @@ export const GetQuotaStatusInputSchema = z
     industry: z
       .string()
       .optional()
-      .describe(
-        "分野名（省略時は全 19 分野） / Industry name (all 19 if omitted) / Nama industri (semua 19 jika dihilangkan)",
-      ),
+      .describe("分野名（省略時は全 19 分野） / Industry (all 19 if omitted)"),
     includeNew2024: z
       .boolean()
       .default(true)
-      .describe(
-        "令和 6 年追加 4 分野を含む / Include 4 new FY2024 industries / Sertakan 4 industri baru TA2024",
-      ),
+      .describe("R6追加4分野を含む / Include 4 FY2024 industries"),
   })
   .strict();
 export type GetQuotaStatusInput = z.infer<typeof GetQuotaStatusInputSchema>;
@@ -436,21 +375,10 @@ export const QuotaStatusRowSchema = z.object({
   industry: z.string().min(1),
   fiveYearQuota: z.number().int().nonnegative().nullable(),
   currentCount: z.number().int().nonnegative(),
-  utilizationRate: z
-    .number()
-    .min(0)
-    .describe("利用率 0.0〜1.0 / Utilization rate / Tingkat pemanfaatan"),
-  remaining: z
-    .number()
-    .int()
-    .nullable()
-    .describe("残余枠 (quota - current) / Remaining quota / Sisa kuota"),
+  utilizationRate: z.number().min(0),
+  remaining: z.number().int().nullable(),
   remainingRate: z.number().min(0).max(1).nullable(),
-  urgencyLevel: z
-    .enum(["critical", "high", "medium", "low", "new"])
-    .describe(
-      "critical=残余 5% 以下 / high=15% 以下 / medium=50% 以下 / low=余裕あり / new=新規分野",
-    ),
+  urgencyLevel: z.enum(["critical", "high", "medium", "low", "new"]),
   isNew2024: z.boolean(),
   periodLabel: z.string(),
 });
@@ -458,8 +386,6 @@ export type QuotaStatusRow = z.infer<typeof QuotaStatusRowSchema>;
 
 /**
  * intel_get_quota_status の出力スキーマ。
- * Output schema for intel_get_quota_status.
- * Skema output untuk intel_get_quota_status.
  */
 export const GetQuotaStatusOutputSchema = z.object({
   rows: z.array(QuotaStatusRowSchema),
@@ -469,9 +395,7 @@ export const GetQuotaStatusOutputSchema = z.object({
   quotaPeriod: z.object({ start: z.string(), end: z.string(), labelJa: z.string() }),
   asOf: z.string(),
   attribution: IntelAttributionSchema.optional(),
-  confidence: ConfidenceSchema.optional().describe(
-    "データ信頼度 / Data confidence / Kepercayaan data",
-  ),
+  confidence: ConfidenceSchema.optional(),
   degraded: z.boolean().optional(),
   degradedReasons: z.array(z.string()).optional(),
 });
@@ -491,30 +415,19 @@ export type GetQuotaStatusOutput = z.infer<typeof GetQuotaStatusOutputSchema>;
  */
 export const FindBranchCandidatesInputSchema = z
   .object({
-    industry: z.string().min(1).describe("対象分野 / Target industry / Bidang target"),
-    topN: z
-      .number()
-      .int()
-      .min(1)
-      .max(47)
-      .default(10)
-      .describe("上位件数（デフォルト 10） / Top N results / N hasil teratas"),
-    minBranchScore: z
-      .number()
-      .min(0)
-      .max(100)
-      .default(40)
-      .describe("最低支部候補スコア閾値 / Min branch score / Ambang skor cabang minimum"),
+    industry: z.string().min(1).describe("対象分野 / Target industry"),
+    topN: z.number().int().min(1).max(47).default(10).describe("上位件数 / Top N"),
+    minBranchScore: z.number().min(0).max(100).default(40).describe("最低スコア / Min branch score"),
   })
   .strict();
 export type FindBranchCandidatesInput = z.infer<typeof FindBranchCandidatesInputSchema>;
 
 /** 支部候補スコアの内訳 */
 export const BranchScoreBreakdownSchema = z.object({
-  supportOrgGapScore: z.number().describe("支援機関不足スコア（生産高 / 機関数が高いほど高い）"),
-  laborGapScore: z.number().describe("労働力ギャップスコア"),
-  jobOpeningScore: z.number().describe("有効求人スコア（求人多 × 外国人少 = 高）"),
-  quotaHeadroomScore: z.number().describe("受入枠余裕スコア（残余枠が多いほど高い）"),
+  supportOrgGapScore: z.number(),
+  laborGapScore: z.number(),
+  jobOpeningScore: z.number(),
+  quotaHeadroomScore: z.number(),
 });
 export type BranchScoreBreakdown = z.infer<typeof BranchScoreBreakdownSchema>;
 
@@ -534,18 +447,14 @@ export type BranchCandidateRow = z.infer<typeof BranchCandidateRowSchema>;
 
 /**
  * intel_find_branch_candidates の出力スキーマ。
- * Output schema for intel_find_branch_candidates.
- * Skema output untuk intel_find_branch_candidates.
  */
 export const FindBranchCandidatesOutputSchema = z.object({
   industry: z.string(),
   candidates: z.array(BranchCandidateRowSchema),
   generatedAt: z.string(),
-  methodology: z.string().describe("スコア計算方法 / Scoring methodology / Metodologi penilaian"),
+  methodology: z.string(),
   attribution: IntelAttributionSchema.optional(),
-  confidence: ConfidenceSchema.optional().describe(
-    "データ信頼度 / Data confidence / Kepercayaan data",
-  ),
+  confidence: ConfidenceSchema.optional(),
   degraded: z.boolean().optional(),
   degradedReasons: z.array(z.string()).optional(),
 });
@@ -580,62 +489,32 @@ export type VisaStatusCategory = z.infer<typeof VisaStatusCategorySchema>;
  */
 export const GetWageByVisaStatusInputSchema = z
   .object({
-    visaStatus: VisaStatusCategorySchema.optional().describe(
-      "在留資格区分（省略時は全区分） / Visa status category (all if omitted) / Kategori status visa",
-    ),
-    fromYear: z
-      .number()
-      .int()
-      .min(2019)
-      .max(2030)
-      .optional()
-      .describe("開始年（省略時は 2019） / Start year (default 2019) / Tahun mulai"),
-    toYear: z
-      .number()
-      .int()
-      .min(2019)
-      .max(2030)
-      .optional()
-      .describe("終了年（省略時は最新） / End year (default latest) / Tahun akhir"),
+    visaStatus: VisaStatusCategorySchema.optional().describe("在留資格区分 / Visa status category"),
+    fromYear: z.number().int().min(2019).max(2030).optional().describe("開始年 / Start year"),
+    toYear: z.number().int().min(2019).max(2030).optional().describe("終了年 / End year"),
   })
   .strict();
 export type GetWageByVisaStatusInput = z.infer<typeof GetWageByVisaStatusInputSchema>;
 
-/** 1 行の賃金時系列データ。 1 row of wage time series. Satu baris deret waktu upah. */
+/** 1 行の賃金時系列データ。 */
 export const WageByVisaStatusRowSchema = z.object({
   year: z.number().int(),
   visaStatus: VisaStatusCategorySchema,
-  monthlyWageYen: z
-    .number()
-    .nonnegative()
-    .describe("所定内給与額（円・月額） / Scheduled monthly wage (JPY)"),
-  ageAvgYears: z.number().nonnegative().describe("平均年齢（歳） / Average age (years)"),
-  tenureAvgYears: z.number().nonnegative().describe("平均勤続年数（年） / Average tenure (years)"),
-  yoyGrowthRate: z
-    .number()
-    .nullable()
-    .describe(
-      "前年比成長率（初年度は null） / YoY growth rate (null for first year) / Tingkat pertumbuhan YoY",
-    ),
+  monthlyWageYen: z.number().nonnegative(),
+  ageAvgYears: z.number().nonnegative(),
+  tenureAvgYears: z.number().nonnegative(),
+  yoyGrowthRate: z.number().nullable(),
 });
 export type WageByVisaStatusRow = z.infer<typeof WageByVisaStatusRowSchema>;
 
 /**
  * intel_get_wage_by_visa_status の出力スキーマ。
- * Output schema for intel_get_wage_by_visa_status tool.
- * Skema output untuk tool intel_get_wage_by_visa_status.
  */
 export const GetWageByVisaStatusOutputSchema = z.object({
   rows: z.array(WageByVisaStatusRowSchema),
-  cagrByVisaStatus: z
-    .record(z.string(), z.number().nullable())
-    .describe(
-      "在留資格別の期間 CAGR / CAGR per visa status across the period / CAGR per status visa",
-    ),
+  cagrByVisaStatus: z.record(z.string(), z.number().nullable()),
   attribution: IntelAttributionSchema.optional(),
-  confidence: ConfidenceSchema.optional().describe(
-    "データ信頼度 / Data confidence / Kepercayaan data",
-  ),
+  confidence: ConfidenceSchema.optional(),
   degraded: z.boolean().optional(),
   degradedReasons: z.array(z.string()).optional(),
 });
@@ -658,31 +537,17 @@ export const GetWageByIndustryInputSchema = z
     industry: z
       .string()
       .optional()
-      .describe(
-        "産業大分類（部分一致、省略時は全産業） / Industry major category (partial match, all if omitted) / Industri",
-      ),
-    year: z
-      .number()
-      .int()
-      .min(2019)
-      .max(2030)
-      .optional()
-      .describe("対象年（省略時は最新） / Target year (default latest) / Tahun target"),
+      .describe("産業・特定技能分野（省略時は全産業） / Industry or SSW field (all if omitted)"),
+    year: z.number().int().min(2019).max(2030).optional().describe("対象年 / Target year"),
   })
   .strict();
 export type GetWageByIndustryInput = z.infer<typeof GetWageByIndustryInputSchema>;
 
-/** 1 産業の賃金行（外国人労働者）。Wage row for one industry (foreign workers). */
+/** 1 産業の賃金行（外国人労働者）。 */
 export const WageByIndustryRowSchema = z.object({
   industry: z.string().min(1),
-  monthlyWageYen: z
-    .number()
-    .nonnegative()
-    .describe("所定内給与額（円・月額） / Scheduled monthly wage (JPY)"),
-  estimatedAnnualIncomeYen: z
-    .number()
-    .nonnegative()
-    .describe("推計年収（月給×12、賞与は別途）/ Est. annual wage (monthly × 12)"),
+  monthlyWageYen: z.number().nonnegative(),
+  estimatedAnnualIncomeYen: z.number().nonnegative(),
   ageAvgYears: z.number().nonnegative(),
   tenureAvgYears: z.number().nonnegative(),
   year: z.number().int(),
@@ -691,16 +556,13 @@ export type WageByIndustryRow = z.infer<typeof WageByIndustryRowSchema>;
 
 /**
  * intel_get_wage_by_industry の出力スキーマ。
- * Output schema for intel_get_wage_by_industry tool.
- * Skema output untuk tool intel_get_wage_by_industry.
  */
 export const GetWageByIndustryOutputSchema = z.object({
   rows: z.array(WageByIndustryRowSchema),
   year: z.number().int(),
+  matchedCategory: z.string().optional(),
   attribution: IntelAttributionSchema.optional(),
-  confidence: ConfidenceSchema.optional().describe(
-    "データ信頼度 / Data confidence / Kepercayaan data",
-  ),
+  confidence: ConfidenceSchema.optional(),
   degraded: z.boolean().optional(),
   degradedReasons: z.array(z.string()).optional(),
 });
@@ -740,51 +602,32 @@ export const GetWageByIndustryTenureInputSchema = z
     industry: z
       .string()
       .optional()
-      .describe(
-        "産業（部分一致、省略時は産業計） / Industry (partial match, all-industries if omitted) / Industri",
-      ),
-    year: z
-      .number()
-      .int()
-      .min(2019)
-      .max(2030)
-      .optional()
-      .describe("対象年（省略時は最新） / Target year (default latest) / Tahun target"),
+      .describe("産業（省略時は産業計） / Industry (all-industries if omitted)"),
+    year: z.number().int().min(2019).max(2030).optional().describe("対象年 / Target year"),
   })
   .strict();
 export type GetWageByIndustryTenureInput = z.infer<typeof GetWageByIndustryTenureInputSchema>;
 
-/** 1 行の業界×勤続年数別 賃金データ。Wage row for one (industry, tenure-band). */
+/** 1 行の業界×勤続年数別 賃金データ。 */
 export const WageByIndustryTenureRowSchema = z.object({
   industry: z.string().min(1),
   tenureBand: TenureBandSchema,
   monthlyWageYen: z.number().nonnegative(),
-  annualBonusYen: z
-    .number()
-    .nonnegative()
-    .nullable()
-    .describe("年間賞与（円、未収録は null） / Annual bonus (JPY, null if missing)"),
-  estimatedAnnualIncomeYen: z
-    .number()
-    .nonnegative()
-    .nullable()
-    .describe("推計年収（円） / Estimated annual income (JPY)"),
+  annualBonusYen: z.number().nonnegative().nullable(),
+  estimatedAnnualIncomeYen: z.number().nonnegative().nullable(),
   year: z.number().int(),
 });
 export type WageByIndustryTenureRow = z.infer<typeof WageByIndustryTenureRowSchema>;
 
 /**
  * intel_get_wage_by_industry_tenure の出力スキーマ。
- * Output schema for intel_get_wage_by_industry_tenure tool.
- * Skema output untuk tool intel_get_wage_by_industry_tenure.
  */
 export const GetWageByIndustryTenureOutputSchema = z.object({
   rows: z.array(WageByIndustryTenureRowSchema),
   year: z.number().int(),
+  matchedIndustry: z.string().optional(),
   attribution: IntelAttributionSchema.optional(),
-  confidence: ConfidenceSchema.optional().describe(
-    "データ信頼度 / Data confidence / Kepercayaan data",
-  ),
+  confidence: ConfidenceSchema.optional(),
   degraded: z.boolean().optional(),
   degradedReasons: z.array(z.string()).optional(),
 });
@@ -813,64 +656,51 @@ export type IntelIndustry = z.infer<typeof IntelIndustrySchema>;
 export const SimulateDispatchUnitEconomicsInputSchema = z
   .object({
     prefecture: z.string().min(1).describe("都道府県 / Prefecture"),
-    municipality: z.string().optional().describe("市区町村 / Municipality (optional)"),
+    municipality: z.string().optional().describe("市区町村 / Municipality"),
     cropTypes: z.array(z.string().min(1)).default([]).describe("品目リスト / Crop types"),
-    hourlyRateYen: z.number().positive().describe("派遣スタッフ時給（円） / Hourly wage (JPY)"),
-    billingRateYen: z
-      .number()
-      .positive()
-      .optional()
-      .describe("派遣先請求単価（円/時、省略時は目標マージン率から逆算）"),
+    hourlyRateYen: z.number().positive().describe("時給（円） / Hourly wage (JPY)"),
+    billingRateYen: z.number().positive().optional().describe("請求単価（円/時） / Billing rate (JPY/h)"),
     targetNetMarginRate: z
       .number()
       .min(0)
       .max(0.59)
       .default(0.18)
-      .describe("目標純限界利益率（billingRateYen 省略時に使用、0〜0.59）"),
-    monthlyScheduledHours: z.number().positive().default(168).describe("月間所定労働時間"),
-    overtimeHoursMonthly: z.number().nonnegative().default(20).describe("月間残業時間"),
-    overtimeBillMultiplier: z.number().min(1).default(1.25).describe("残業請求倍率"),
+      .describe("目標純限界利益率 / Target net margin rate (0-0.59)"),
+    monthlyScheduledHours: z.number().positive().default(168).describe("月間所定時間 / Scheduled hours"),
+    overtimeHoursMonthly: z.number().nonnegative().default(20).describe("月間残業時間 / Overtime hours"),
+    overtimeBillMultiplier: z.number().min(1).default(1.25).describe("残業請求倍率 / Overtime multiplier"),
     employerSocialInsuranceRate: z
       .number()
       .min(0)
       .max(0.5)
       .default(0.155)
-      .describe("法定福利費率（社保会社負担）"),
-    paidLeaveReserveRate: z
-      .number()
-      .min(0)
-      .max(0.2)
-      .default(0.0417)
-      .describe("有給引当率"),
-    housingSubsidyNetYen: z.number().nonnegative().default(0).describe("社宅会社負担月額（円）"),
-    shuttleCostMonthlyYen: z.number().nonnegative().default(0).describe("送迎費月額（円）"),
+      .describe("法定福利費率 / Social insurance rate"),
+    paidLeaveReserveRate: z.number().min(0).max(0.2).default(0.0417).describe("有給引当率 / PTO reserve"),
+    housingSubsidyNetYen: z.number().nonnegative().default(0).describe("社宅会社負担月額 / Housing subsidy"),
+    shuttleCostMonthlyYen: z.number().nonnegative().default(0).describe("送迎費月額 / Shuttle cost"),
     registrationSupportAndCouncilMonthlyYen: z
       .number()
       .nonnegative()
       .default(0)
-      .describe("登録支援・農業特定技能協議会費月額（円）"),
-    initialRecruitmentAndTravelYen: z
-      .number()
-      .nonnegative()
-      .default(0)
-      .describe("採用・渡航初期費用（円）"),
-    contractMonths: z.number().int().min(1).default(12).describe("契約月数（初期費用償却期間）"),
+      .describe("支援・協議会費月額 / Support & council fee"),
+    initialRecruitmentAndTravelYen: z.number().nonnegative().default(0).describe("初期費用 / Initial cost"),
+    contractMonths: z.number().int().min(1).default(12).describe("契約月数 / Contract months"),
     expectedAnnualStandbyDays: z
       .number()
       .min(0)
       .max(251)
       .default(0)
-      .describe("年間想定待機日数（休業手当対象）"),
+      .describe("年間想定待機日数 / Annual standby days"),
     farmerAlternativeCostMonthlyYen: z
       .number()
       .nonnegative()
       .optional()
-      .describe("農家側の代替人件費・スポット採用費月額（円）"),
+      .describe("代替人件費月額 / Alternative labor cost"),
     expectedAvoidedCropLossYenMonthly: z
       .number()
       .nonnegative()
       .optional()
-      .describe("人手不足解消による月間作付維持・廃棄回避額（円）"),
+      .describe("廃棄回避額月額 / Avoided crop loss"),
   })
   .strict();
 export type SimulateDispatchUnitEconomicsInput = z.infer<
@@ -920,7 +750,10 @@ export const GenerateSalesPitchPackInputSchema = z
     targetStartMonth: z
       .string()
       .regex(/^\d{4}-\d{2}$/)
-      .describe("希望稼働開始月 YYYY-MM / Target start month"),
+      .optional()
+      .describe(
+        "希望稼働開始月 YYYY-MM（省略時は4か月後） / Target start month YYYY-MM (defaults to 4 months ahead)",
+      ),
     audience: z
       .enum(["farm_owner", "agri_corp", "ja_union"])
       .default("agri_corp")
@@ -967,33 +800,61 @@ export type GenerateSalesPitchPackOutput = z.infer<typeof GenerateSalesPitchPack
 
 // 3. intel_optimize_dispatch_relay
 export const ActiveSiteCohortSchema = z.object({
-  siteKey: z.string().min(1),
-  prefecture: z.string().min(1),
-  municipality: z.string().optional(),
-  cropTypes: z.array(z.string().min(1)).min(1),
-  staffCount: z.number().int().min(1),
-  contractEndMonth: z.string().regex(/^\d{4}-\d{2}$/),
+  siteKey: z.string().min(1).describe("現場識別子 / Site key"),
+  prefecture: z.string().min(1).describe("都道府県 / Prefecture"),
+  municipality: z.string().optional().describe("市区町村 / Municipality"),
+  cropTypes: z.array(z.string().min(1)).min(1).describe("品目リスト / Crop types"),
+  staffCount: z.number().int().min(1).describe("在籍人数 / Staff headcount"),
+  contractEndMonth: z
+    .string()
+    .regex(/^\d{4}-\d{2}$/)
+    .describe("契約満了月 (YYYY-MM) / Contract end month"),
 });
 export type ActiveSiteCohort = z.infer<typeof ActiveSiteCohortSchema>;
 
 export const OpenDealDemandSchema = z.object({
-  dealKey: z.string().min(1),
-  prefecture: z.string().min(1),
-  municipality: z.string().optional(),
-  cropTypes: z.array(z.string().min(1)).min(1),
-  requestedCount: z.number().int().min(1),
-  startMonth: z.string().regex(/^\d{4}-\d{2}$/),
-  endMonth: z.string().regex(/^\d{4}-\d{2}$/),
+  dealKey: z.string().min(1).describe("案件識別子 / Deal key"),
+  prefecture: z.string().min(1).describe("都道府県 / Prefecture"),
+  municipality: z.string().optional().describe("市区町村 / Municipality"),
+  cropTypes: z.array(z.string().min(1)).min(1).describe("品目リスト / Crop types"),
+  requestedCount: z.number().int().min(1).describe("必要人数 / Requested headcount"),
+  startMonth: z
+    .string()
+    .regex(/^\d{4}-\d{2}$/)
+    .describe("稼働開始月 (YYYY-MM) / Start month"),
+  endMonth: z
+    .string()
+    .regex(/^\d{4}-\d{2}$/)
+    .describe("稼働終了月 (YYYY-MM) / End month"),
 });
 export type OpenDealDemand = z.infer<typeof OpenDealDemandSchema>;
 
 export const OptimizeDispatchRelayInputSchema = z
   .object({
-    standbyHeadcount: z.number().int().nonnegative().default(0),
-    activeSiteCohorts: z.array(ActiveSiteCohortSchema).default([]),
-    openDealDemands: z.array(OpenDealDemandSchema).default([]),
-    avgHourlyRateYen: z.number().positive().default(1150),
-    dailyHousingSupportFixedYen: z.number().nonnegative().default(1500),
+    standbyHeadcount: z
+      .number()
+      .int()
+      .nonnegative()
+      .default(0)
+      .describe("即時待機人数 / Immediate standby headcount"),
+    activeSiteCohorts: z
+      .array(ActiveSiteCohortSchema)
+      .default([])
+      .describe("稼働中・満了予定コホート一覧 / Active or expiring site cohorts"),
+    openDealDemands: z
+      .array(OpenDealDemandSchema)
+      .default([])
+      .describe("新規受入案件需要一覧 / Open deal demands"),
+    avgHourlyRateYen: z
+      .number()
+      .positive()
+      .default(1150)
+      .describe("平均時給（円） / Average hourly wage (JPY)"),
+    dailyHousingSupportFixedYen: z
+      .number()
+      .nonnegative()
+      .default(1500)
+      .describe("日額固定社宅・支援費（円） / Daily fixed housing & support cost (JPY)"),
   })
   .strict();
 export type OptimizeDispatchRelayInput = z.infer<typeof OptimizeDispatchRelayInputSchema>;
@@ -1047,12 +908,12 @@ export const PlanRecruitmentLeadtimeInputSchema = z
     targetStartDate: z
       .string()
       .regex(/^\d{4}-\d{2}-\d{2}$/)
-      .describe("希望稼働開始日 YYYY-MM-DD"),
+      .describe("希望稼働開始日 (YYYY-MM-DD) / Target start date (YYYY-MM-DD)"),
     currentDate: z
       .string()
       .regex(/^\d{4}-\d{2}-\d{2}$/)
       .optional()
-      .describe("基準日 YYYY-MM-DD（省略時は当日）"),
+      .describe("基準日 (YYYY-MM-DD・省略時は当日) / Reference date (YYYY-MM-DD, today if omitted)"),
     prefecture: z.string().min(1).describe("配属先都道府県 / Prefecture"),
     requestedCount: z.number().int().min(1).default(1).describe("必要人数 / Requested count"),
     track: z
@@ -1062,8 +923,11 @@ export const PlanRecruitmentLeadtimeInputSchema = z
     entryJapaneseLevel: z
       .enum(["none", "N5", "N4_JFT_passed"])
       .default("none")
-      .describe("候補者の日本語水準"),
-    asatPassed: z.boolean().default(false).describe("農業技能測定試験合格済みか"),
+      .describe("候補者の日本語水準 / Entry Japanese proficiency level"),
+    asatPassed: z
+      .boolean()
+      .default(false)
+      .describe("農業技能測定試験合格済みか / Whether agriculture skills exam (ASAT) is passed"),
   })
   .strict();
 export type PlanRecruitmentLeadtimeInput = z.infer<typeof PlanRecruitmentLeadtimeInputSchema>;

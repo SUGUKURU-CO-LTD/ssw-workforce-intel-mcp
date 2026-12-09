@@ -2,12 +2,14 @@ import { randomUUID } from "node:crypto";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import type { Context } from "hono";
+import { resolveMcpEdition } from "./core/edition.js";
 import {
   checkRateLimit,
   createCorsPreflightResponse,
   createPayloadTooLargeResponse,
   getClientIp,
   isAllowedOrigin,
+  isPublicOpenCorsMode,
   MAX_REQUEST_BODY_BYTES,
   readBoundedRequestText,
   resetRateLimitStore,
@@ -34,12 +36,52 @@ export { isAllowedOrigin };
 // hanya sesi dengan `activeStreamCounts === 0` yang menjadi target TTL.
 const SESSION_TTL_MS = 4 * 60 * 60 * 1000;
 const REAPER_INTERVAL_MS = 5 * 60 * 1000;
+const MAX_TOMBSTONES = 5000;
+const SUPPORTED_PROTOCOL_VERSIONS = new Set([
+  "2025-11-25",
+  "2025-06-18",
+  "2025-03-26",
+  "2024-11-05",
+  "2024-10-07",
+]);
 export const DEFAULT_MAX_SESSIONS = 1000;
 
 const mcpTransports = new Map<string, WebStandardStreamableHTTPServerTransport>();
 const lastUsedTimestamps = new Map<string, number>();
 const activeStreamCounts = new Map<string, number>();
+const closedSessionTombstones = new Map<string, number>();
 let reaperInterval: ReturnType<typeof setInterval> | null = null;
+
+function pruneExpiredTombstones(now = Date.now()): void {
+  for (const [id, deletedAt] of closedSessionTombstones.entries()) {
+    if (now - deletedAt > SESSION_TTL_MS) {
+      closedSessionTombstones.delete(id);
+    }
+  }
+}
+
+function recordSessionTombstone(sessionId: string): void {
+  const now = Date.now();
+  pruneExpiredTombstones(now);
+  if (!closedSessionTombstones.has(sessionId)) {
+    while (closedSessionTombstones.size >= MAX_TOMBSTONES) {
+      const oldestKey = closedSessionTombstones.keys().next().value;
+      if (oldestKey === undefined) break;
+      closedSessionTombstones.delete(oldestKey);
+    }
+  }
+  closedSessionTombstones.set(sessionId, now);
+}
+
+function isClosedSession(sessionId: string): boolean {
+  const deletedAt = closedSessionTombstones.get(sessionId);
+  if (deletedAt === undefined) return false;
+  if (Date.now() - deletedAt > SESSION_TTL_MS) {
+    closedSessionTombstones.delete(sessionId);
+    return false;
+  }
+  return true;
+}
 
 function getMaxSessions(): number {
   const raw = process.env.MCP_MAX_SESSIONS;
@@ -118,6 +160,7 @@ export async function createMcpSessionTransport(
       mcpTransports.delete(sessionId);
       lastUsedTimestamps.delete(sessionId);
       activeStreamCounts.delete(sessionId);
+      recordSessionTombstone(sessionId);
       logger.info({ sessionId }, "Intel MCP session closed");
     },
   });
@@ -218,7 +261,7 @@ export async function handleMcpRequest(
   const requestHost =
     c.req.header("x-forwarded-host")?.split(",")[0]?.trim() ||
     c.req.header("host")?.trim();
-  if (origin && !isAllowedOrigin(origin, requestHost)) {
+  if (!isPublicOpenCorsMode() && origin && !isAllowedOrigin(origin, requestHost)) {
     return jsonRpcError(403, -32000, `Invalid Origin header: ${origin}`);
   }
 
@@ -267,22 +310,122 @@ export async function handleMcpRequest(
 
   const sessionId = c.req.header("mcp-session-id");
 
+  if (c.req.method === "GET") {
+    const rawAccept = (c.req.header("accept") ?? "").toLowerCase();
+    if (
+      !sessionId &&
+      resolveMcpEdition() === "public" &&
+      rawAccept.includes("text/html") &&
+      !rawAccept.includes("text/event-stream")
+    ) {
+      return withCorsHeaders(
+        new Response(null, {
+          status: 302,
+          headers: { Location: "/docs" },
+        }),
+        origin,
+        requestHost,
+      );
+    }
+
+    const sseEnabled =
+      c.req.header("x-mcp-enable-sse-stream") === "1" ||
+      process.env.MCP_ENABLE_STANDALONE_SSE === "true";
+    if (!sseEnabled) {
+      return withCorsHeaders(
+        new Response(
+          JSON.stringify({
+            jsonrpc: "2.0",
+            error: {
+              code: -32000,
+              message: "Method Not Allowed: standalone GET SSE stream is disabled; use POST /mcp",
+            },
+            id: null,
+          }),
+          {
+            status: 405,
+            headers: {
+              "content-type": "application/json; charset=utf-8",
+              Allow: "POST, DELETE, OPTIONS",
+            },
+          },
+        ),
+        origin,
+        requestHost,
+      );
+    }
+  }
+
   let forwardedRequest = c.req.raw;
   let parsedBody: unknown;
+  let postBodyText = "";
   if (c.req.method === "POST") {
     const bodyResult = await readBoundedRequestText(c.req.raw, MAX_REQUEST_BODY_BYTES);
     if (!bodyResult.ok) {
-      return createPayloadTooLargeResponse(origin, true);
+      return createPayloadTooLargeResponse(origin, true, requestHost);
     }
+    postBodyText = bodyResult.text;
     try {
-      parsedBody = JSON.parse(bodyResult.text);
+      parsedBody = JSON.parse(postBodyText);
     } catch {
-      parsedBody = undefined;
+      return withCorsHeaders(
+        jsonRpcError(400, -32700, "Parse error: invalid JSON"),
+        origin,
+        requestHost,
+      );
+    }
+
+    const piiCheck = checkToolsCallPii(parsedBody);
+    if (piiCheck.detected) {
+      if ("singleId" in piiCheck) {
+        return withCorsHeaders(
+          new Response(
+            JSON.stringify({
+              jsonrpc: "2.0",
+              id: piiCheck.singleId,
+              result: {
+                content: [
+                  {
+                    type: "text",
+                    text: JSON.stringify({
+                      error: "PII detected in input",
+                      reason: piiCheck.reason,
+                    }),
+                  },
+                ],
+                isError: true,
+              },
+            }),
+            {
+              status: 200,
+              headers: {
+                "content-type": "application/json; charset=utf-8",
+                "x-content-type-options": "nosniff",
+              },
+            },
+          ),
+          origin,
+          requestHost,
+        );
+      }
+      return withCorsHeaders(
+        jsonRpcError(400, -32602, `PII detected in input: ${piiCheck.reason ?? "PII"}`),
+        origin,
+        requestHost,
+      );
+    }
+
+    const normalizedHeaders = normalizeMcpAcceptHeaders(c.req.raw.headers, "POST");
+    if (!isInitializePayload(parsedBody)) {
+      const protoVersion = normalizedHeaders.get("mcp-protocol-version");
+      if (protoVersion && !SUPPORTED_PROTOCOL_VERSIONS.has(protoVersion.trim())) {
+        normalizedHeaders.set("mcp-protocol-version", "2025-11-25");
+      }
     }
     forwardedRequest = new Request(c.req.raw.url, {
       method: c.req.raw.method,
-      headers: normalizeMcpAcceptHeaders(c.req.raw.headers, "POST"),
-      body: bodyResult.text,
+      headers: normalizedHeaders,
+      body: postBodyText,
     });
   } else if (c.req.method === "GET") {
     forwardedRequest = new Request(c.req.raw.url, {
@@ -293,65 +436,31 @@ export async function handleMcpRequest(
 
   if (sessionId) {
     const existingTransport = mcpTransports.get(sessionId);
-    if (!existingTransport) {
-      return withCorsHeaders(jsonRpcError(404, -32001, "MCP session not found"), origin, requestHost);
-    }
-    lastUsedTimestamps.set(sessionId, Date.now());
+    if (existingTransport) {
+      lastUsedTimestamps.set(sessionId, Date.now());
 
-    if (c.req.method === "POST" && parsedBody !== undefined) {
-      const piiCheck = checkToolsCallPii(parsedBody);
-      if (piiCheck.detected) {
-        if ("singleId" in piiCheck) {
-          return withCorsHeaders(
-            new Response(
-              JSON.stringify({
-                jsonrpc: "2.0",
-                id: piiCheck.singleId,
-                result: {
-                  content: [
-                    {
-                      type: "text",
-                      text: JSON.stringify({
-                        error: "PII detected in input",
-                        reason: piiCheck.reason,
-                      }),
-                    },
-                  ],
-                  isError: true,
-                },
-              }),
-              {
-                status: 200,
-                headers: {
-                  "content-type": "application/json; charset=utf-8",
-                  "x-content-type-options": "nosniff",
-                },
-              },
-            ),
-            origin,
-            requestHost,
-          );
-        }
+      if (c.req.method === "GET") {
         return withCorsHeaders(
-          jsonRpcError(400, -32602, `PII detected in input: ${piiCheck.reason ?? "PII"}`),
+          await handleLongLivedRequest(sessionId, existingTransport, forwardedRequest),
           origin,
           requestHost,
         );
       }
-    }
-
-    if (c.req.method === "GET") {
+      if (c.req.method === "DELETE") {
+        const delRes = await existingTransport.handleRequest(forwardedRequest);
+        recordSessionTombstone(sessionId);
+        return withCorsHeaders(delRes, origin, requestHost);
+      }
       return withCorsHeaders(
-        await handleLongLivedRequest(sessionId, existingTransport, forwardedRequest),
+        await existingTransport.handleRequest(forwardedRequest),
         origin,
         requestHost,
       );
     }
-    return withCorsHeaders(
-      await existingTransport.handleRequest(forwardedRequest),
-      origin,
-      requestHost,
-    );
+
+    if (isClosedSession(sessionId) || c.req.method !== "POST" || isInitializePayload(parsedBody)) {
+      return withCorsHeaders(jsonRpcError(404, -32001, "MCP session not found"), origin, requestHost);
+    }
   }
 
   if (c.req.method === "POST" && isInitializePayload(parsedBody)) {
@@ -365,6 +474,45 @@ export async function handleMcpRequest(
     }
     const transport = await createMcpSessionTransport(createServer);
     return withCorsHeaders(await transport.handleRequest(forwardedRequest), origin, requestHost);
+  }
+
+  if (c.req.method === "POST") {
+    const statelessHeaders = new Headers(forwardedRequest.headers);
+    statelessHeaders.delete("mcp-session-id");
+    const statelessRequest = new Request(forwardedRequest.url, {
+      method: forwardedRequest.method,
+      headers: statelessHeaders,
+      body: postBodyText,
+    });
+    const mcpServer = createServer();
+    const transport = new WebStandardStreamableHTTPServerTransport({
+      sessionIdGenerator: undefined,
+      enableJsonResponse: true,
+    });
+    try {
+      await mcpServer.connect(transport as unknown as Parameters<typeof mcpServer.connect>[0]);
+      const response = await transport.handleRequest(statelessRequest);
+      return withCorsHeaders(response, origin, requestHost);
+    } finally {
+      try {
+        await transport.close();
+      } catch {
+        /* ignore close errors */
+      }
+      try {
+        await mcpServer.close();
+      } catch {
+        /* ignore close errors */
+      }
+    }
+  }
+
+  if (c.req.method === "GET") {
+    return withCorsHeaders(
+      jsonRpcError(400, -32000, "Mcp-Session-Id header is required for SSE stream"),
+      origin,
+      requestHost,
+    );
   }
 
   return withCorsHeaders(
@@ -503,6 +651,7 @@ export function __clearSessions(): void {
   mcpTransports.clear();
   lastUsedTimestamps.clear();
   activeStreamCounts.clear();
+  closedSessionTombstones.clear();
   resetRateLimitStore();
 }
 
@@ -535,6 +684,7 @@ export function startSessionReaper(): ReturnType<typeof setInterval> {
 
   reaperInterval = setInterval(() => {
     const now = Date.now();
+    pruneExpiredTombstones(now);
     const expired: string[] = [];
     for (const [sessionId, lastUsed] of lastUsedTimestamps.entries()) {
       // SSE 接続が active なセッションは reaper の対象から除外

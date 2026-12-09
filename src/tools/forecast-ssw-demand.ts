@@ -7,7 +7,8 @@ import {
   type DemandForecast,
   forecastDemand,
   type IntelEngine,
-  SSW_INDUSTRY_BY_NAME_JA,
+  normalizeIndustry,
+  normalizePrefecture,
 } from "../core/index.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
@@ -69,10 +70,10 @@ export function registerForecastSswDemand(
 ): void {
   registerStandardTool(server, {
     name: "intel_forecast_ssw_demand",
-    title: "特定技能 需要予測（ロジスティック減衰）",
+    title: "特定技能 需要予測（6・12・24か月） / SSW Demand Forecast",
     description:
-      "特定技能の6/12/24か月先の需要を予測する（19分野・2026年1月23日閣議決定枠上限対応）。" +
-      " Forecast SSW demand for 6/12/24 months ahead.",
+      "特定技能19分野の6/12/24か月先需要をクォータ減衰ロジスティックモデルで予測する。" +
+      " Forecast SSW demand (6/12/24m) with cabinet quota ceiling damping.",
     inputSchema: INPUT_SCHEMA,
     outputSchema: OUTPUT_SCHEMA,
     annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
@@ -82,13 +83,26 @@ export function registerForecastSswDemand(
       prefecture: args.prefecture ?? "all",
     }),
     handler: async (args) => {
-      const { industry, prefecture } = args;
-      const industryMeta = SSW_INDUSTRY_BY_NAME_JA.get(industry);
-      if (!industryMeta) {
+      const indNorm = normalizeIndustry(args.industry);
+      if (!indNorm.ok) {
         return {
           isError: true as const,
-          error: `分野「${industry}」が見つかりません`,
+          error: `${indNorm.error} 候補: ${indNorm.candidates.join("、")}`,
         };
+      }
+      const industry = indNorm.value;
+      const industryMeta = indNorm.industry;
+
+      let prefecture: string | undefined;
+      if (args.prefecture !== undefined && args.prefecture.trim() !== "") {
+        const prefNorm = normalizePrefecture(args.prefecture);
+        if (!prefNorm.ok) {
+          return {
+            isError: true as const,
+            error: `${prefNorm.error} 候補例: ${prefNorm.candidates.slice(0, 10).join("、")}…`,
+          };
+        }
+        prefecture = prefNorm.value;
       }
 
       const sswStats = await engine.getSswStats({ industry, prefecture });

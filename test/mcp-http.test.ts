@@ -194,7 +194,7 @@ describe("/mcp Streamable HTTP", () => {
     expect(afterRes.status).toBe(404);
   });
 
-  it("unknown session ID は 404 を返す", async () => {
+  it("unknown session ID はステートレス実行へフォールバックし 200 を返す（削除済みセッションは 404）", async () => {
     const res = await app.request("/mcp", {
       method: "POST",
       headers: {
@@ -204,19 +204,71 @@ describe("/mcp Streamable HTTP", () => {
       },
       body: JSON.stringify(jsonRpcRequest("tools/list")),
     });
-    expect(res.status).toBe(404);
+    expect(res.status).toBe(200);
+    const parsed = parseSseOrJson(await res.text(), res.headers.get("content-type")) as {
+      result?: { tools?: unknown[] };
+    };
+    expect(Array.isArray(parsed.result?.tools)).toBe(true);
+    expect(parsed.result?.tools?.length).toBe(29);
   });
 
-  it("session 未指定の非 initialize は 400 を返す", async () => {
+  it("session 未指定の非 initialize はステートレス実行で 200 を返し、PII もHTTP層で遮断する", async () => {
     const res = await app.request("/mcp", {
       method: "POST",
       headers: {
         accept: "application/json, text/event-stream",
         "content-type": "application/json",
       },
-      body: JSON.stringify(jsonRpcRequest("tools/list")),
+      body: JSON.stringify(jsonRpcRequest("tools/list", undefined, 31)),
     });
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(200);
+    const parsed = parseSseOrJson(await res.text(), res.headers.get("content-type")) as {
+      result?: { tools?: unknown[] };
+    };
+    expect(parsed.result?.tools?.length).toBe(29);
+
+    const piiRes = await app.request("/mcp", {
+      method: "POST",
+      headers: {
+        accept: "application/json, text/event-stream",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify(
+        jsonRpcRequest(
+          "tools/call",
+          {
+            name: "intel_get_ssw_stats",
+            arguments: { industry: "農業", prefecture: "090-1234-5678" },
+          },
+          32,
+        ),
+      ),
+    });
+    expect(piiRes.status).toBe(200);
+    const piiBody = (await piiRes.json()) as {
+      result?: { isError?: boolean; content?: Array<{ text?: string }> };
+    };
+    expect(piiBody.result?.isError).toBe(true);
+    expect(piiBody.result?.content?.[0]?.text).toContain("PII detected");
+
+    const batchPiiRes = await app.request("/mcp", {
+      method: "POST",
+      headers: {
+        accept: "application/json, text/event-stream",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify([
+        jsonRpcRequest(
+          "tools/call",
+          {
+            name: "intel_get_ssw_stats",
+            arguments: { industry: "農業", prefecture: "090-1234-5678" },
+          },
+          33,
+        ),
+      ]),
+    });
+    expect(batchPiiRes.status).toBe(400);
   });
 
   it("Origin チェック: 許可オリジンは通過し、不正な Origin は 403 を返す", async () => {
@@ -416,7 +468,7 @@ describe("/mcp Streamable HTTP", () => {
     }
   });
 
-  it("GET /mcp（standalone SSE）はアクティブストリームをカウントし、切断で減算する / GET tracks active streams and decrements on disconnect", async () => {
+  it("GET /mcp（standalone SSE）は x-mcp-enable-sse-stream: 1 でアクティブストリームをカウントし、切断で減算する / GET tracks active streams and decrements on disconnect", async () => {
     const { sessionId } = await initializeSession();
 
     expect(__getActiveStreamCount(sessionId)).toBe(0);
@@ -427,6 +479,7 @@ describe("/mcp Streamable HTTP", () => {
       headers: {
         accept: "text/event-stream",
         "mcp-session-id": sessionId,
+        "x-mcp-enable-sse-stream": "1",
       },
       signal: controller.signal,
     });
@@ -648,5 +701,144 @@ describe("/mcp Streamable HTTP", () => {
       },
     });
     expect(evilRes.status).toBe(403);
+  });
+
+  it("GET /mcp は既定で即座に 405 (Allow: POST, DELETE, OPTIONS) を返し、不正 JSON は 400 (-32700)、将来 MCP-Protocol-Version も正常受理する", async () => {
+    const getRes = await app.request("/mcp", {
+      method: "GET",
+      headers: { accept: "text/event-stream" },
+    });
+    expect(getRes.status).toBe(405);
+    expect(getRes.headers.get("allow")).toContain("POST");
+    expect(getRes.headers.get("allow")).toContain("DELETE");
+
+    const badJsonRes = await app.request("/mcp", {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json" },
+      body: "{not-valid-json",
+    });
+    expect(badJsonRes.status).toBe(400);
+    const badJsonBody = (await badJsonRes.json()) as { error?: { code?: number } };
+    expect(badJsonBody.error?.code).toBe(-32700);
+
+    const futureProtoRes = await app.request("/mcp", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        accept: "application/json",
+        "mcp-protocol-version": "2026-06-01",
+      },
+      body: JSON.stringify(jsonRpcRequest("tools/list", undefined, 40)),
+    });
+    expect(futureProtoRes.status).toBe(200);
+  });
+
+  it("MCP_EDITION=public（Bearer無）では任意 Origin を許可・反射し、Accept: text/html の GET /mcp は /docs へ 302 リダイレクトする", async () => {
+    const prevEdition = process.env.MCP_EDITION;
+    const prevBearer = process.env.INTEL_MCP_BEARER_TOKEN;
+    process.env.MCP_EDITION = "public";
+    delete process.env.INTEL_MCP_BEARER_TOKEN;
+    try {
+      const openOpt = await app.request("/mcp", {
+        method: "OPTIONS",
+        headers: { origin: "https://any-directory.example.com" },
+      });
+      expect(openOpt.status).toBe(204);
+      expect(openOpt.headers.get("access-control-allow-origin")).toBe(
+        "https://any-directory.example.com",
+      );
+
+      const openPost = await app.request("/mcp", {
+        method: "POST",
+        headers: {
+          origin: "https://any-directory.example.com",
+          "content-type": "application/json",
+          accept: "application/json",
+        },
+        body: JSON.stringify(jsonRpcRequest("tools/list", undefined, 41)),
+      });
+      expect(openPost.status).toBe(200);
+      expect(openPost.headers.get("access-control-allow-origin")).toBe(
+        "https://any-directory.example.com",
+      );
+
+      const docsRedirect = await app.request("/mcp", {
+        method: "GET",
+        headers: { accept: "text/html,application/xhtml+xml" },
+      });
+      expect(docsRedirect.status).toBe(302);
+      expect(docsRedirect.headers.get("location")).toBe("/docs");
+
+      // With Bearer token set, strict Origin check returns 403 for unknown origin
+      process.env.INTEL_MCP_BEARER_TOKEN = "secret-token";
+      const strictOpt = await app.request("/mcp", {
+        method: "OPTIONS",
+        headers: { origin: "https://any-directory.example.com" },
+      });
+      expect(strictOpt.status).toBe(403);
+    } finally {
+      if (prevEdition === undefined) delete process.env.MCP_EDITION;
+      else process.env.MCP_EDITION = prevEdition;
+      if (prevBearer === undefined) delete process.env.INTEL_MCP_BEARER_TOKEN;
+      else process.env.INTEL_MCP_BEARER_TOKEN = prevBearer;
+    }
+  });
+
+  it("省略可能引数を省いた tools/call が -32602 にならず正常応答する (3ツール)", async () => {
+    const { sessionId } = await initializeSession();
+
+    const compRes = await postMcp(
+      sessionId,
+      "tools/call",
+      { name: "intel_get_competition_density", arguments: {} },
+      50,
+    );
+    expect(compRes.res.status).toBe(200);
+    expect(compRes.body?.error).toBeUndefined();
+    const compResult = compRes.body?.result as {
+      isError?: boolean;
+      structuredContent?: { industry?: string; rows?: unknown[] };
+    };
+    expect(compResult.isError).not.toBe(true);
+    expect(compResult.structuredContent?.industry).toBe("全分野");
+    expect((compResult.structuredContent?.rows ?? []).length).toBeGreaterThan(0);
+
+    const kyushuRes = await postMcp(
+      sessionId,
+      "tools/call",
+      { name: "intel_compare_kyushu_prefectures", arguments: {} },
+      51,
+    );
+    expect(kyushuRes.res.status).toBe(200);
+    expect(kyushuRes.body?.error).toBeUndefined();
+    const kyushuResult = kyushuRes.body?.result as {
+      isError?: boolean;
+      structuredContent?: { industry?: string; rows?: unknown[] };
+    };
+    expect(kyushuResult.isError).not.toBe(true);
+    expect(kyushuResult.structuredContent?.industry).toBe("農業");
+    expect(kyushuResult.structuredContent?.rows).toHaveLength(7);
+
+    const pitchRes = await postMcp(
+      sessionId,
+      "tools/call",
+      {
+        name: "intel_generate_sales_pitch_pack",
+        arguments: {
+          prefecture: "茨城県",
+          cropTypes: ["露地野菜"],
+        },
+      },
+      52,
+    );
+    expect(pitchRes.res.status).toBe(200);
+    expect(pitchRes.body?.error).toBeUndefined();
+    const pitchResult = pitchRes.body?.result as {
+      isError?: boolean;
+      structuredContent?: { targetStartMonth?: string; prefecture?: string };
+    };
+    expect(pitchResult.isError).not.toBe(true);
+    expect(pitchResult.structuredContent?.prefecture).toBe("茨城県");
+    expect(pitchResult.structuredContent?.targetStartMonth).toMatch(/^\d{4}-\d{2}$/);
   });
 });

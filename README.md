@@ -1,5 +1,50 @@
 # SSW Workforce Intelligence MCP Server
 
+> **Quick-Connect (10 Seconds, Zero API Key / Zero PII)**
+> - **Remote Streamable HTTP (`public` edition):** `https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/mcp`
+> - **Claude / ChatGPT Custom Connector:** Select **Streamable HTTP**, Auth **None**, paste the `/mcp` URL above.
+> - **Claude Code CLI:**
+>   ```bash
+>   claude mcp add --transport http japan-foreign-workforce-data https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/mcp
+>   ```
+> - **Cursor (`.cursor/mcp.json`):**
+>   ```json
+>   {
+>     "mcpServers": {
+>       "japan-foreign-workforce-data": {
+>         "url": "https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/mcp"
+>       }
+>     }
+>   }
+>   ```
+> - **VS Code / GitHub Copilot (`.vscode/mcp.json`):**
+>   ```json
+>   {
+>     "servers": {
+>       "japan-foreign-workforce-data": {
+>         "type": "http",
+>         "url": "https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/mcp"
+>       }
+>     }
+>   }
+>   ```
+> - **Antigravity (`mcp_config.json`):** Use `"serverUrl": "https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/mcp"` (bundled in [plugins/japan-foreign-workforce-data/mcp_config.json](plugins/japan-foreign-workforce-data/mcp_config.json)).
+> - **Local stdio (`npx`):**
+>   ```json
+>   {
+>     "mcpServers": {
+>       "japan-foreign-workforce-data": {
+>         "command": "npx",
+>         "args": ["-y", "@sugukuru/ssw-workforce-intel-mcp"]
+>       }
+>     }
+>   }
+>   ```
+> - **Try These 3 Prompts Right Away:**
+>   1. *「茨城県・北海道・熊本県で農業の特定技能受入余地と最新の人手不足ギャップを比較してください」*
+>   2. *「時給1,250円・目標利益率18%・年間待機10日で茨城県の派遣単価と令和8年度最低賃金違反リスクを試算してください」*
+>   3. *「特定技能19分野の受入枠進捗と2026年の新規追加分野を一覧表示してください」*
+
 A Model Context Protocol (MCP) server providing comprehensive workforce market intelligence and operational planning for Specified Skilled Workers (SSW / 特定技能) in Japan — updated with **2026 official datasets** (ISA 2026-06-30, Cabinet Decision 2026-01-23 19 fields, MAFF 2025 Agricultural Census & 2024 Production Stats, MHLW FY2026 Minimum Wages & 2025 Wage Survey, ISA Sep 2026 COE Processing Times, JFT-Basic/ASAT, and KP2MI/SISKOP2MI).
 
 [日本語](#日本語) | [English](#english) | [Bahasa Indonesia](#bahasa-indonesia)
@@ -62,7 +107,7 @@ npx -y pnpm run test
 npx -y pnpm run build
 npx -y pnpm run start
 
-# Verify public release compliance (115 checks)
+# Verify public release compliance (116 checks)
 npx -y pnpm run release:check
 
 # Optional: Agentic Web monorepo (`web/`)
@@ -93,6 +138,52 @@ When combining internal CRM/ATS/ERP MCPs (e.g., `sugukuru-data`) with `ssw-workf
 ## 日本語
 
 日本の特定技能（SSW）労働市場分析およびスグクル農業派遣オペレーションを支援する Model Context Protocol (MCP) サーバー（**全29ツール・2026年最新公式統計対応**）です。
+
+### 10秒クイック接続（APIキー不要・登録不要）
+
+- **リモート Streamable HTTP（`public` 版）:** `https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/mcp`
+- **Claude / ChatGPT カスタムコネクタ:** 通信方式に **Streamable HTTP**、認証に **なし（None）** を選択し、上記 `/mcp` URL を貼り付けてください。
+- **Claude Code CLI:**
+  ```bash
+  claude mcp add --transport http japan-foreign-workforce-data https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/mcp
+  ```
+- **Cursor (`.cursor/mcp.json`):**
+  ```json
+  {
+    "mcpServers": {
+      "japan-foreign-workforce-data": {
+        "url": "https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/mcp"
+      }
+    }
+  }
+  ```
+- **VS Code / GitHub Copilot (`.vscode/mcp.json`):**
+  ```json
+  {
+    "servers": {
+      "japan-foreign-workforce-data": {
+        "type": "http",
+        "url": "https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/mcp"
+      }
+    }
+  }
+  ```
+- **Antigravity (`mcp_config.json`):** `"serverUrl": "https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/mcp"` を指定します（[plugins/japan-foreign-workforce-data/mcp_config.json](plugins/japan-foreign-workforce-data/mcp_config.json) に同梱）。
+- **ローカル stdio (`npx`):**
+  ```json
+  {
+    "mcpServers": {
+      "japan-foreign-workforce-data": {
+        "command": "npx",
+        "args": ["-y", "@sugukuru/ssw-workforce-intel-mcp"]
+      }
+    }
+  }
+  ```
+- **まず試せる質問例（3選）:**
+  1. *「茨城県・北海道・熊本県で農業の特定技能受入余地と最新の人手不足ギャップを比較してください」*
+  2. *「時給1,250円・目標利益率18%・年間待機10日で茨城県の派遣単価と令和8年度最低賃金違反リスクを試算してください」*
+  3. *「特定技能19分野の受入枠進捗と2026年の新規追加分野を一覧表示してください」*
 
 ### 主な特長
 - **2026年最新公式データ統合**:

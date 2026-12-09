@@ -242,6 +242,26 @@ describe("intel_compare_kyushu_prefectures", () => {
       expect(ranks[i]).toBeGreaterThanOrEqual(ranks[i - 1]);
     }
   });
+
+  it("industry 省略時はデフォルトで農業として7県比較を返す", async () => {
+    const engine = createFakeEngine();
+    const server = createFakeServer();
+    registerCompareKyushuPrefectures(server, engine);
+
+    const result = (await server.call("intel_compare_kyushu_prefectures", {})) as {
+      isError?: boolean;
+      structuredContent?: {
+        industry?: string;
+        rows?: unknown[];
+        kyushuPrefectures?: number;
+      };
+    };
+
+    expect(result.isError).toBeUndefined();
+    expect(result.structuredContent?.industry).toBe("農業");
+    expect(result.structuredContent?.kyushuPrefectures).toBe(7);
+    expect(result.structuredContent?.rows).toHaveLength(7);
+  });
 });
 
 describe("intel_get_decision_brief", () => {

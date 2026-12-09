@@ -103,10 +103,10 @@ export interface SupportOrgRegistryFetcher {
  * IntelEngine v2 menerima antarmuka ini.
  */
 export interface IntelDataFetchers {
-  residents: ResidentStatsFetcher;
+  residents?: ResidentStatsFetcher;
   exams: ExamStatsFetcher;
-  wages: WageStatsFetcher;
-  jobOpenings: JobOpeningStatsFetcher;
+  wages?: WageStatsFetcher;
+  jobOpenings?: JobOpeningStatsFetcher;
   production: ProductionStatsFetcher;
   supportOrgs: SupportOrgRegistryFetcher;
 }

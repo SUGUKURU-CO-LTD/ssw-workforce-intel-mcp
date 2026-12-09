@@ -4,7 +4,7 @@
  * 社会保険労務士法・公募要領確認の法令遵守注記を付与する。
  */
 
-import type { IntelEngine } from "../core/index.js";
+import { type IntelEngine, normalizeIndustry, normalizePrefecture } from "../core/index.js";
 import type { GatewayCallResult, PublicMcpJpClient } from "../utils/index.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
@@ -13,7 +13,7 @@ import {
   FY2026_OFFICIAL_SUBSIDY_CATALOG,
   FY2026_SUBSIDY_DISCLAIMER,
 } from "./official-data-cache.js";
-import { registerStandardTool } from "./register-standard-tool.js";
+import { getServerEdition, registerStandardTool } from "./register-standard-tool.js";
 
 const INPUT_SCHEMA = z
   .object({
@@ -121,22 +121,44 @@ export function registerFindSubsidiesForEmployer(
 ): void {
   registerStandardTool(server, {
     name: "intel_find_subsidies_for_employer",
-    title: "受入農家・企業向け補助金検索（FY2026対応）",
+    title: "受入事業者向け補助金検索 / Employer Subsidy Finder (FY2026)",
     description:
-      "派遣先農家・企業が活用できる補助金を J-Grants 経由で検索し、ゲートウェイ未接続時でも令和8年度（FY2026）農水省・厚労省公式リファレンスカタログと法令遵守注記を提供する。",
+      "受入企業・農家が活用できる令和8年度（FY2026）農水省・厚労省公式補助金カタログとJ-Grants検索結果を提供する。" +
+      " Find FY2026 MAFF/MHLW subsidies for employers.",
     inputSchema: INPUT_SCHEMA,
     outputSchema: OUTPUT_SCHEMA,
-    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true },
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: Boolean(gatewayClient) },
     spanName: "find_subsidies_for_employer",
     spanAttributes: (args) => ({
       prefecture: args.prefecture ?? "all",
       industry: args.industry,
     }),
     handler: async (args) => {
-      const { prefecture, industry, includeClosedSubsidies } = args;
+      const indNorm = normalizeIndustry(args.industry);
+      if (!indNorm.ok) {
+        return {
+          isError: true as const,
+          error: `${indNorm.error} 候補: ${indNorm.candidates.join("、")}`,
+        };
+      }
+      const industry = indNorm.value;
+
+      let prefecture: string | undefined;
+      if (args.prefecture !== undefined && args.prefecture.trim() !== "") {
+        const prefNorm = normalizePrefecture(args.prefecture);
+        if (!prefNorm.ok) {
+          return {
+            isError: true as const,
+            error: `${prefNorm.error} 候補例: ${prefNorm.candidates.slice(0, 10).join("、")}…`,
+          };
+        }
+        prefecture = prefNorm.value;
+      }
+      const { includeClosedSubsidies } = args;
       const officialReferenceCatalog = getCuratedCatalogForIndustry(industry);
 
       if (!gatewayClient) {
+        const isPublic = getServerEdition(server) === "public";
         return {
           subsidies: [],
           officialReferenceCatalog,
@@ -149,7 +171,9 @@ export function registerFindSubsidiesForEmployer(
           },
           degraded: true,
           degradedReasons: [
-            "Public MCP JP Gateway が未接続のため J-Grants リアルタイム検索は縮退中（令和8年度公式リファレンスカタログを返却）。PUBLIC_MCP_JP_GATEWAY_URL を設定してください。",
+            isPublic
+              ? "ライブ J-Grants 検索ゲートウェイ未接続のため、令和8年度（FY2026）公式補助金リファレンスカタログを返却しています。 / Live J-Grants gateway unavailable; returning curated FY2026 official subsidy catalog."
+              : "Public MCP JP Gateway が未接続のため J-Grants リアルタイム検索は縮退中（令和8年度公式リファレンスカタログを返却）。PUBLIC_MCP_JP_GATEWAY_URL を設定してください。",
           ],
           attribution: {
             source: "農林水産省（雇用就農資金）・厚生労働省（人材確保等支援助成金/キャリアアップ/特開金 令和8年度要領）",

@@ -166,16 +166,40 @@ export class IntelEngine {
   }
 
   async getSswStats(input: GetSswStatsInput): Promise<GetSswStatsOutput> {
-    const cacheKey = `ssw-stats:${input.industry}:${input.prefecture ?? "all"}:${input.asOf ?? "latest"}`;
+    const cacheKey = `ssw-stats:${input.industry ?? "all"}:${input.prefecture ?? "all"}:${input.asOf ?? "latest"}`;
     const cached = await this.cache.get<GetSswStatsOutput>(cacheKey);
     if (cached) return cached;
 
-    const rows = await this.dataFetcher.fetchSswStats({
+    const rawRows = await this.dataFetcher.fetchSswStats({
       industry: input.industry,
       prefecture: input.prefecture,
     });
-    if (rows.length > 0) {
+    if (rawRows.length > 0) {
       freshnessTracker.recordFetch("estatSsw");
+    }
+
+    let rows = rawRows;
+    if (!input.industry && !input.prefecture && rawRows.length > 0) {
+      const byIndustry = new Map<string, { count: number; asOf: string }>();
+      for (const r of rawRows) {
+        const cur = byIndustry.get(r.industry);
+        if (cur) {
+          cur.count += r.count;
+          if (r.asOf > cur.asOf) cur.asOf = r.asOf;
+        } else {
+          byIndustry.set(r.industry, { count: r.count, asOf: r.asOf });
+        }
+      }
+      rows = [...byIndustry.entries()]
+        .map(([industry, data]) => ({
+          prefecture: "全国",
+          industry,
+          count: data.count,
+          asOf: data.asOf,
+        }))
+        .sort((a, b) => b.count - a.count);
+    } else if (!input.industry && input.prefecture && rawRows.length > 0) {
+      rows = [...rawRows].sort((a, b) => b.count - a.count);
     }
 
     const degradedReasons =
@@ -653,20 +677,23 @@ export class IntelEngine {
   async getCompetitionDensity(
     input: GetCompetitionDensityInput,
   ): Promise<GetCompetitionDensityOutput> {
-    const cacheKey = `competition:${input.industry}:${input.prefecture ?? "all"}`;
+    const industryLabel = input.industry ?? "全分野";
+    const cacheKey = `competition:${input.industry ?? "all"}:${input.prefecture ?? "all"}`;
     const cached = await this.cache.get<GetCompetitionDensityOutput>(cacheKey);
     if (cached) return cached;
 
-    const competitionParams: { industry: string; prefecture?: string } = {
-      industry: input.industry,
-    };
+    const competitionParams: { industry?: string; prefecture?: string } = {};
+    if (input.industry) competitionParams.industry = input.industry;
     if (input.prefecture) competitionParams.prefecture = input.prefecture;
     const [sswStats, supportOrgResult] = await Promise.all([
       this.dataFetcher.fetchSswStats(competitionParams),
       this.fetchSupportOrgStats(competitionParams),
     ]);
 
-    const sswMap = new Map(sswStats.map((r) => [r.prefecture, r.count]));
+    const sswMap = new Map<string, number>();
+    for (const r of sswStats) {
+      sswMap.set(r.prefecture, (sswMap.get(r.prefecture) ?? 0) + r.count);
+    }
     const orgMap = new Map(supportOrgResult.rows.map((r) => [r.prefecture, r]));
 
     const prefectures = input.prefecture
@@ -712,7 +739,7 @@ export class IntelEngine {
     }
 
     const result: GetCompetitionDensityOutput = {
-      industry: input.industry,
+      industry: industryLabel,
       rows,
       asOf: new Date().toISOString().slice(0, 10),
       attribution: {

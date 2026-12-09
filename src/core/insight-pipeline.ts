@@ -124,17 +124,22 @@ export function detectSignals(data: {
 
   if (data.quotaStatus) {
     for (const q of data.quotaStatus) {
-      if (q.utilizationRate >= 0.9) {
+      if (q.utilizationRate >= 0.55) {
+        const severity: DetectedSignal["severity"] =
+          q.utilizationRate >= 0.9 ? "high" : q.utilizationRate >= 0.7 ? "medium" : "low";
         signals.push({
           type: "quota_approaching_limit",
-          severity: q.utilizationRate >= 0.95 ? "high" : "medium",
+          severity,
           title: `${q.industry}: 受入枠が${Math.round(q.utilizationRate * 100)}%消化`,
           description: `${q.industry}分野は5年間受入見込数${q.fiveYearQuota.toLocaleString()}人に対し、現在${q.currentCount.toLocaleString()}人が在留。枠の${Math.round(q.utilizationRate * 100)}%が消化済み。`,
           industry: q.industry,
           metric: "quota_utilization",
           currentValue: q.utilizationRate,
           detectedAt: now,
-          actionableInsight: `${q.industry}分野は枠が逼迫。新規受入は今後制限される可能性が高い。既存の配置最適化と他分野への展開を検討すべき。`,
+          actionableInsight:
+            q.utilizationRate >= 0.85
+              ? `${q.industry}分野は枠が逼迫。新規受入は今後制限される可能性が高い。既存の配置最適化と他分野への展開を検討すべき。`
+              : `${q.industry}分野は受入枠の過半を消化し拡大基調。残余枠を活かした計画的な採用配属が有効。`,
         });
       }
     }
@@ -144,10 +149,10 @@ export function detectSignals(data: {
     for (const g of data.growthData) {
       // 小標本バイアス（例: 1 -> 2 名で +100% 等）を防ぐため、基準母数 >= 20 を要求
       // Minimum baseline denominator >= 20 guard to prevent small-sample spikes (e.g. 1 -> 2)
-      if (g.previousCount >= 20 && g.growthRate > 0.3) {
+      if (g.previousCount >= 20 && g.growthRate > 0.15) {
         signals.push({
           type: "rapid_growth_region",
-          severity: g.growthRate > 0.5 ? "high" : "medium",
+          severity: g.growthRate > 0.3 ? "high" : "medium",
           title: `${g.prefecture}（${g.industry}）: 前年比+${Math.round(g.growthRate * 100)}%の急成長`,
           description: `${g.prefecture}の${g.industry}分野で特定技能在留者が前年比${Math.round(g.growthRate * 100)}%増加（${g.previousCount}→${g.currentCount}名）。`,
           industry: g.industry,
@@ -179,6 +184,25 @@ export function detectSignals(data: {
           actionableInsight: `競合がほぼ不在の市場。即時参入で独占的ポジションを確立可能。`,
         });
       }
+    }
+
+    const highGapRegions = data.gapData
+      .filter((g) => g.gapScore >= 60 && !(g.gapScore >= 70 && g.supportOrgCount <= 2))
+      .sort((a, b) => b.gapScore - a.gapScore)
+      .slice(0, 3);
+    for (const g of highGapRegions) {
+      signals.push({
+        type: "underserved_gap_widening",
+        severity: g.gapScore >= 75 ? "high" : "medium",
+        title: `${g.prefecture}（${g.industry}）: 人手不足ギャップ拡大（スコア ${g.gapScore.toFixed(1)}）`,
+        description: `${g.prefecture}の${g.industry}分野はGapスコア${g.gapScore.toFixed(1)}（登録支援機関 ${g.supportOrgCount}社）と需給ギャップが大きい。`,
+        industry: g.industry,
+        prefecture: g.prefecture,
+        metric: "gap_score",
+        currentValue: g.gapScore,
+        detectedAt: now,
+        actionableInsight: `労働力不足が顕著なため、域外からの人材配属・季節連携による供給強化が有効。`,
+      });
     }
   }
 
@@ -341,7 +365,7 @@ export function generateInsightArticle(params: {
       dataPoints: fc.forecasts.map((p) => ({
         label: `${p.horizon}後予測`,
         value: `${p.predictedResidents.toLocaleString()}人`,
-        source: "独自推計（線形外挿）",
+        source: "独自推計（クォータ減衰ロジスティック予測）",
       })),
       isEstimate: true,
     });
@@ -367,7 +391,7 @@ export function generateInsightArticle(params: {
     sections,
     attribution: [
       "出入国在留管理庁 在留外国人統計",
-      "令和6年3月29日閣議決定「特定技能の受入れ見込数の再設定」",
+      "令和8年1月23日閣議決定「特定技能の在留資格に係る制度の運用に関する方針及び育成就労に係る制度の運用に関する方針」",
       "厚生労働省 職業安定業務統計",
       "Workforce Intel（推計値を含む）",
     ],

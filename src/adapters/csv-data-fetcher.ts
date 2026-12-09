@@ -67,12 +67,12 @@ export class CsvDataFetcher implements DataFetcher {
   }
 
   async fetchSswStats(params: {
-    industry: string;
+    industry?: string | undefined;
     prefecture?: string | undefined;
   }): Promise<SswStatsRow[]> {
     freshnessTracker.recordFetch("estatSsw");
     return this.sswRows.filter((row) => {
-      if (row.industry !== params.industry) return false;
+      if (params.industry && row.industry !== params.industry) return false;
       if (params.prefecture && row.prefecture !== params.prefecture) return false;
       return true;
     });

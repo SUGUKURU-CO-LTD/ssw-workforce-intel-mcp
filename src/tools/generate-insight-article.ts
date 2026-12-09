@@ -2,13 +2,18 @@
  * intel_generate_insight_article — 統計シグナルから記事草案を自動生成するツール。
  */
 
-import type { GapDataForSignal, McpEdition, QuotaStatusForSignal } from "../core/index.js";
+import type {
+  GapDataForSignal,
+  GrowthDataForSignal,
+  McpEdition,
+  QuotaStatusForSignal,
+} from "../core/index.js";
 import {
   detectSignals,
   forecastDemand,
   generateInsightArticle,
   type IntelEngine,
-  SSW_INDUSTRY_BY_NAME_JA,
+  normalizeIndustry,
 } from "../core/index.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
@@ -52,10 +57,10 @@ export function registerGenerateInsightArticle(
   const isPublic = edition === "public";
   registerStandardTool(server, {
     name: "intel_generate_insight_article",
-    title: "統計シグナル記事草案生成",
+    title: "統計シグナル記事草案生成 / Insight Article Generator",
     description:
-      "統計シグナルから記事草案を生成する（Zenn/Qiita/社内ブログ向け）。" +
-      " 実登録支援機関数および実時系列データのみを使用。",
+      "実統計・登録支援機関数・時系列シグナルから記事草案を生成する。" +
+      " Draft market insight articles from verified SSW signals.",
     inputSchema: INPUT_SCHEMA,
     outputSchema: OUTPUT_SCHEMA,
     annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
@@ -65,19 +70,29 @@ export function registerGenerateInsightArticle(
       targetPlatform: args.targetPlatform,
     }),
     handler: async (args) => {
-      const { industry, targetPlatform, includeForecast } = args;
-      const industryMeta = SSW_INDUSTRY_BY_NAME_JA.get(industry);
-      if (!industryMeta) {
+      const indNorm = normalizeIndustry(args.industry);
+      if (!indNorm.ok) {
         return {
           isError: true as const,
-          error: `分野「${industry}」が見つかりません`,
+          error: `${indNorm.error} 候補: ${indNorm.candidates.join("、")}`,
         };
       }
+      const industry = indNorm.value;
+      const industryMeta = indNorm.industry;
+      const { targetPlatform, includeForecast } = args;
 
-      const [quotaStatus, underserved, competition] = await Promise.all([
+      const currentYear = new Date().getFullYear();
+      const [quotaStatus, underserved, competition, growthResult] = await Promise.all([
         engine.getQuotaStatus({ industry, includeNew2024: true }),
         engine.findUnderservedRegions({ industry }),
         engine.getCompetitionDensity({ industry }),
+        engine
+          .getIndustryGrowth({
+            industry,
+            fromYear: currentYear - 3,
+            toYear: currentYear,
+          })
+          .catch(() => null),
       ]);
 
       const quotaSignals: QuotaStatusForSignal[] = quotaStatus.rows.map((r) => ({
@@ -98,9 +113,29 @@ export function registerGenerateInsightArticle(
         supportOrgCount: supportOrgCountByPref.get(r.prefecture) ?? Math.round(r.supportOrgDensity),
       }));
 
-      const signals = detectSignals({ quotaStatus: quotaSignals, gapData: gapSignals });
+      const validGrowthRows = growthResult
+        ? growthResult.rows.filter((r) => r.sswCount > 0).sort((a, b) => a.year - b.year)
+        : [];
+      const growthSignals: GrowthDataForSignal[] = [];
+      for (let i = 1; i < validGrowthRows.length; i++) {
+        const prev = validGrowthRows[i - 1]!;
+        const curr = validGrowthRows[i]!;
+        const growthRate = prev.sswCount > 0 ? (curr.sswCount - prev.sswCount) / prev.sswCount : 0;
+        growthSignals.push({
+          industry,
+          prefecture: "全国",
+          previousCount: prev.sswCount,
+          currentCount: curr.sswCount,
+          growthRate,
+        });
+      }
 
-      const currentYear = new Date().getFullYear();
+      const signals = detectSignals({
+        quotaStatus: quotaSignals,
+        gapData: gapSignals,
+        ...(growthSignals.length > 0 ? { growthData: growthSignals } : {}),
+      });
+
       let previousTotal: number | null = null;
       let monthsBetween = 12;
 
@@ -121,25 +156,11 @@ export function registerGenerateInsightArticle(
         }
       }
 
-      if (previousTotal === null && includeForecast) {
-        try {
-          const growth = await engine.getIndustryGrowth({
-            industry,
-            fromYear: currentYear - 2,
-            toYear: currentYear,
-          });
-          const validRows = growth.rows
-            .filter((r) => r.sswCount > 0)
-            .sort((a, b) => a.year - b.year);
-          if (validRows.length >= 2) {
-            const prevRow = validRows[validRows.length - 2]!;
-            const lastRow = validRows[validRows.length - 1]!;
-            previousTotal = prevRow.sswCount;
-            monthsBetween = Math.max(1, (lastRow.year - prevRow.year) * 12);
-          }
-        } catch {
-          // missing history
-        }
+      if (previousTotal === null && includeForecast && validGrowthRows.length >= 2) {
+        const prevRow = validGrowthRows[validGrowthRows.length - 2]!;
+        const lastRow = validGrowthRows[validGrowthRows.length - 1]!;
+        previousTotal = prevRow.sswCount;
+        monthsBetween = Math.max(1, (lastRow.year - prevRow.year) * 12);
       }
 
       const missingForecastHistory = includeForecast && previousTotal === null;

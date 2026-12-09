@@ -122,24 +122,31 @@ describe("intel_get_wage_by_industry_tenure", () => {
     expect(sc.confidence?.overall).toBe("actual");
   });
 
-  it("未収録産業はエラーなく empty rows + missing confidence を返す", async () => {
+  it("CSV未収録のSSW分野（農業）は産業計フォールバック + matchedIndustry を返し、無効分野名は isError を返す", async () => {
     const engine = createFakeEngine(undefined, { wageInsightsFetcher: fetcher });
     const server = createFakeServer();
     registerGetWageByIndustryTenure(server, engine);
 
-    const result = (await server.call("intel_get_wage_by_industry_tenure", {
-      industry: "存在しない産業ABC",
+    const agriRes = (await server.call("intel_get_wage_by_industry_tenure", {
+      industry: "農業",
     })) as {
       structuredContent?: {
         rows: unknown[];
+        matchedIndustry?: string;
         attribution?: { sourceId?: string };
         confidence?: { overall: string };
       };
     };
-    const sc = result.structuredContent;
+    const sc = agriRes.structuredContent;
     if (!sc) throw new Error("missing structuredContent");
-    expect(sc.rows).toEqual([]);
+    expect(sc.rows.length).toBeGreaterThanOrEqual(5);
+    expect(sc.matchedIndustry).toBe("産業計");
     expect(sc.attribution?.sourceId).toBe("estat-wage-structure");
-    expect(sc.confidence?.overall).toBe("missing");
+    expect(sc.confidence?.overall).toBe("estimated");
+
+    const invalidRes = (await server.call("intel_get_wage_by_industry_tenure", {
+      industry: "存在しない産業ABC",
+    })) as { isError?: boolean };
+    expect(invalidRes.isError).toBe(true);
   });
 });

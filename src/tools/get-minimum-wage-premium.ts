@@ -3,7 +3,7 @@
  * 令和7年（2025年）SSW月給と令和8年度（FY2026）都道府県別最低賃金のプレミアム率・最賃違反リスクを算出する。
  */
 
-import type { IntelEngine } from "../core/index.js";
+import { type IntelEngine, normalizePrefecture } from "../core/index.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { MinimumWageBundledCsvFetcher } from "../adapters/minimum-wage-bundled-csv-fetcher.js";
@@ -66,10 +66,10 @@ export function registerGetMinimumWagePremium(
 ): void {
   registerStandardTool(server, {
     name: "intel_get_minimum_wage_premium",
-    title: "最低賃金プレミアム・最賃遵守チェック",
+    title: "FY2026 最低賃金プレミアム・遵守チェック / FY2026 Minimum Wage Compliance",
     description:
-      "令和7年（2025年）SSW月給 ÷ (令和8年度/FY2026 地域別最低賃金×月間時間) で最低賃金プレミアム率と最賃違反フラグ（minWageViolation）を算出する。" +
-      " Calculates minimum wage premium rate and FY2026 compliance flag by prefecture.",
+      "令和7年SSW月給と令和8年度（FY2026）地域別最低賃金を比較し、プレミアム率と最賃違反フラグを算出する。" +
+      " Compares 2025 SSW monthly wages against FY2026 prefectural minimum wages and flags violations.",
     inputSchema: INPUT_SCHEMA,
     outputSchema: OUTPUT_SCHEMA,
     annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
@@ -88,7 +88,18 @@ export function registerGetMinimumWagePremium(
         };
       }
 
-      const { prefecture, monthlyHours } = args;
+      let prefecture: string | undefined;
+      if (args.prefecture !== undefined) {
+        const prefNorm = normalizePrefecture(args.prefecture);
+        if (!prefNorm.ok) {
+          return {
+            isError: true as const,
+            error: { message: prefNorm.error, candidates: prefNorm.candidates },
+          };
+        }
+        prefecture = prefNorm.value;
+      }
+      const { monthlyHours } = args;
       const minWageRows = minimumWageFetcher.getByPrefecture(prefecture);
 
       let sswWageYen: number | null = null;

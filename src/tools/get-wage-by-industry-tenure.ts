@@ -1,4 +1,9 @@
-import type { IntelEngine } from "../core/index.js";
+import {
+  type IntelEngine,
+  JSIC_FOREIGN_WAGE_CATEGORIES,
+  resolveWageIndustryMapping,
+  SSW_INDUSTRY_NAMES,
+} from "../core/index.js";
 import {
   GetWageByIndustryTenureInputSchema,
   GetWageByIndustryTenureOutputSchema,
@@ -15,10 +20,10 @@ export function registerGetWageByIndustryTenure(
 ): void {
   registerStandardTool(server, {
     name: "intel_get_wage_by_industry_tenure",
-    title: "業界×勤続年数別 平均賃金（一般労働者）",
+    title: "業界×勤続年数別 平均賃金 / Average Wage by Industry & Tenure",
     description:
-      "一般労働者（男女計・学歴計）の産業×勤続年数階級別 所定内給与額（月給）を返す。" +
-      " Returns scheduled monthly wage by industry and tenure-year bracket for general workers.",
+      "一般労働者の勤続年数階級別（0年〜30年以上）所定内月給を返す（個別産業未収録時は「産業計」カーブへフォールバック）。" +
+      " Returns general worker monthly wages by tenure bracket, falling back to all-industries curve when industry-specific cross-tab is unbundled.",
     inputSchema: GetWageByIndustryTenureInputSchema,
     outputSchema: GetWageByIndustryTenureOutputSchema,
     annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
@@ -28,20 +33,38 @@ export function registerGetWageByIndustryTenure(
       year: args.year ?? "latest",
     }),
     handler: async (args) => {
+      const mapping = args.industry ? resolveWageIndustryMapping(args.industry) : null;
+      if (mapping?.type === "unknown") {
+        return {
+          isError: true as const,
+          error: {
+            message: `産業「${args.industry}」を特定できません。 / Unrecognized industry "${args.industry}".`,
+            candidates: ["産業計", ...SSW_INDUSTRY_NAMES, ...JSIC_FOREIGN_WAGE_CATEGORIES],
+          },
+        };
+      }
+
       const result = await engine.getWageByIndustryTenure(args);
-      const requestedSpecificIndustry = Boolean(args.industry);
       const matchedAny = result.rows.length > 0;
+      const usedAllIndustriesFallback =
+        Boolean(args.industry) &&
+        mapping?.type !== "all_industries" &&
+        matchedAny &&
+        result.rows.every((r) => r.industry === "産業計");
+      const matchedIndustry = result.rows[0]?.industry;
+
       const note = !matchedAny
-        ? "指定された産業の勤続年数別データがバンドル CSV に未収録です。data/wage-by-industry-tenure.csv を確認するか、産業を未指定（産業計）でお試しください。"
-        : requestedSpecificIndustry
-          ? "本 CSV は厚労省「賃金構造基本統計調査」概況の主要表に基づく抜粋です。産業中分類の細密データは e-Stat 第2表（Excel）を参照してください。"
+        ? "該当年度の勤続年数別データが収録されていません。"
+        : usedAllIndustriesFallback
+          ? `「${args.industry}」の産業別×勤続年数クロス集計は未収録のため、厚労省公表の全国「産業計」賃金カーブ（matchedIndustry: "産業計"）を返却しています。`
           : "産業計（all industries）の勤続年数階級別 月給を返却。年間賞与は別表のため null。";
 
       return {
         ...result,
+        ...(matchedIndustry ? { matchedIndustry } : {}),
         degraded: !matchedAny,
         degradedReasons: !matchedAny
-          ? ["指定された産業の勤続年数別データが未収録です / Industry tenure rows not found"]
+          ? ["勤続年数別データが未収録です / Industry tenure rows not found"]
           : [],
         attribution: {
           sourceId: "estat-wage-structure",
@@ -52,14 +75,18 @@ export function registerGetWageByIndustryTenure(
           note,
         },
         confidence: {
-          overall: matchedAny ? ("actual" as const) : ("missing" as const),
+          overall: !matchedAny
+            ? ("missing" as const)
+            : usedAllIndustriesFallback
+              ? ("estimated" as const)
+              : ("actual" as const),
           perField: {
             monthlyWageYen: "actual" as const,
             annualBonusYen: "missing" as const,
             estimatedAnnualIncomeYen: "missing" as const,
           },
           methodology:
-            "概況の勤続年数別表（男女計・学歴計・産業計）を採用。産業中分類クロス（業界 × 勤続）は CSV に収録された範囲で返却。",
+            "概況の勤続年数別表（男女計・学歴計・産業計）を採用。個別産業クロス未収録時は「産業計」をフォールバック返却。",
         },
       };
     },

@@ -1,6 +1,15 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { isIP } from "node:net";
 import type { Context } from "hono";
+import { resolveMcpEdition } from "./core/edition.js";
+
+/**
+ * 公開エディションかつ Bearer トークン未設定時に、全 Origin を許可するオープン CORS モードか判定する。
+ * Returns true when running in public edition without Bearer auth, allowing open CORS.
+ */
+export function isPublicOpenCorsMode(): boolean {
+  return resolveMcpEdition() === "public" && !(process.env.INTEL_MCP_BEARER_TOKEN ?? "").trim();
+}
 
 /**
  * 既定で許可する CORS オリジン一覧。
@@ -275,6 +284,7 @@ export async function readBoundedRequestText(
 export function createPayloadTooLargeResponse(
   origin: string | undefined,
   jsonRpc = false,
+  requestHost?: string,
 ): Response {
   const payload = jsonRpc
     ? {
@@ -299,6 +309,7 @@ export function createPayloadTooLargeResponse(
       },
     }),
     origin,
+    requestHost,
   );
 }
 
@@ -332,13 +343,22 @@ export function withCorsHeaders(
   origin: string | undefined,
   requestHost?: string,
 ): Response {
-  if (!origin || !isAllowedOrigin(origin, requestHost)) {
+  const publicOpen = isPublicOpenCorsMode();
+  if (!publicOpen && (!origin || !isAllowedOrigin(origin, requestHost))) {
     return response;
   }
   const headers = new Headers(response.headers);
-  headers.set("Access-Control-Allow-Origin", origin);
+  if (publicOpen) {
+    const allowOrigin = origin && origin.toLowerCase() !== "null" ? origin : "*";
+    headers.set("Access-Control-Allow-Origin", allowOrigin);
+    if (allowOrigin !== "*") {
+      appendVaryOrigin(headers);
+    }
+  } else if (origin) {
+    headers.set("Access-Control-Allow-Origin", origin);
+    appendVaryOrigin(headers);
+  }
   headers.set("Access-Control-Expose-Headers", CORS_EXPOSE_HEADERS);
-  appendVaryOrigin(headers);
   return new Response(response.body, {
     status: response.status,
     statusText: response.statusText,
@@ -360,7 +380,13 @@ export function createCorsPreflightResponse(
     "Access-Control-Expose-Headers": CORS_EXPOSE_HEADERS,
     "Access-Control-Max-Age": CORS_MAX_AGE,
   });
-  if (origin && isAllowedOrigin(origin, requestHost)) {
+  if (isPublicOpenCorsMode()) {
+    const allowOrigin = origin && origin.toLowerCase() !== "null" ? origin : "*";
+    headers.set("Access-Control-Allow-Origin", allowOrigin);
+    if (allowOrigin !== "*") {
+      appendVaryOrigin(headers);
+    }
+  } else if (origin && isAllowedOrigin(origin, requestHost)) {
     headers.set("Access-Control-Allow-Origin", origin);
     appendVaryOrigin(headers);
   }

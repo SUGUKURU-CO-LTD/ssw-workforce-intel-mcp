@@ -7,7 +7,7 @@
  * - intel_plan_recruitment_leadtime
  */
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { MinimumWageBundledCsvFetcher } from "../../src/adapters/minimum-wage-bundled-csv-fetcher.js";
 import { registerGenerateSalesPitchPack } from "../../src/tools/generate-sales-pitch-pack.js";
 import { registerOptimizeDispatchRelay } from "../../src/tools/optimize-dispatch-relay.js";
@@ -193,6 +193,29 @@ describe("intel_generate_sales_pitch_pack", () => {
     expect(out.markdownDeck).toContain("農業特定技能協議会");
     expect(out.markdownDeck).toContain("社会保険労務士");
     expect(["lombok_lpk", "domestic_transfer", "internal_relay"]).toContain(out.recommendedTrack);
+  });
+
+  it("targetStartMonth 省略時は現在 UTC 日付の4か月後 (YYYY-MM) をデフォルト設定する", async () => {
+    vi.useFakeTimers();
+    try {
+      // Oct 31 -> 4 months ahead must be 2027-02 (not 2027-03 due to 31-day overflow)
+      vi.setSystemTime(new Date("2026-10-31T23:59:59Z"));
+      const engine = createFakeEngine();
+      const server = createFakeServer();
+      registerGenerateSalesPitchPack(server as never, engine);
+
+      const res = (await server.call("intel_generate_sales_pitch_pack", {
+        prefecture: "茨城県",
+        cropTypes: ["露地野菜"],
+      })) as { structuredContent: GenerateSalesPitchPackOutput; isError?: boolean };
+
+      expect(res.isError).toBeUndefined();
+      expect(res.structuredContent.targetStartMonth).toBe("2027-02");
+      expect(res.structuredContent.requestedCount).toBe(3);
+      expect(res.structuredContent.audience).toBe("agri_corp");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("PII 入力時は isError: true で拒否する", async () => {

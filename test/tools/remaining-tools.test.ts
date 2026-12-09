@@ -118,6 +118,68 @@ describe("intel_get_competition_density", () => {
     })) as { structuredContent?: unknown };
     expect(result.structuredContent).toBeDefined();
   });
+
+  it("industry 省略時は全分野の SSW 人数を都道府県別に合算して返す", async () => {
+    const { InMemoryCache, IntelEngine } = await import("../../src/core/index.js");
+    const engine = new IntelEngine({
+      dataFetcher: {
+        fetchSswStats: async (params) => {
+          const all = [
+            { prefecture: "鹿児島県", industry: "農業", count: 2400, asOf: "2026-06-30" },
+            { prefecture: "鹿児島県", industry: "介護", count: 1000, asOf: "2026-06-30" },
+            { prefecture: "茨城県", industry: "農業", count: 1800, asOf: "2026-06-30" },
+          ];
+          return params.prefecture
+            ? all.filter((r) => r.prefecture === params.prefecture)
+            : all;
+        },
+        fetchLaborStats: async () => [],
+        fetchSupportOrgStats: async (params) => {
+          const all = [
+            { prefecture: "鹿児島県", registeredOrgCount: 10, populationPerOrg: 150_000 },
+            { prefecture: "茨城県", registeredOrgCount: 20, populationPerOrg: 140_000 },
+          ];
+          return params.prefecture
+            ? all.filter((r) => r.prefecture === params.prefecture)
+            : all;
+        },
+      },
+      cache: new InMemoryCache(),
+    });
+    const server = createFakeServer();
+    registerGetCompetitionDensity(server, engine);
+
+    const result = (await server.call("intel_get_competition_density", {})) as {
+      isError?: boolean;
+      structuredContent?: {
+        industry: string;
+        rows: Array<{ prefecture: string; supportOrgsCount: number; sswCountPerOrg: number | null }>;
+      };
+    };
+    expect(result.isError).toBeUndefined();
+    expect(result.structuredContent?.industry).toBe("全分野");
+    const kagoshimaRow = result.structuredContent?.rows.find((r) => r.prefecture === "鹿児島県");
+    const ibarakiRow = result.structuredContent?.rows.find((r) => r.prefecture === "茨城県");
+    // (2400 + 1000) / 10 = 340 (proves multi-industry counts are summed, not overwritten)
+    expect(kagoshimaRow?.supportOrgsCount).toBe(10);
+    expect(kagoshimaRow?.sswCountPerOrg).toBe(340);
+    expect(ibarakiRow?.supportOrgsCount).toBe(20);
+    expect(ibarakiRow?.sswCountPerOrg).toBe(90);
+
+    const prefOnly = (await server.call("intel_get_competition_density", {
+      prefecture: "鹿児島県",
+    })) as {
+      isError?: boolean;
+      structuredContent?: {
+        industry: string;
+        rows: Array<{ prefecture: string; supportOrgsCount: number; sswCountPerOrg: number | null }>;
+      };
+    };
+    expect(prefOnly.isError).toBeUndefined();
+    expect(prefOnly.structuredContent?.industry).toBe("全分野");
+    expect(prefOnly.structuredContent?.rows).toHaveLength(1);
+    expect(prefOnly.structuredContent?.rows[0]?.sswCountPerOrg).toBe(340);
+  });
 });
 
 describe("intel_get_quota_status", () => {

@@ -38,7 +38,7 @@ export interface SupportOrgStats {
  */
 export interface DataFetcher {
   fetchSswStats(params: {
-    industry: string;
+    industry?: string | undefined;
     prefecture?: string | undefined;
   }): Promise<SswStatsRow[]>;
   fetchLaborStats(params: {

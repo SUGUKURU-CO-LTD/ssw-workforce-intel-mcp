@@ -4,7 +4,12 @@
  * 再校正済み enter_now 閾値を適用。
  */
 
-import type { IntelEngine, ProductionStatsFetcher } from "../core/index.js";
+import {
+  type IntelEngine,
+  normalizeIndustry,
+  normalizePrefecture,
+  type ProductionStatsFetcher,
+} from "../core/index.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { MinimumWageBundledCsvFetcher } from "../adapters/minimum-wage-bundled-csv-fetcher.js";
@@ -21,12 +26,8 @@ const OFFICIAL_SSW_2025_MONTHLY_WAGE_YEN = 221_400;
 
 const INPUT_SCHEMA = z
   .object({
-    prefecture: z.string().min(1).describe("都道府県 / Prefecture / Prefektur"),
-    industry: z
-      .string()
-      .min(1)
-      .default("農業")
-      .describe("対象分野（デフォルト: 農業） / Target industry / Bidang target"),
+    prefecture: z.string().min(1).describe("都道府県 / Prefecture"),
+    industry: z.string().min(1).default("農業").describe("対象分野（既定: 農業） / Target industry"),
   })
   .strict();
 
@@ -104,9 +105,10 @@ export function registerGetDecisionBrief(
 ): void {
   registerStandardTool(server, {
     name: "intel_get_decision_brief",
-    title: "経営意思決定ブリーフ",
+    title: "経営意思決定ブリーフ / Market Entry Decision Brief",
     description:
-      "都道府県×産業について、SSW人数・空白地域スコア・競合密度・農業産出額・FY2026最低賃金プレミアム・最賃違反フラグを統合し、進出判断を返す。",
+      "都道府県×産業についてSSW人数・ギャップ・競合密度・農業産出額・FY2026最低賃金違反フラグを統合し進出判断を返す。" +
+      " Returns a market entry decision brief integrating SSW counts, gaps, output, and FY2026 minimum wage checks.",
     inputSchema: INPUT_SCHEMA,
     outputSchema: OUTPUT_SCHEMA,
     annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
@@ -116,7 +118,22 @@ export function registerGetDecisionBrief(
       industry: args.industry,
     }),
     handler: async (args) => {
-      const { prefecture, industry } = args;
+      const prefNorm = normalizePrefecture(args.prefecture);
+      if (!prefNorm.ok) {
+        return {
+          isError: true as const,
+          error: { message: prefNorm.error, candidates: prefNorm.candidates },
+        };
+      }
+      const indNorm = normalizeIndustry(args.industry);
+      if (!indNorm.ok) {
+        return {
+          isError: true as const,
+          error: { message: indNorm.error, candidates: indNorm.candidates },
+        };
+      }
+      const prefecture = prefNorm.value;
+      const industry = indNorm.value;
 
       const [ssw, underserved, competition, quota] = await Promise.all([
         engine.getSswStats({ industry, prefecture }),
