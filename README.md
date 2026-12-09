@@ -118,7 +118,7 @@ npx -y pnpm install
 # Validate 16 bundled official datasets
 npx -y pnpm run ingest:validate
 
-# Typecheck & test (34 test files, 331 tests)
+# Typecheck & test (34 test files, 333 tests)
 npx -y pnpm run typecheck
 npx -y pnpm run test
 
@@ -242,7 +242,7 @@ When combining internal CRM/ATS/ERP MCPs (e.g., `sugukuru-data`) with `ssw-workf
 npx -y pnpm install
 npx -y pnpm run ingest:validate
 npx -y pnpm run typecheck
-npx -y pnpm run test        # 34 ファイル / 331 テスト
+npx -y pnpm run test        # 34 ファイル / 333 テスト
 npx -y pnpm run build
 npx -y pnpm run release:check  # 118/118 公開リリース検査
 npx -y pnpm run start
@@ -270,7 +270,7 @@ Server Model Context Protocol (MCP) untuk analisis pasar tenaga kerja Pekerja Te
 npx -y pnpm install
 npx -y pnpm run ingest:validate
 npx -y pnpm run typecheck
-npx -y pnpm run test        # 34 file / 331 pengujian
+npx -y pnpm run test        # 34 file / 333 pengujian
 npx -y pnpm run build
 npx -y pnpm run release:check  # 118/118 pemeriksaan kepatuhan publik
 npx -y pnpm run start

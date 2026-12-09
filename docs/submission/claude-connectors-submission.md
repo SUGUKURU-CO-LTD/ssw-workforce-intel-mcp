@@ -22,7 +22,7 @@
    - `https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/privacy`
    - `https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/terms`
    *(Replace the base URL above if deploying to a custom Cloud Run project/region.)*
-3. Confirm `bash scripts/leak-scan.sh --public-strict` (on Windows: `& "C:\Program Files\Git\bin\bash.exe" scripts/leak-scan.sh --public-strict`) and `npx -y pnpm run release:check` (`118/118`) pass with exit code `0` (`34/34` test files / `331/331` tests).
+3. Confirm `bash scripts/leak-scan.sh --public-strict` (on Windows: `& "C:\Program Files\Git\bin\bash.exe" scripts/leak-scan.sh --public-strict`) and `npx -y pnpm run release:check` (`118/118`) pass with exit code `0` (`34/34` test files / `333/333` tests).
 
 ---
 

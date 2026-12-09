@@ -10,7 +10,7 @@ import {
 import { PublicMcpJpClient } from "./utils/public-mcp-jp-client.js";
 import { serve } from "@hono/node-server";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { type Context, Hono } from "hono";
+import { type Context, Hono, type Next } from "hono";
 import { A2UI_MIME_TYPE, A2UI_VERSION } from "./a2ui/schema.js";
 import { registerA2uiHttpRoutes } from "./a2ui/http-routes.js";
 import { CsvDataFetcher } from "./adapters/csv-data-fetcher.js";
@@ -205,7 +205,6 @@ function resolveRequestOrigin(c: Context): string | null {
 }
 
 for (const publicDiscoveryPath of [
-  "/",
   "/health",
   "/.well-known/mcp.json",
   "/.well-known/openai-apps-challenge",
@@ -230,7 +229,15 @@ if (MCP_EDITION === "public") {
   registerPublicSubmissionRoutes(app);
 }
 
-app.get("/", (c) => {
+app.get("/", async (c) => {
+  const acceptLower = (c.req.header("accept") ?? "").toLowerCase();
+  if (c.req.header("mcp-session-id") || acceptLower.includes("text/event-stream")) {
+    let mcpResponse: Response | undefined;
+    const blocked = await mcpSecurityMiddleware(c, async () => {
+      mcpResponse = await mcpRouteHandler(c);
+    });
+    return blocked ?? mcpResponse!;
+  }
   c.header("Access-Control-Allow-Origin", "*");
   return c.json({
     service: EDITION_META.serverName,
@@ -401,7 +408,7 @@ app.get("/terms", (c) => {
 </html>`);
 });
 
-app.use("/mcp", async (c, next) => {
+async function mcpSecurityMiddleware(c: Context, next: Next): Promise<Response | void> {
   const origin = c.req.header("origin");
   const requestHost = getRequestHost(c);
   if (!isPublicOpenCorsMode() && origin && !isAllowedOrigin(origin, requestHost)) {
@@ -475,7 +482,7 @@ app.use("/mcp", async (c, next) => {
   }
 
   return next();
-});
+}
 
 export const createConfiguredMcpServer = () =>
   createMcpServer(
@@ -491,9 +498,34 @@ export const createConfiguredMcpServer = () =>
     productionStatsFetcher,
   );
 
-app.all("/mcp", async (c) =>
-  handleMcpRequest(c, createConfiguredMcpServer, { skipRateLimit: true }),
-);
+const mcpRouteHandler = async (c: Context) =>
+  handleMcpRequest(c, createConfiguredMcpServer, { skipRateLimit: true });
+
+app.use("/mcp", mcpSecurityMiddleware);
+app.use("/mcp/", mcpSecurityMiddleware);
+app.all("/mcp", mcpRouteHandler);
+app.all("/mcp/", mcpRouteHandler);
+app.options("/", async (c) => {
+  if (!c.req.header("origin")) {
+    return new Response(null, {
+      status: 204,
+      headers: {
+        "Access-Control-Allow-Origin": "*",
+        "Access-Control-Allow-Methods": "GET, POST, DELETE, HEAD, OPTIONS",
+        "Access-Control-Allow-Headers":
+          "Content-Type, Accept, Authorization, Mcp-Session-Id, MCP-Protocol-Version, Last-Event-ID, Cache-Control, Pragma, X-Requested-With",
+        "Access-Control-Expose-Headers": "Mcp-Session-Id, MCP-Protocol-Version",
+        "Access-Control-Max-Age": "86400",
+      },
+    });
+  }
+  let mcpResponse: Response | undefined;
+  const blocked = await mcpSecurityMiddleware(c, async () => {
+    mcpResponse = await mcpRouteHandler(c);
+  });
+  return blocked ?? mcpResponse!;
+});
+app.on(["POST", "DELETE"], "/", mcpSecurityMiddleware, mcpRouteHandler);
 
 const a2uiMcpServer = createConfiguredMcpServer();
 registerA2uiHttpRoutes(app, {
