@@ -29,24 +29,24 @@
 >   }
 >   ```
 > - **Antigravity (`mcp_config.json`):** Use `"serverUrl": "https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/mcp"` (bundled in [plugins/japan-foreign-workforce-data/mcp_config.json](plugins/japan-foreign-workforce-data/mcp_config.json)).
-> - **Local stdio via `mcp-remote` (remote bridge) or local clone:**
+> - **Local stdio (`npx`, zero local clone needed):**
+>   ```json
+>   {
+>     "mcpServers": {
+>       "japan-foreign-workforce-data": {
+>         "command": "npx",
+>         "args": ["-y", "@sugukuru/ssw-workforce-intel-mcp"]
+>       }
+>     }
+>   }
+>   ```
+>   Or via `mcp-remote` bridge to the Cloud Run endpoint, or local clone (`node /path/to/ssw-workforce-intel-mcp/dist/cli.js`):
 >   ```json
 >   {
 >     "mcpServers": {
 >       "japan-foreign-workforce-data": {
 >         "command": "npx",
 >         "args": ["-y", "mcp-remote", "https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/mcp"]
->       }
->     }
->   }
->   ```
->   Or after cloning & building locally (`npx -y pnpm run build`):
->   ```json
->   {
->     "mcpServers": {
->       "japan-foreign-workforce-data": {
->         "command": "node",
->         "args": ["/path/to/ssw-workforce-intel-mcp/dist/cli.js"]
 >       }
 >     }
 >   }
@@ -188,24 +188,24 @@ When combining internal CRM/ATS/ERP MCPs (e.g., `sugukuru-data`) with `ssw-workf
   }
   ```
 - **Antigravity (`mcp_config.json`):** `"serverUrl": "https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/mcp"` を指定します（[plugins/japan-foreign-workforce-data/mcp_config.json](plugins/japan-foreign-workforce-data/mcp_config.json) に同梱）。
-- **ローカル stdio（`mcp-remote` 経由またはローカルビルド）:**
+- **ローカル stdio（`npx` — クローン不要で即実行）:**
+  ```json
+  {
+    "mcpServers": {
+      "japan-foreign-workforce-data": {
+        "command": "npx",
+        "args": ["-y", "@sugukuru/ssw-workforce-intel-mcp"]
+      }
+    }
+  }
+  ```
+  または `mcp-remote` 経由でのリモートブリッジ接続・ローカルビルド（`node /path/to/ssw-workforce-intel-mcp/dist/cli.js`）にも対応：
   ```json
   {
     "mcpServers": {
       "japan-foreign-workforce-data": {
         "command": "npx",
         "args": ["-y", "mcp-remote", "https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/mcp"]
-      }
-    }
-  }
-  ```
-  またはリポジトリをクローンして `npx -y pnpm run build` 後にローカル stdio で接続する場合：
-  ```json
-  {
-    "mcpServers": {
-      "japan-foreign-workforce-data": {
-        "command": "node",
-        "args": ["/path/to/ssw-workforce-intel-mcp/dist/cli.js"]
       }
     }
   }
@@ -262,7 +262,7 @@ Server Model Context Protocol (MCP) untuk analisis pasar tenaga kerja Pekerja Te
 
 ### Koneksi Cepat (10 Detik, Tanpa API Key / Tanpa PII)
 - **Remote Streamable HTTP (`public`):** `https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/mcp` (mendukung eksekusi stateless `POST /mcp` maupun sesi `Mcp-Session-Id` 4 jam di memori, serta CORS terbuka saat `MCP_EDITION=public` tanpa Bearer token).
-- **Local stdio via `mcp-remote` atau clone lokal:** gunakan `npx -y mcp-remote https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/mcp` atau `node /path/to/ssw-workforce-intel-mcp/dist/cli.js`.
+- **Local stdio (`npx`):** gunakan `npx -y @sugukuru/ssw-workforce-intel-mcp` (tanpa clone lokal), `npx -y mcp-remote https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/mcp`, atau `node /path/to/ssw-workforce-intel-mcp/dist/cli.js`.
 - **Normalisasi Input & Fallback Cerdas:** Menerima nama prefektur JP/EN/singkatan/kode JIS `01`–`47`, nama 19 bidang SSW (JA/EN/ID/alias), `industry` / `targetStartMonth` opsional, fallback upah JSIC / nasional, agregasi kapasitas KP2MI publik, katalog subsidi FY2026 tanpa gateway, dan snapshot resmi bawaan 2026-06 (`degraded: false`, `stale: false` saat `ESTAT_APP_ID` kosong).
 
 ### Perintah Cepat (Windows & Linux/macOS)

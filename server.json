@@ -16,6 +16,17 @@
       "sizes": ["512x512"]
     }
   ],
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "@sugukuru/ssw-workforce-intel-mcp",
+      "version": "1.0.0",
+      "runtimeHint": "npx",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ],
   "remotes": [
     {
       "type": "streamable-http",
