@@ -51,7 +51,7 @@ OS フレームやウィンドウ枠を含めず、MCP App / クライアント�
 
 - [x] `npx -y pnpm run typecheck` がエラーゼロで通過
 - [x] `npx -y pnpm run build` が成功し、`dist/ui/*.html`・`dist/data/*`・`dist/data/submission/*` が揃うこと
-- [x] `npx -y pnpm run test` の全テストがグリーン（`34/34` ファイル・`331/331` テスト合格）
+- [x] `npx -y pnpm run test` の全テストがグリーン（`34/34` ファイル・`333/333` テスト合格）
 - [x] `npx -y pnpm run ingest:validate` が正常終了（`16/16` データセット合格）
 - [x] `npx -y pnpm run release:check`（公開エディション健全性チェック `118/118` 合格・失敗 `0`）
 - [x] `& "C:\Program Files\Git\bin\bash.exe" scripts/leak-scan.sh --public-strict`（Windows Git Bash）でリーク・非公開URLゼロを確認

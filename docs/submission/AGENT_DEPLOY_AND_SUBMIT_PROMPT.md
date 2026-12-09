@@ -20,7 +20,7 @@
 1. 以下を順番に実行し、1件でも失敗したら原因を修正して再検証する:
    - npx -y pnpm run typecheck
    - npx -y pnpm run build
-   - npx -y pnpm run test -- --no-color (34/34 ファイル・331/331 テスト合格)
+   - npx -y pnpm run test -- --no-color (34/34 ファイル・333/333 テスト合格)
    - npx -y pnpm run ingest:validate (16/16 データセット合格)
    - npx -y pnpm run release:check (118/118 合格)
    - Windows Git Bash: `& "C:\Program Files\Git\bin\bash.exe" scripts/leak-scan.sh --public-strict` (Linux/macOS: `bash scripts/leak-scan.sh --public-strict`。社内名称・非公開URLゼロを確認)

@@ -841,4 +841,113 @@ describe("/mcp Streamable HTTP", () => {
     expect(pitchResult.structuredContent?.prefecture).toBe("茨城県");
     expect(pitchResult.structuredContent?.targetStartMonth).toMatch(/^\d{4}-\d{2}$/);
   });
+
+  it("末尾スラッシュ /mcp/ およびルート / が stateful・stateless MCP と OPTIONS/GET を透過処理する", async () => {
+    for (const endpoint of ["/mcp/", "/"] as const) {
+      const optRes = await app.request(endpoint, {
+        method: "OPTIONS",
+        headers: { origin: "https://claude.ai" },
+      });
+      expect(optRes.status).toBe(204);
+      expect(optRes.headers.get("access-control-expose-headers")).toContain("Mcp-Session-Id");
+
+      // Stateless tools/list without Mcp-Session-Id
+      const statelessRes = await app.request(endpoint, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json",
+        },
+        body: JSON.stringify(jsonRpcRequest("tools/list", undefined, 60)),
+      });
+      expect(statelessRes.status).toBe(200);
+      const statelessBody = (await statelessRes.json()) as { result?: { tools?: unknown[] } };
+      expect(statelessBody.result?.tools).toHaveLength(29);
+
+      // Stateful initialize -> tools/list -> DELETE
+      const initRes = await app.request(endpoint, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+        },
+        body: JSON.stringify(
+          jsonRpcRequest(
+            "initialize",
+            {
+              protocolVersion: "2025-11-25",
+              capabilities: {},
+              clientInfo: { name: "alias-test", version: "1.0.0" },
+            },
+            61,
+          ),
+        ),
+      });
+      expect(initRes.status).toBe(200);
+      const sid = initRes.headers.get("mcp-session-id") ?? "";
+      expect(sid).toBeTruthy();
+
+      const delRes = await app.request(endpoint, {
+        method: "DELETE",
+        headers: { "mcp-session-id": sid },
+      });
+      expect(delRes.status).toBe(200);
+    }
+
+    // GET / preserves JSON discovery; GET / with SSE probe returns 405; GET /mcp/ returns 405
+    const rootDiscovery = await app.request("/", { method: "GET" });
+    expect(rootDiscovery.status).toBe(200);
+    const rootJson = (await rootDiscovery.json()) as { status?: string; mcp?: string };
+    expect(rootJson.status).toBe("ok");
+    expect(rootJson.mcp).toBe("/mcp");
+
+    const rootSseProbe = await app.request("/", {
+      method: "GET",
+      headers: { accept: "text/event-stream" },
+    });
+    expect(rootSseProbe.status).toBe(405);
+
+    const trailingGet = await app.request("/mcp/", {
+      method: "GET",
+      headers: { accept: "application/json" },
+    });
+    expect(trailingGet.status).toBe(405);
+  });
+
+  it("セキュリティ整合: /mcp/ と / でも不正 Origin は 403、Bearer 設定時は未認証 401 を返す", async () => {
+    for (const endpoint of ["/mcp/", "/"] as const) {
+      const badOriginRes = await app.request(endpoint, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json",
+          origin: "https://evil.example.com",
+        },
+        body: JSON.stringify(jsonRpcRequest("tools/list", undefined, 62)),
+      });
+      expect(badOriginRes.status).toBe(403);
+    }
+
+    const prevToken = process.env.INTEL_MCP_BEARER_TOKEN;
+    process.env.INTEL_MCP_BEARER_TOKEN = "alias-secret-token";
+    try {
+      vi.resetModules();
+      const { app: authedApp } = await import("../src/index.js");
+      for (const endpoint of ["/mcp/", "/"] as const) {
+        const unauthRes = await authedApp.request(endpoint, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            accept: "application/json",
+          },
+          body: JSON.stringify(jsonRpcRequest("tools/list", undefined, 63)),
+        });
+        expect(unauthRes.status).toBe(401);
+      }
+    } finally {
+      if (prevToken === undefined) delete process.env.INTEL_MCP_BEARER_TOKEN;
+      else process.env.INTEL_MCP_BEARER_TOKEN = prevToken;
+      vi.resetModules();
+    }
+  });
 });
