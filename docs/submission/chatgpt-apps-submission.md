@@ -30,7 +30,7 @@
    - All tools also accept flexible bilingual (EN/JA/ID), short-name (`茨城`, `東京`), and JIS `01`–`47` prefecture & 19-industry reviewer inputs via `normalizePrefecture` / `normalizeIndustry`.
 5. **Visual Assets, A2UI `v1.0` Interoperability & Cold-Start Protection (`--min-instances=1`):**
    - **App Icon (`512x512`):** `docs/submission/assets/app-icon-512.png`
-   - **5 Screenshots (`>= 1000px`):** `docs/submission/assets/01-pricing-simulator.png` through `05-stats-table.png` (and `workforce-walkthrough.webm`)
+   - **5 Screenshots (`>= 1000px`):** `docs/submission/assets/01-pricing-simulator.png` through `05-stats-table.png` (plus `hero-video.mp4` and `workforce-walkthrough.{mp4,webm}`)
    - **A2UI `v1.0` Interoperability:** Alongside the 5 zero-CSP `ui://` MCP Apps, all 29 tools also attach `_meta.a2ui` (`a2ui://workforce/surface/{toolName}`) and stateless `/a2ui/{catalog,surface,action}` endpoints (`application/a2ui+json`).
    - **Cold-Start Protection (`--min-instances=1`):**
      - Deploy `japan-foreign-workforce-data` via `.\deploy\deploy-cloudrun.ps1 -ProjectId sugukurucorpsite -Target public -OpenAiChallengeToken "<TOKEN>"` so OpenAI automated verification probes always receive sub-second responses (`< 10s`).

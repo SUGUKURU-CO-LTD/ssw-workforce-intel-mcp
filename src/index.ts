@@ -211,6 +211,11 @@ for (const publicDiscoveryPath of [
   "/privacy",
   "/terms",
   "/docs",
+  "/docs/",
+  "/docs/claude-code",
+  "/docs/claude-code/",
+  "/docs/claude-api",
+  "/docs/claude-api/",
 ] as const) {
   app.options(publicDiscoveryPath, () =>
     new Response(null, {

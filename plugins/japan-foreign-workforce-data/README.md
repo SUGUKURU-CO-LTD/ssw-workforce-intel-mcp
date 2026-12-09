@@ -11,7 +11,7 @@
 - **Remote MCP Server (`mcp_config.json`)**: `https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/mcp` via `"serverUrl"` (Streamable HTTP supporting both stateless `POST /mcp` single-request execution and optional 4-hour memory-only `Mcp-Session-Id` sessions; Authentication: None / Public Read-Only) with 5 `eager: true` starter tools (`intel_get_ssw_stats`, `intel_get_quota_status`, `intel_get_regional_dashboard`, `intel_get_minimum_wage_premium`, `intel_simulate_dispatch_unit_economics`)
 - **Skill (`skills/japan-workforce-analysis/SKILL.md`)**: Guides Antigravity agents across all 29 read-only tools, 5 MCP Apps, and A2UI `v1.0` surfaces
 - **Rules (`rules/AGENTS.md`)**: Enforces Zero-PII inputs, `degraded` fallback transparency, official statistical citations, and statutory compliance disclaimers
-- **Logo (`assets/logo.png`)**: 512×512 PNG plugin icon
+- **Plugin Icon**: 512×512 PNG square icon bundled in the plugin assets directory
 
 ## Key Capabilities
 

@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "japan-foreign-workforce-data": {
+      "type": "http",
+      "url": "https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/mcp"
+    }
+  }
+}

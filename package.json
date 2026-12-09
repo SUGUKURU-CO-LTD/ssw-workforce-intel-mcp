@@ -37,6 +37,7 @@
     "!dist/data/sending-orgs/sugukuru-contracts.json",
     "!dist/data/submission/0*.png",
     "!dist/data/submission/*.webm",
+    "!dist/data/submission/*.mp4",
     "!dist/data/submission/app-icon.png",
     "data/**",
     "server.json",

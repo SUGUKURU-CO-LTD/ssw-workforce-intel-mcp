@@ -3,9 +3,26 @@
 > **Quick-Connect (10 Seconds, Zero API Key / Zero PII)**
 > - **Remote Streamable HTTP (`public` edition):** `https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/mcp`
 > - **Claude / ChatGPT Custom Connector:** Select **Streamable HTTP**, Auth **None**, paste the `/mcp` URL above.
-> - **Claude Code CLI:**
+> - **Hero Video & Interactive Docs:** [Product Demo Video (1920×1080 MP4)](https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/assets/hero-video.mp4) · [Interactive Docs (`/docs`)](https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/docs) · [Claude Code Guide (`/docs/claude-code`)](https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/docs/claude-code) · [Claude API Guide (`/docs/claude-api`)](https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/docs/claude-api)
+> - **Claude Code CLI & Plugin Marketplace:**
 >   ```bash
 >   claude mcp add --transport http japan-foreign-workforce-data https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/mcp
+>   # Or install as a Claude Code Plugin:
+>   claude plugin marketplace add SUGUKURU-CO-LTD/ssw-workforce-intel-mcp
+>   claude plugin install japan-foreign-workforce-data@sugukuru-workforce-plugins
+>   ```
+> - **Claude API (Messages API MCP Connector, `mcp-client-2025-11-20`):**
+>   ```json
+>   {
+>     "mcp_servers": [
+>       {
+>         "type": "url",
+>         "url": "https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/mcp",
+>         "name": "japan-foreign-workforce-data"
+>       }
+>     ],
+>     "tools": [{ "type": "mcp_toolset", "mcp_server_name": "japan-foreign-workforce-data" }]
+>   }
 >   ```
 > - **Cursor (`.cursor/mcp.json`):**
 >   ```json
@@ -118,7 +135,7 @@ npx -y pnpm install
 # Validate 16 bundled official datasets
 npx -y pnpm run ingest:validate
 
-# Typecheck & test (34 test files, 333 tests)
+# Typecheck & test (35 test files, 340 tests)
 npx -y pnpm run typecheck
 npx -y pnpm run test
 
@@ -126,7 +143,7 @@ npx -y pnpm run test
 npx -y pnpm run build
 npx -y pnpm run start
 
-# Verify public release compliance (118 checks)
+# Verify public release compliance (123 checks)
 npx -y pnpm run release:check
 
 # Optional: Agentic Web monorepo (`web/`)
@@ -162,9 +179,26 @@ When combining internal CRM/ATS/ERP MCPs (e.g., `sugukuru-data`) with `ssw-workf
 
 - **リモート Streamable HTTP（`public` 版）:** `https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/mcp`
 - **Claude / ChatGPT カスタムコネクタ:** 通信方式に **Streamable HTTP**、認証に **なし（None）** を選択し、上記 `/mcp` URL を貼り付けてください。
-- **Claude Code CLI:**
+- **紹介動画 ＆ ドキュメント:** [製品デモ動画 (1920×1080 MP4)](https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/assets/hero-video.mp4) · [接続ガイド (`/docs`)](https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/docs) · [Claude Code ガイド](https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/docs/claude-code) · [Claude API ガイド](https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/docs/claude-api)
+- **Claude Code CLI & Plugin Marketplace:**
   ```bash
   claude mcp add --transport http japan-foreign-workforce-data https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/mcp
+  # またはプラグインとして導入:
+  claude plugin marketplace add SUGUKURU-CO-LTD/ssw-workforce-intel-mcp
+  claude plugin install japan-foreign-workforce-data@sugukuru-workforce-plugins
+  ```
+- **Claude API（Messages API MCP Connector, `mcp-client-2025-11-20`）:**
+  ```json
+  {
+    "mcp_servers": [
+      {
+        "type": "url",
+        "url": "https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/mcp",
+        "name": "japan-foreign-workforce-data"
+      }
+    ],
+    "tools": [{ "type": "mcp_toolset", "mcp_server_name": "japan-foreign-workforce-data" }]
+  }
   ```
 - **Cursor (`.cursor/mcp.json`):**
   ```json
@@ -242,9 +276,9 @@ When combining internal CRM/ATS/ERP MCPs (e.g., `sugukuru-data`) with `ssw-workf
 npx -y pnpm install
 npx -y pnpm run ingest:validate
 npx -y pnpm run typecheck
-npx -y pnpm run test        # 34 ファイル / 333 テスト
+npx -y pnpm run test        # 35 ファイル / 340 テスト
 npx -y pnpm run build
-npx -y pnpm run release:check  # 118/118 公開リリース検査
+npx -y pnpm run release:check  # 123/123 公開リリース検査
 npx -y pnpm run start
 
 # Agentic Web モノレポ (`web/`)
@@ -270,9 +304,9 @@ Server Model Context Protocol (MCP) untuk analisis pasar tenaga kerja Pekerja Te
 npx -y pnpm install
 npx -y pnpm run ingest:validate
 npx -y pnpm run typecheck
-npx -y pnpm run test        # 34 file / 333 pengujian
+npx -y pnpm run test        # 35 file / 340 pengujian
 npx -y pnpm run build
-npx -y pnpm run release:check  # 118/118 pemeriksaan kepatuhan publik
+npx -y pnpm run release:check  # 123/123 pemeriksaan kepatuhan publik
 npx -y pnpm run start
 
 # Monorepo Web Agentik (`web/`)

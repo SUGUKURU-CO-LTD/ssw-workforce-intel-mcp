@@ -1,0 +1,19 @@
+{
+  "name": "japan-foreign-workforce-data",
+  "displayName": "Japan Foreign Workforce Wage & Pricing Data",
+  "version": "1.0.0",
+  "description": "Read-only Japanese foreign workforce statistics, FY2026 minimum wages across all 47 prefectures, 19-field SSW quotas, and statutory dispatch pricing benchmarks with 5 zero-CSP MCP Apps and A2UI v1.0 support.",
+  "author": {
+    "name": "SUGUKURU Co., Ltd.",
+    "email": "info@sugu-kuru.co.jp",
+    "url": "https://sugu-kuru.co.jp"
+  },
+  "license": "Apache-2.0",
+  "icon": "./assets/logo.png",
+  "homepage": "https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/docs",
+  "repository": "https://github.com/SUGUKURU-CO-LTD/ssw-workforce-intel-mcp",
+  "documentationUrl": "https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/docs/claude-code",
+  "supportUrl": "https://sugu-kuru.co.jp/contact",
+  "privacyPolicyUrl": "https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/privacy",
+  "termsOfServiceUrl": "https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/terms"
+}

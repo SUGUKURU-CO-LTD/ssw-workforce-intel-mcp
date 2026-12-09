@@ -3,52 +3,309 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="日本の外国人雇用・賃金と単価データの接続方法、画面例、利用条件。">
+  <meta name="description" content="日本の外国人雇用・賃金と単価データの接続方法、Claude Code / Claude API 連携スニペット、画面例、紹介動画、利用条件。">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="日本の外国人雇用・賃金と単価データ / Japan Foreign Workforce Wage &amp; Pricing Data">
+  <meta property="og:description" content="全国47都道府県・特定技能19分野の外国人雇用統計、令和8年度最低賃金・賃金相場、派遣単価・法定マージン試算データ。[EN] Japan foreign workforce stats, FY2026 wages &amp; pricing data.">
+  <meta property="og:url" content="https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/docs">
+  <meta property="og:image" content="https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/assets/01-pricing-simulator.png">
+  <meta property="og:video" content="https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/assets/hero-video.mp4">
+  <meta property="og:video:type" content="video/mp4">
+  <meta property="og:video:width" content="1920">
+  <meta property="og:video:height" content="1080">
   <title>日本の外国人雇用・賃金と単価データ</title>
   <link rel="icon" href="/assets/app-icon-512.png" type="image/png">
   <style>
-    :root{color-scheme:light;--ink:#102347;--muted:#435673;--line:#dae3ed;--paper:#f4f7fb}
+    :root{color-scheme:light;--ink:#102347;--muted:#435673;--line:#dae3ed;--paper:#f4f7fb;--card:#ffffff;--code-bg:#e6eef7;--pre-bg:#0f172a;--pre-fg:#e2e8f0;--accent:#1549a5;--ok:#059669;--err:#dc2626}
     *{box-sizing:border-box}
-    body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.7 system-ui,sans-serif}
+    body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.7 system-ui,-apple-system,sans-serif}
     main{max-width:1080px;margin:0 auto;padding:42px 24px 64px}
     header{display:flex;align-items:center;gap:20px}
-    header img{width:64px;aspect-ratio:1;border-radius:12px}
-    h1{font-size:clamp(1.5rem,4vw,2.55rem);line-height:1.2;margin:0}
+    header img{width:64px;height:64px;aspect-ratio:1;border-radius:12px;flex-shrink:0}
+    h1{font-size:clamp(1.5rem,4vw,2.5rem);line-height:1.2;margin:0}
     header p{margin:.2em 0 0;color:var(--muted)}
-    h2{margin:2rem 0 .55rem;line-height:1.2}
-    a{color:#1549a5}
-    code{background:#e6eef7;border-radius:4px;padding:.12em .4em;overflow-wrap:anywhere}
+    h2{margin:2.2rem 0 .65rem;line-height:1.25}
+    h3{margin:1.2rem 0 .45rem;font-size:1.05rem;line-height:1.35}
+    a{color:var(--accent)}
+    code{background:var(--code-bg);border-radius:4px;padding:.12em .4em;overflow-wrap:anywhere;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.9em}
+    .lead{margin:1rem 0 1.25rem}
+    .toc{display:flex;flex-wrap:wrap;gap:8px;margin:.75rem 0 1.25rem}
+    .toc a{display:inline-block;padding:4px 12px;border-radius:999px;background:var(--card);border:1px solid var(--line);text-decoration:none;font-size:.9rem;font-weight:600}
+    .toc a:hover{border-color:var(--accent)}
+    .hero-video-wrap{margin:1rem 0 1.75rem;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px}
+    video{width:100%;height:auto;max-height:580px;background:#0f172a;display:block;border-radius:10px}
+    .video-caption{margin:.6rem 0 0;color:var(--muted);font-size:.92rem}
+    .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin:1rem 0}
+    .copy-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--pre-bg);color:var(--pre-fg);border-radius:10px;padding:10px 12px;margin:.45rem 0 .85rem}
+    .copy-row code{background:transparent;color:inherit;padding:0;flex:1;min-width:0;font-size:.88rem}
+    .copyable{position:relative;margin:.45rem 0 .95rem}
+    .copyable pre{margin:0;background:var(--pre-bg);color:var(--pre-fg);border-radius:10px;padding:14px 96px 14px 14px;overflow-x:auto;font:13.5px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace}
+    .copyable pre code{background:transparent;color:inherit;padding:0;overflow-wrap:normal;font-size:inherit}
+    .copyable .copy{position:absolute;inset-block-start:.55rem;inset-inline-end:.55rem}
+    .copy{position:relative;display:inline-flex;align-items:center;flex-shrink:0}
+    .copy-button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-inline-size:24px;min-block-size:24px;padding:6px 10px;border-radius:7px;border:1px solid rgba(148,163,184,.45);background:rgba(15,23,42,.88);color:#f8fafc;cursor:pointer;font:600 12px/1 system-ui,sans-serif;transition:opacity .15s,background-color .15s,border-color .15s}
+    .copy-button:hover{background:#1e293b;border-color:#93c5fd}
+    .copy-button:focus-visible{outline:2px solid #38bdf8;outline-offset:2px}
+    .copy-button .icon-check{display:none}
+    .copy-button[data-copied] .icon-copy{display:none}
+    .copy-button[data-copied] .icon-check{display:inline-block;color:#34d399}
+    .copy-button[data-copied]{border-color:#34d399}
+    .copy-button[data-failed]{border-color:#f87171}
+    .tip{position:absolute;inset-block-end:calc(100% + 6px);inset-inline-end:0;background:#0f172a;color:#f8fafc;border:1px solid rgba(148,163,184,.4);border-radius:6px;padding:3px 8px;font-size:12px;line-height:1.3;white-space:nowrap;pointer-events:none;opacity:0;transform:translateY(2px);transition:opacity .15s,transform .15s}
+    .copy-button[data-copied] + .tip,.copy-button[data-failed] + .tip{opacity:1;transform:translateY(0)}
+    .copy-button[data-failed] + .tip{background:#7f1d1d;border-color:#f87171}
+    .ext-links{display:flex;flex-wrap:wrap;gap:12px;margin:.75rem 0 0;font-size:.94rem}
     .gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(285px,100%),1fr));gap:14px}
-    figure{margin:0;border:1px solid var(--line);background:white;border-radius:12px;overflow:hidden}
-    figure img{width:100%;display:block;border-bottom:1px solid var(--line);aspect-ratio:8/5;object-fit:contain}
+    figure{margin:0;border:1px solid var(--line);background:var(--card);border-radius:12px;overflow:hidden}
+    figure img{width:100%;height:auto;display:block;border-bottom:1px solid var(--line);aspect-ratio:8/5;object-fit:contain}
     figcaption{padding:13px 16px;color:var(--muted)}
     figcaption strong{display:block;color:var(--ink);margin-bottom:3px}
-    video{width:100%;max-height:580px;background:var(--ink);display:block;border-radius:10px;margin:1rem 0}
-    footer{margin-top:2em;border-top:1px solid var(--line);padding-top:1em;color:var(--muted)}
+    footer{margin-top:2.2em;border-top:1px solid var(--line);padding-top:1em;color:var(--muted)}
+    @media (prefers-reduced-motion:reduce){
+      .copy-button,.tip{transition:opacity .01s;transform:none}
+    }
   </style>
 </head>
 <body><main>
   <header>
-    <img src="/assets/app-icon-512.png" alt="">
-    <div><h1>日本の外国人雇用・賃金と単価データ</h1><p lang="en">Japan Foreign Workforce Wage &amp; Pricing Data</p></div>
+    <img src="/assets/app-icon-512.png" width="64" height="64" alt="">
+    <div>
+      <h1>日本の外国人雇用・賃金と単価データ</h1>
+      <p lang="en">Japan Foreign Workforce Wage &amp; Pricing Data</p>
+    </div>
   </header>
-  <p>全国47都道府県・特定技能19分野の外国人雇用統計、令和8年度最低賃金・賃金相場、派遣単価・法定マージン試算データ。<span lang="en">[EN] Japan foreign workforce stats, FY2026 wages &amp; pricing data.</span></p>
-  <h2>接続方法</h2>
-  <ol>
-    <li>対応クライアントの設定で、リモートのカスタムコネクタを追加します。通信方式は Streamable HTTP（ステートレス <code>POST /mcp</code> 単発実行およびステートフル <code>Mcp-Session-Id</code> セッション両対応）を選びます。</li>
-    <li>MCPサーバーのURLには次のアドレスを入力します：<br><code>https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/mcp</code></li>
-    <li>認証は「なし」を選びます。都道府県名（正式名・略称・英語名・JISコード <code>01</code>〜<code>47</code>）や特定技能19分野（日本語・英語・インドネシア語・略称）、人数、時給などの集計条件で柔軟に検索できます。個人情報は入力しないでください。</li>
-  </ol>
-  <p>データの出典と推計の有無は分析結果で確認できます。単価・休業手当・マージン率は計画用の試算です。</p>
-  <p lang="en">Connect using Streamable HTTP (compatible with both stateless <code>POST /mcp</code> single-request calls and stateful <code>Mcp-Session-Id</code> sessions) without an account or an API key. Supports flexible bilingual/short-name/JIS <code>01</code>–<code>47</code> prefecture and 19-industry aggregate inputs. All 29 tools are strictly read-only (<code>readOnlyHint: true</code>, <code>destructiveHint: false</code>, <code>idempotentHint: true</code>, <code>openWorldHint: false</code>) with five self-contained views, and report sources and data limitations in their results.</p>
-  <p><a href="/privacy">プライバシーポリシー</a> · <a href="/terms">利用規約</a> · <a href="https://sugu-kuru.co.jp/contact">お問い合わせ</a></p>
+
+  <p class="lead">全国47都道府県・特定技能19分野の外国人雇用統計、令和8年度最低賃金・賃金相場、派遣単価・法定マージン試算データ。<span lang="en">[EN] Japan foreign workforce stats, FY2026 wages &amp; pricing data.</span></p>
+
+  <nav class="toc" aria-label="ページ内ナビゲーション">
+    <a href="#quick-connect">Remote MCP URL</a>
+    <a href="#claude-code">Claude Code</a>
+    <a href="#claude-api">Claude API (MCP Connector)</a>
+    <a href="#antigravity-a2ui">Antigravity &amp; A2UI v1.0</a>
+    <a href="#screenshots">5つの画面</a>
+    <a href="#walkthrough">操作ウォークスルー</a>
+  </nav>
+
+  <section class="hero-video-wrap" aria-label="製品紹介動画">
+    <video
+      width="1280"
+      height="720"
+      controls
+      playsinline
+      preload="metadata"
+      poster="/assets/01-pricing-simulator.png"
+      aria-label="日本の外国人雇用・賃金と単価データ 紹介動画"
+    >
+      <source src="/assets/hero-video.mp4" type="video/mp4">
+    </video>
+    <p class="video-caption">20秒プロダクトデモ: 料金シミュレーター、47都道府県マップ、ギャップ比較、戦略司令塔、統計テーブルの5画面と主要機能をご紹介しています。<span lang="en">[EN] 20s product showcase of all 5 zero-CSP MCP App views powered by 2026 official Japanese workforce data.</span></p>
+  </section>
+
+  <section id="quick-connect" class="card">
+    <h2>接続方法（Remote Streamable HTTP）</h2>
+    <p>対応クライアントのカスタムコネクタ設定で <strong>Streamable HTTP</strong>（認証: <strong>なし / None</strong>）を選択し、次の URL をコピーして入力してください（ステートレス <code>POST /mcp</code> 単発実行およびステートフル <code>Mcp-Session-Id</code> セッション両対応）。</p>
+    <div class="copy-row">
+      <code id="mcp-endpoint-url">https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/mcp</code>
+      <span class="copy">
+        <button type="button" class="copy-button" command="--copy" commandfor="mcp-endpoint-url" aria-label="Copy Remote MCP Server URL">
+          <svg class="icon-copy" width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="5" y="5" width="9" height="9" rx="1.5" stroke="currentColor" stroke-width="1.5"/><path d="M11 3.5V2.5A1.5 1.5 0 0 0 9.5 1H2.5A1.5 1.5 0 0 0 1 2.5v7A1.5 1.5 0 0 0 2.5 11h1" stroke="currentColor" stroke-width="1.5"/></svg>
+          <svg class="icon-check" width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>Copy</span>
+        </button>
+        <span class="tip" role="status"></span>
+      </span>
+    </div>
+    <p lang="en">Connect using Streamable HTTP (supports both stateless <code>POST /mcp</code> and optional 4-hour memory-only <code>Mcp-Session-Id</code> sessions) with no account or API key. Supports flexible bilingual/short-name/JIS <code>01</code>–<code>47</code> prefecture and 19-industry inputs. All 29 tools are strictly read-only (<code>readOnlyHint: true</code>, <code>destructiveHint: false</code>, <code>idempotentHint: true</code>, <code>openWorldHint: false</code>) with Zero-PII enforcement.</p>
+    <p><a href="/privacy">プライバシーポリシー</a> · <a href="/terms">利用規約</a> · <a href="https://sugu-kuru.co.jp/contact">お問い合わせ</a></p>
+  </section>
+
+  <section id="claude-code" class="card">
+    <h2>Claude Code 連携（CLI・プラグイン・npx）</h2>
+    <p>Claude Code からリモート HTTP・プラグインマーケットプレイス・ローカル <code>npx</code> stdio のいずれでも即座に追加できます。</p>
+
+    <h3>1. Claude Code Remote HTTP（推奨）</h3>
+    <div class="copyable">
+      <pre tabindex="0"><code id="cc-http-cmd">claude mcp add --transport http japan-foreign-workforce-data https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/mcp</code></pre>
+      <span class="copy">
+        <button type="button" class="copy-button" command="--copy" commandfor="cc-http-cmd" aria-label="Copy Claude Code Remote HTTP command">
+          <svg class="icon-copy" width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="5" y="5" width="9" height="9" rx="1.5" stroke="currentColor" stroke-width="1.5"/><path d="M11 3.5V2.5A1.5 1.5 0 0 0 9.5 1H2.5A1.5 1.5 0 0 0 1 2.5v7A1.5 1.5 0 0 0 2.5 11h1" stroke="currentColor" stroke-width="1.5"/></svg>
+          <svg class="icon-check" width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>Copy</span>
+        </button>
+        <span class="tip" role="status"></span>
+      </span>
+    </div>
+
+    <h3>2. Claude Code Plugin Marketplace インストール</h3>
+    <div class="copyable">
+      <pre tabindex="0"><code id="cc-marketplace-cmd">claude plugin marketplace add SUGUKURU-CO-LTD/ssw-workforce-intel-mcp
+claude plugin install japan-foreign-workforce-data@sugukuru-workforce-plugins</code></pre>
+      <span class="copy">
+        <button type="button" class="copy-button" command="--copy" commandfor="cc-marketplace-cmd" aria-label="Copy Claude Code Plugin Marketplace install commands">
+          <svg class="icon-copy" width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="5" y="5" width="9" height="9" rx="1.5" stroke="currentColor" stroke-width="1.5"/><path d="M11 3.5V2.5A1.5 1.5 0 0 0 9.5 1H2.5A1.5 1.5 0 0 0 1 2.5v7A1.5 1.5 0 0 0 2.5 11h1" stroke="currentColor" stroke-width="1.5"/></svg>
+          <svg class="icon-check" width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>Copy</span>
+        </button>
+        <span class="tip" role="status"></span>
+      </span>
+    </div>
+
+    <h3>3. Claude Code ローカル stdio（npx）</h3>
+    <div class="copyable">
+      <pre tabindex="0"><code id="cc-npx-cmd">claude mcp add japan-foreign-workforce-data -- npx -y @sugukuru/ssw-workforce-intel-mcp@1.0.0</code></pre>
+      <span class="copy">
+        <button type="button" class="copy-button" command="--copy" commandfor="cc-npx-cmd" aria-label="Copy Claude Code local npx stdio command">
+          <svg class="icon-copy" width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="5" y="5" width="9" height="9" rx="1.5" stroke="currentColor" stroke-width="1.5"/><path d="M11 3.5V2.5A1.5 1.5 0 0 0 9.5 1H2.5A1.5 1.5 0 0 0 1 2.5v7A1.5 1.5 0 0 0 2.5 11h1" stroke="currentColor" stroke-width="1.5"/></svg>
+          <svg class="icon-check" width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>Copy</span>
+        </button>
+        <span class="tip" role="status"></span>
+      </span>
+    </div>
+
+    <div class="ext-links">
+      <a href="https://docs.anthropic.com/en/docs/claude-code/mcp" target="_blank" rel="noopener noreferrer">Claude Code MCP 公式ドキュメント (Anthropic)</a>
+      <a href="https://github.com/SUGUKURU-CO-LTD/ssw-workforce-intel-mcp/tree/main/plugins/japan-foreign-workforce-data" target="_blank" rel="noopener noreferrer">GitHub プラグインバンドル (plugins/japan-foreign-workforce-data)</a>
+    </div>
+  </section>
+
+  <section id="claude-api" class="card">
+    <h2>Claude API 連携（Messages API MCP Connector）</h2>
+    <p>Anthropic Messages API のサーバー側 MCP Connector（<code>mcp-client-2025-11-20</code>）から、クライアント実装なしで直接 29 ツールを呼び出せます。</p>
+
+    <h3>1. ワンライナー cURL</h3>
+    <div class="copyable">
+      <pre tabindex="0"><code id="api-curl-cmd">curl -s https://api.anthropic.com/v1/messages -H "Content-Type: application/json" -H "x-api-key: $ANTHROPIC_API_KEY" -H "anthropic-version: 2026-10-21" -H "anthropic-beta: mcp-client-2025-11-20" -d '{"model":"claude-opus-5-5","max_tokens":4096,"mcp_servers":[{"type":"url","url":"https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/mcp","name":"japan-foreign-workforce-data"}],"tools":[{"type":"mcp_toolset","mcp_server_name":"japan-foreign-workforce-data"}],"messages":[{"role":"user","content":"茨城県で時給1,250円・目標純利益率18%の農業派遣単価を試算してください。"}]}'</code></pre>
+      <span class="copy">
+        <button type="button" class="copy-button" command="--copy" commandfor="api-curl-cmd" aria-label="Copy Claude API cURL command">
+          <svg class="icon-copy" width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="5" y="5" width="9" height="9" rx="1.5" stroke="currentColor" stroke-width="1.5"/><path d="M11 3.5V2.5A1.5 1.5 0 0 0 9.5 1H2.5A1.5 1.5 0 0 0 1 2.5v7A1.5 1.5 0 0 0 2.5 11h1" stroke="currentColor" stroke-width="1.5"/></svg>
+          <svg class="icon-check" width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>Copy</span>
+        </button>
+        <span class="tip" role="status"></span>
+      </span>
+    </div>
+
+    <h3>2. <code>mcp_servers</code> + <code>tools</code> JSON 設定</h3>
+    <div class="copyable">
+      <pre tabindex="0"><code id="api-json-cfg">{
+  "mcp_servers": [
+    {
+      "type": "url",
+      "url": "https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/mcp",
+      "name": "japan-foreign-workforce-data"
+    }
+  ],
+  "tools": [
+    {
+      "type": "mcp_toolset",
+      "mcp_server_name": "japan-foreign-workforce-data"
+    }
+  ]
+}</code></pre>
+      <span class="copy">
+        <button type="button" class="copy-button" command="--copy" commandfor="api-json-cfg" aria-label="Copy Claude API mcp_servers JSON configuration">
+          <svg class="icon-copy" width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="5" y="5" width="9" height="9" rx="1.5" stroke="currentColor" stroke-width="1.5"/><path d="M11 3.5V2.5A1.5 1.5 0 0 0 9.5 1H2.5A1.5 1.5 0 0 0 1 2.5v7A1.5 1.5 0 0 0 2.5 11h1" stroke="currentColor" stroke-width="1.5"/></svg>
+          <svg class="icon-check" width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>Copy</span>
+        </button>
+        <span class="tip" role="status"></span>
+      </span>
+    </div>
+
+    <h3>3. TypeScript SDK (<code>@anthropic-ai/sdk</code>)</h3>
+    <div class="copyable">
+      <pre tabindex="0"><code id="api-ts-sdk">import Anthropic from "@anthropic-ai/sdk";
+
+const client = new Anthropic();
+const response = await client.beta.messages.create({
+  model: "claude-opus-5-5",
+  max_tokens: 4096,
+  betas: ["mcp-client-2025-11-20", "server-side-fallback-2026-07-01"],
+  fallbacks: "default",
+  mcp_servers: [
+    {
+      type: "url",
+      url: "https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/mcp",
+      name: "japan-foreign-workforce-data",
+    },
+  ],
+  tools: [
+    {
+      type: "mcp_toolset",
+      mcp_server_name: "japan-foreign-workforce-data",
+    },
+  ],
+  messages: [
+    {
+      role: "user",
+      content: "茨城県で時給1,250円・目標純利益率18%の農業派遣単価を試算してください。",
+    },
+  ],
+});</code></pre>
+      <span class="copy">
+        <button type="button" class="copy-button" command="--copy" commandfor="api-ts-sdk" aria-label="Copy Claude API TypeScript SDK example">
+          <svg class="icon-copy" width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="5" y="5" width="9" height="9" rx="1.5" stroke="currentColor" stroke-width="1.5"/><path d="M11 3.5V2.5A1.5 1.5 0 0 0 9.5 1H2.5A1.5 1.5 0 0 0 1 2.5v7A1.5 1.5 0 0 0 2.5 11h1" stroke="currentColor" stroke-width="1.5"/></svg>
+          <svg class="icon-check" width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>Copy</span>
+        </button>
+        <span class="tip" role="status"></span>
+      </span>
+    </div>
+
+    <h3>4. Python SDK (<code>anthropic</code>)</h3>
+    <div class="copyable">
+      <pre tabindex="0"><code id="api-py-sdk">import anthropic
+
+client = anthropic.Anthropic()
+response = client.beta.messages.create(
+    model="claude-opus-5-5",
+    max_tokens=4096,
+    betas=["mcp-client-2025-11-20", "server-side-fallback-2026-07-01"],
+    fallbacks="default",
+    mcp_servers=[
+        {
+            "type": "url",
+            "url": "https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/mcp",
+            "name": "japan-foreign-workforce-data",
+        }
+    ],
+    tools=[
+        {
+            "type": "mcp_toolset",
+            "mcp_server_name": "japan-foreign-workforce-data",
+        }
+    ],
+    messages=[
+        {
+            "role": "user",
+            "content": "茨城県で時給1,250円・目標純利益率18%の農業派遣単価を試算してください。",
+        }
+    ],
+)</code></pre>
+      <span class="copy">
+        <button type="button" class="copy-button" command="--copy" commandfor="api-py-sdk" aria-label="Copy Claude API Python SDK example">
+          <svg class="icon-copy" width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="5" y="5" width="9" height="9" rx="1.5" stroke="currentColor" stroke-width="1.5"/><path d="M11 3.5V2.5A1.5 1.5 0 0 0 9.5 1H2.5A1.5 1.5 0 0 0 1 2.5v7A1.5 1.5 0 0 0 2.5 11h1" stroke="currentColor" stroke-width="1.5"/></svg>
+          <svg class="icon-check" width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>Copy</span>
+        </button>
+        <span class="tip" role="status"></span>
+      </span>
+    </div>
+
+    <div class="ext-links">
+      <a href="https://docs.anthropic.com/en/docs/agents-and-tools/mcp-connector" target="_blank" rel="noopener noreferrer">MCP Connector 公式ドキュメント (Anthropic)</a>
+    </div>
+  </section>
+
   <h2 id="antigravity-a2ui">Antigravity プラグイン・A2UI v1.0 対応</h2>
   <ul>
-    <li><strong>Antigravity Marketplace プラグインパッケージ:</strong> リポジトリ内の <code>plugins/japan-foreign-workforce-data</code>（<code>plugin.json</code> / <code>mcp_config.json</code> / <code>SKILL.md</code> / <code>AGENTS.md</code> / <code>assets/logo.png</code>）を同梱しており、Remote Streamable HTTP（<code>/mcp</code>）で即座に接続できます。</li>
+    <li><strong>Antigravity ＆ Claude Code プラグインパッケージ:</strong> リポジトリ内の <code>plugins/japan-foreign-workforce-data</code>（<code>plugin.json</code> / <code>mcp_config.json</code> / <code>.claude-plugin/plugin.json</code> / <code>.mcp.json</code> / <code>SKILL.md</code> / <code>AGENTS.md</code>）を同梱しており、Remote Streamable HTTP（<code>/mcp</code>）で即座に接続できます。</li>
     <li><strong>A2UI v1.0（<code>application/a2ui+json</code>）リソース ＆ エンドポイント:</strong> 全29ツール向けに <code>a2ui://workforce/catalog</code>・<code>a2ui://workforce/surface/{toolName}</code> および Stateless HTTP API（<code>GET /a2ui/catalog</code>・<code>POST /a2ui/surface</code>・<code>POST /a2ui/action</code>・<code>GET /.well-known/mcp.json</code>）を提供しています。</li>
     <li><strong>セキュリティ ＆ 透明性保証:</strong> 全29ツールは読み取り専用（<code>readOnlyHint: true</code>, <code>destructiveHint: false</code>, <code>idempotentHint: true</code>, <code>openWorldHint: false</code>）かつ NFKC 正規化済み Zero-PII ガードを強制し、グローバルデータ持ち出しフック・ローカル設定の無断上書き・無許可バイナリ導入を一切行いません。</li>
   </ul>
   <p lang="en"><strong>Antigravity Plugin &amp; A2UI v1.0:</strong> Packaged under <code>plugins/japan-foreign-workforce-data</code>, exposing A2UI <code>v1.0</code> (<code>application/a2ui+json</code>) MCP resources (<code>a2ui://workforce/catalog</code>, <code>a2ui://workforce/surface/{toolName}</code>) and stateless endpoints (<code>GET /a2ui/catalog</code>, <code>POST /a2ui/surface</code>, <code>POST /a2ui/action</code>, <code>GET /.well-known/mcp.json</code>) across all 29 strictly read-only tools (<code>readOnlyHint: true</code>, <code>destructiveHint: false</code>, <code>idempotentHint: true</code>, <code>openWorldHint: false</code>) with NFKC Zero-PII protection, zero unscoped egress hooks, and zero silent host modifications.</p>
+
   <h2 id="screenshots">5つの画面と質問例</h2>
   <div class="gallery">
     <figure><a href="/assets/01-pricing-simulator.png"><img src="/assets/01-pricing-simulator.png" alt="茨城県の派遣単価とマージン率の試算"></a><figcaption><strong>料金シミュレーター</strong>茨城県で時給1,250円、目標純利益率18%、年間待機10日の農業派遣単価を試算してください。</figcaption></figure>
@@ -57,9 +314,142 @@
     <figure><a href="/assets/04-intel-command.png"><img src="/assets/04-intel-command.png" alt="農業の拠点候補ランキングと受入れ見込数"></a><figcaption><strong>拠点候補と受入れ見込数</strong>農業の拠点候補上位10地域と特定技能の受入れ見込数を表示してください。</figcaption></figure>
     <figure><a href="/assets/05-stats-table.png"><img src="/assets/05-stats-table.png" alt="都道府県別の農業分野の特定技能在留者数"></a><figcaption><strong>在留者統計テーブル</strong>農業分野の特定技能在留者数を47都道府県の表にまとめ、出典も表示してください。</figcaption></figure>
   </div>
-  <h2 id="walkthrough">操作動画</h2>
-  <p>本番サーバーの応答で表示した5画面と、審査用8ケースの検証結果です。</p>
-  <video controls preload="metadata" src="/assets/workforce-walkthrough.webm" aria-label="審査用操作動画"></video>
+
+  <h2 id="walkthrough">操作ウォークスルー動画</h2>
+  <p>本番相当の公開ツール応答で描画した5つのゼロCSP画面ウォークスルーです（MP4 / WebM 両対応）。</p>
+  <video
+    controls
+    loading="lazy"
+    width="1280"
+    height="720"
+    preload="metadata"
+    poster="/assets/04-intel-command.png"
+    aria-label="5画面ウォークスルー動画"
+  >
+    <source src="/assets/workforce-walkthrough.mp4" type="video/mp4">
+    <source src="/assets/workforce-walkthrough.webm" type="video/webm">
+  </video>
+
   <footer>提供 <a href="https://sugu-kuru.co.jp/">SUGUKURU CO., LTD.</a></footer>
-</main></body>
+</main>
+<script>
+(() => {
+  const timers = new WeakMap();
+  let lastMessage = '';
+
+  function legacyCopy(text) {
+    const previousFocus = document.activeElement;
+    const field = Object.assign(document.createElement('textarea'), { value: text });
+    field.setAttribute('readonly', '');
+    field.style.cssText = 'position:fixed;inset-block-start:0;opacity:0';
+    document.body.append(field);
+    field.select();
+    try {
+      return document.execCommand('copy');
+    } finally {
+      field.remove();
+      previousFocus?.focus?.({ preventScroll: true });
+    }
+  }
+
+  function report(button, ok) {
+    const tip = button.nextElementSibling;
+    clearTimeout(timers.get(button));
+    button.removeAttribute('data-copied');
+    button.removeAttribute('data-failed');
+    let message = ok ? 'Copied' : 'Copy failed';
+    if (message === lastMessage) message += '\u00A0';
+    lastMessage = message;
+    if (tip) tip.textContent = '';
+    void button.offsetWidth;
+    button.setAttribute(ok ? 'data-copied' : 'data-failed', '');
+    if (tip) {
+      requestAnimationFrame(() => {
+        tip.textContent = message;
+      });
+    }
+    timers.set(button, setTimeout(() => {
+      button.removeAttribute('data-copied');
+      button.removeAttribute('data-failed');
+      if (tip) tip.textContent = '';
+    }, 2000));
+  }
+
+  async function copy(button, target) {
+    if (!button || !target) return;
+    const text = target.matches('input, textarea') ? target.value : target.innerText.trim();
+    if (!text) return;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        report(button, true);
+        return;
+      }
+      throw new Error('Clipboard API unavailable');
+    } catch {
+      report(button, legacyCopy(text));
+    }
+  }
+
+  document.addEventListener('command', (event) => {
+    if (event.command?.startsWith('--copy')) {
+      copy(event.source, event.target);
+    }
+  }, true);
+
+  if (!('CommandEvent' in window)) {
+    document.addEventListener('click', (event) => {
+      if (event.defaultPrevented) return;
+      const button = event.target.closest('button[command^="--copy"]');
+      if (!button) return;
+      const targetId = button.getAttribute('commandfor');
+      const target = targetId ? document.getElementById(targetId) : null;
+      if (target) copy(button, target);
+    });
+  }
+
+  if (!Object.hasOwn(HTMLMediaElement.prototype, 'loading')) {
+    const lazyMedia = document.querySelectorAll('video[loading="lazy"]');
+    if (lazyMedia.length > 0 && 'IntersectionObserver' in window) {
+      const obs = new IntersectionObserver((entries, observer) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          const media = entry.target;
+          if (media.dataset.poster) {
+            media.poster = media.dataset.poster;
+            delete media.dataset.poster;
+          }
+          if (media.dataset.preload) {
+            media.preload = media.dataset.preload;
+            delete media.dataset.preload;
+          }
+          media.load();
+          observer.unobserve(media);
+        }
+      }, { rootMargin: '200px 0px' });
+      for (const media of lazyMedia) {
+        if (media.hasAttribute('poster')) {
+          media.dataset.poster = media.getAttribute('poster') || '';
+          media.removeAttribute('poster');
+        }
+        if (media.hasAttribute('preload') && media.getAttribute('preload') !== 'none') {
+          media.dataset.preload = media.getAttribute('preload') || 'metadata';
+        }
+        media.preload = 'none';
+        obs.observe(media);
+      }
+    }
+  }
+
+  const routeMap = {
+    '/docs/claude-code': 'claude-code',
+    '/docs/claude-api': 'claude-api',
+  };
+  const sectionId = routeMap[location.pathname.replace(/\/+$/, '')];
+  if (sectionId) {
+    document.getElementById(sectionId)?.scrollIntoView({ behavior: 'auto', block: 'start' });
+  }
+})();
+</script>
+</body>
 </html>

@@ -46,7 +46,7 @@
 
 ## 3. Pre-Submit Live Verification Checklist
 
-- [x] `npx -y pnpm run release:check` passes (`118/118` checks, `0` failed) and `npx -y pnpm run test` passes (`34/34` files, `333/333` tests)
+- [x] `npx -y pnpm run release:check` passes (`123/123` checks, `0` failed) and `npx -y pnpm run test` passes (`35/35` files, `340/340` tests)
 - [x] `plugins/japan-foreign-workforce-data/` pushed to `main` on GitHub (`https://github.com/SUGUKURU-CO-LTD/ssw-workforce-intel-mcp`)
 - [x] Cloud Run `japan-foreign-workforce-data` deployed (`MCP_EDITION=public`, `--min-instances=1`)
 - [x] `GET /docs` includes Antigravity Plugin & A2UI `v1.0` details alongside the 5 UI screenshots and walkthrough video
