@@ -70,10 +70,21 @@ describe("WageBundledCsvFetcher (bundled data)", () => {
     expect(rows.map((r) => r.tenureBand).slice(0, 3)).toEqual(["0", "1-4", "5-9"]);
   });
 
-  it("未収録産業は空配列を返す / Industry not in CSV returns empty", async () => {
+  it("未収録産業は産業計ベースラインへフォールバックする / Industry not in CSV falls back to 産業計", async () => {
     const fetcher = new WageBundledCsvFetcher();
     const rows = await fetcher.fetchWageByIndustryTenure({ industry: "存在しない産業ABC" });
-    expect(rows).toEqual([]);
+    expect(rows.length).toBeGreaterThanOrEqual(5);
+    expect(rows.every((r) => r.industry === "産業計")).toBe(true);
+  });
+
+  it("外国人産業別賃金は19分野JSICマッピングおよび primary/transport 向け SSW 基準ベンチマークを返す", async () => {
+    const fetcher = new WageBundledCsvFetcher();
+    const care = await fetcher.fetchWageByIndustry({ industry: "介護" });
+    expect(care.length).toBeGreaterThan(0);
+    expect(care[0]?.industry).toBe("医療，福祉");
+
+    const agri = await fetcher.fetchWageByIndustry({ industry: "農業" });
+    expect(agri.length).toBeGreaterThan(0);
   });
 
   it("visaYearRange が範囲を返す / visaYearRange returns range", () => {

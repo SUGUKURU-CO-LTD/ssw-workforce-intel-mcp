@@ -3,7 +3,7 @@
  * 都道府県別の農業産出額（令和6年確報）を返す。SSW人数との掛け合わせで農家の支払能力を示す。
  */
 
-import type { IntelEngine, ProductionStatsFetcher } from "../core/index.js";
+import { type IntelEngine, normalizePrefecture, type ProductionStatsFetcher } from "../core/index.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { ConfidenceSchema, IntelAttributionSchema } from "../types/intel.js";
@@ -65,10 +65,10 @@ export function registerGetAgriculturalOutput(
 ): void {
   registerStandardTool(server, {
     name: "intel_get_agricultural_output",
-    title: "都道府県別 農業産出額・支払能力",
+    title: "都道府県別 農業産出額・支払能力 / Prefectural Agricultural Output",
     description:
-      "都道府県別の農業産出額（農林水産省 令和6年確報）を返す。SSW人数と掛け合わせて農家の支払能力ランキングを算出する。" +
-      " Returns agricultural output by prefecture (MAFF). Cross-references with SSW count to rank farmer payment capacity.",
+      "都道府県別の農業産出額（農水省 令和6年確報）とSSW1人あたり産出額ランキングを算出する。" +
+      " Returns MAFF 2024 prefectural agricultural output and per-SSW payment capacity rankings.",
     inputSchema: INPUT_SCHEMA,
     outputSchema: OUTPUT_SCHEMA,
     annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
@@ -87,7 +87,18 @@ export function registerGetAgriculturalOutput(
         };
       }
 
-      const { prefecture, year, includePerSswAnalysis } = args;
+      let prefecture: string | undefined;
+      if (args.prefecture !== undefined) {
+        const prefNorm = normalizePrefecture(args.prefecture);
+        if (!prefNorm.ok) {
+          return {
+            isError: true as const,
+            error: { message: prefNorm.error, candidates: prefNorm.candidates },
+          };
+        }
+        prefecture = prefNorm.value;
+      }
+      const { year, includePerSswAnalysis } = args;
       const fetchParams: { industry?: string; prefecture?: string; year?: number } = {
         industry: "農業",
       };

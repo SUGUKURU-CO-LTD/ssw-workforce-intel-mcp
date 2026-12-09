@@ -326,12 +326,20 @@ describe("Critical #2 & Medium #12: HTTP security, XFF spoofing, FIFO cap, body 
       const c3 = new AbortController();
       const sse2 = await app.request("/mcp", {
         method: "GET",
-        headers: { accept: "text/event-stream", "mcp-session-id": s2.sessionId },
+        headers: {
+          accept: "text/event-stream",
+          "mcp-session-id": s2.sessionId,
+          "x-mcp-enable-sse-stream": "1",
+        },
         signal: c2.signal,
       });
       const sse3 = await app.request("/mcp", {
         method: "GET",
-        headers: { accept: "text/event-stream", "mcp-session-id": s3.sessionId },
+        headers: {
+          accept: "text/event-stream",
+          "mcp-session-id": s3.sessionId,
+          "x-mcp-enable-sse-stream": "1",
+        },
         signal: c3.signal,
       });
       expect(sse2.status).toBe(200);

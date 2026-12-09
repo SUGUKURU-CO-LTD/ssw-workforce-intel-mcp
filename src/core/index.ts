@@ -32,6 +32,22 @@ export type {
 } from "./dataset-fetcher.js";
 export type { IntelEngineConfig } from "./engine.js";
 export { IntelEngine } from "./engine.js";
+export type {
+  IndustryNormalizeResult,
+  PrefectureMasterEntry,
+  PrefectureNormalizeResult,
+  WageIndustryMapping,
+} from "./input-normalizer.js";
+export {
+  ALL_PREFECTURE_NAMES,
+  JSIC_FOREIGN_WAGE_CATEGORIES,
+  normalizeIndustry,
+  normalizePrefecture,
+  PREFECTURE_MASTER,
+  resolveWageIndustryMapping,
+  SSW_NATIONAL_BENCHMARK_SECTORS,
+  SSW_TO_JSIC_WAGE_CATEGORY,
+} from "./input-normalizer.js";
 export type { SswIndustry } from "./industries.js";
 export {
   SSW_INDUSTRIES,

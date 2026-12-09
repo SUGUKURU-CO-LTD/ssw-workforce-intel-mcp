@@ -1,4 +1,8 @@
-import type { IntelEngine } from "../core/index.js";
+import {
+  type IntelEngine,
+  normalizeIndustry,
+  normalizePrefecture,
+} from "../core/index.js";
 import {
   GetIndustryGrowthInputSchema,
   GetIndustryGrowthOutputSchema,
@@ -21,11 +25,10 @@ export function registerGetIndustryGrowth(
 ): void {
   registerStandardTool(server, {
     name: "intel_get_industry_growth",
-    title: "業界別成長トレンド",
+    title: "業界別成長トレンド / Industry Growth & CAGR",
     description:
-      "特定技能分野の年次成長トレンドと CAGR を返す。" +
-      " Returns annual growth trend and CAGR for a special skilled worker industry." +
-      " Mengembalikan tren pertumbuhan tahunan dan CAGR untuk industri pekerja berkeahlian khusus.",
+      "特定技能分野の年次成長トレンドとCAGRを返す。" +
+      " Returns multi-year SSW resident growth trends and CAGR by industry.",
     inputSchema: GetIndustryGrowthInputSchema,
     outputSchema: GetIndustryGrowthOutputSchema,
     annotations: {
@@ -40,7 +43,29 @@ export function registerGetIndustryGrowth(
       prefecture: String(args.prefecture ?? "all"),
     }),
     handler: async (args) => {
-      const result = await engine.getIndustryGrowth(args);
+      const indNorm = normalizeIndustry(args.industry);
+      if (!indNorm.ok) {
+        return {
+          isError: true as const,
+          error: { message: indNorm.error, candidates: indNorm.candidates },
+        };
+      }
+      let prefecture: string | undefined;
+      if (args.prefecture !== undefined) {
+        const prefNorm = normalizePrefecture(args.prefecture);
+        if (!prefNorm.ok) {
+          return {
+            isError: true as const,
+            error: { message: prefNorm.error, candidates: prefNorm.candidates },
+          };
+        }
+        prefecture = prefNorm.value;
+      }
+      const result = await engine.getIndustryGrowth({
+        ...args,
+        industry: indNorm.value,
+        ...(prefecture !== undefined ? { prefecture } : {}),
+      });
       const estatStatus = getEStatFallbackStatus(engine, isCsvFallback);
       const degradedState = mergeDegradedState(result.degraded, result.degradedReasons, [
         estatStatus.isFallback ? estatStatus.reason : undefined,

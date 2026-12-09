@@ -1,5 +1,9 @@
-import type { IntelEngine } from "../core/index.js";
-import { SSW_QUOTA_CABINET_DECISION_DATE, SSW_QUOTA_PERIOD } from "../core/index.js";
+import {
+  type IntelEngine,
+  normalizeIndustry,
+  SSW_QUOTA_CABINET_DECISION_DATE,
+  SSW_QUOTA_PERIOD,
+} from "../core/index.js";
 import { GetQuotaStatusInputSchema, GetQuotaStatusOutputSchema } from "../types/intel.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { UI_URIS } from "../mcp-server.js";
@@ -19,10 +23,10 @@ export function registerGetQuotaStatus(
 ): void {
   registerStandardTool(server, {
     name: "intel_get_quota_status",
-    title: "特定技能 受入見込数・残余枠状況",
+    title: "特定技能 受入見込数・残余枠 / SSW Acceptance Quotas",
     description:
-      "令和 6〜10 年度（2024〜2028 年度）2026年1月23日閣議決定の分野別受け入れ見込み数（全 19 分野・合計 805,700 人）と現在の在留者数を照合し、残余枠・利用率・緊急度を返す。" +
-      " Compare per-industry acceptance targets (19 industries, FY2024-2028 Cabinet Decision of 2026-01-23) with current residents; returns remaining quota, utilization rate, and urgency level.",
+      "令和6〜10年度（2026年1月23日閣議決定・19分野計805,700人）の受入枠と現在在留者数を比較し、残余枠と消化率を返す。" +
+      " Compares FY2024-2028 SSW acceptance targets (19 fields, 805,700 total) against current residents.",
     inputSchema: GetQuotaStatusInputSchema,
     outputSchema: GetQuotaStatusOutputSchema,
     annotations: {
@@ -37,7 +41,21 @@ export function registerGetQuotaStatus(
     spanName: "get_quota_status",
     spanAttributes: (args) => ({ industry: String(args.industry ?? "all") }),
     handler: async (args) => {
-      const result = await engine.getQuotaStatus(args);
+      let industry: string | undefined;
+      if (args.industry !== undefined) {
+        const indNorm = normalizeIndustry(args.industry);
+        if (!indNorm.ok) {
+          return {
+            isError: true as const,
+            error: { message: indNorm.error, candidates: indNorm.candidates },
+          };
+        }
+        industry = indNorm.value;
+      }
+      const result = await engine.getQuotaStatus({
+        ...args,
+        ...(industry !== undefined ? { industry } : {}),
+      });
       const estatStatus = getEStatFallbackStatus(engine, isCsvFallback);
       const degradedState = mergeDegradedState(result.degraded, result.degradedReasons, [
         estatStatus.isFallback ? estatStatus.reason : undefined,

@@ -15,10 +15,10 @@ export function registerGetWageByVisaStatus(
 ): void {
   registerStandardTool(server, {
     name: "intel_get_wage_by_visa_status",
-    title: "外国人労働者の賃金（在留資格別・年次推移）",
+    title: "外国人労働者 在留資格別賃金推移 / Foreign Worker Wages by Visa Status",
     description:
-      "外国人労働者の在留資格区分別の所定内給与額（月給）と年次推移、CAGR を返す（令和7年 / 2025年賃金構造基本統計調査対応）。" +
-      " Returns scheduled monthly wage and annual trend (CAGR) by foreign worker visa-status category.",
+      "在留資格区分別の所定内月給・年次推移・CAGRを返す（厚労省 令和7年賃金構造基本統計調査対応）。" +
+      " Returns foreign worker scheduled monthly wages, trends, and CAGR by visa status (through 2025).",
     inputSchema: GetWageByVisaStatusInputSchema,
     outputSchema: GetWageByVisaStatusOutputSchema,
     annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },

@@ -3,7 +3,7 @@
  * 都道府県・全 19 分野別の競合環境情報を提供する。
  */
 
-import type { IntelEngine } from "../core/index.js";
+import { type IntelEngine, normalizeIndustry, normalizePrefecture } from "../core/index.js";
 import type { PublicMcpJpClient } from "../utils/index.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
@@ -56,20 +56,35 @@ export function registerCompetitorIntel(
 ): void {
   registerStandardTool(server, {
     name: "intel_competitor_intel",
-    title: "競合環境分析（支援機関・法人番号）",
+    title: "競合環境分析（支援機関・法人数） / Competitor Landscape",
     description:
-      "都道府県・全19分野別の競合環境を分析する（登録支援機関数・派遣会社・法人番号）。" +
-      " Analyze competitive landscape by prefecture and industry (support orgs, dispatch companies, corporate numbers).",
+      "都道府県×19分野の登録支援機関数と競合密度レベル（任意で法人番号検索）を分析する。" +
+      " Analyze competitive landscape by prefecture and SSW industry.",
     inputSchema: INPUT_SCHEMA,
     outputSchema: OUTPUT_SCHEMA,
-    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true },
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: Boolean(gatewayClient) },
     spanName: "competitor_intel",
     spanAttributes: (args) => ({
       prefecture: args.prefecture,
       industry: args.industry,
     }),
     handler: async (args) => {
-      const { prefecture, industry } = args;
+      const prefNorm = normalizePrefecture(args.prefecture);
+      if (!prefNorm.ok) {
+        return {
+          isError: true as const,
+          error: `${prefNorm.error} 候補例: ${prefNorm.candidates.slice(0, 10).join("、")}…`,
+        };
+      }
+      const indNorm = normalizeIndustry(args.industry);
+      if (!indNorm.ok) {
+        return {
+          isError: true as const,
+          error: `${indNorm.error} 候補: ${indNorm.candidates.join("、")}`,
+        };
+      }
+      const prefecture = prefNorm.value;
+      const industry = indNorm.value;
 
       let supportOrgsCount = 0;
       let supportOrgsConfidence: "actual" | "estimated" | "missing" = "missing";

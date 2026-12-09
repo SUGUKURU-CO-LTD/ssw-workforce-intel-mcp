@@ -6,7 +6,7 @@
 
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import type { WageInsightsFetcher } from "../core/index.js";
+import { resolveWageIndustryMapping, type WageInsightsFetcher } from "../core/index.js";
 import { freshnessTracker } from "../freshness-tracker.js";
 import type {
   TenureBand,
@@ -214,12 +214,53 @@ export class WageBundledCsvFetcher implements WageInsightsFetcher {
   }): Promise<WageByIndustryRow[]> {
     freshnessTracker.recordFetch("estatWage");
     const targetYear = params.year ?? this.latestIndustryYear();
-    return this.industryRows
-      .filter((r) => {
-        if (r.year !== targetYear) return false;
-        if (params.industry && !r.industry.includes(params.industry)) return false;
-        return true;
-      })
+    const yearRows = this.industryRows.filter((r) => r.year === targetYear);
+
+    if (!params.industry) {
+      return [...yearRows].sort((a, b) => b.monthlyWageYen - a.monthlyWageYen);
+    }
+
+    const mapping = resolveWageIndustryMapping(params.industry);
+    if (mapping.type === "jsic") {
+      const matched = yearRows.filter((r) => r.industry === mapping.jsicCategory);
+      if (matched.length > 0) {
+        return matched.sort((a, b) => b.monthlyWageYen - a.monthlyWageYen);
+      }
+      // Fallback to latest year available for this JSIC category if specific year omitted it
+      const anyYearMatches = this.industryRows.filter((r) => r.industry === mapping.jsicCategory);
+      if (anyYearMatches.length > 0) {
+        const latestCatYear = anyYearMatches.reduce((max, r) => (r.year > max ? r.year : max), 0);
+        return anyYearMatches
+          .filter((r) => r.year === latestCatYear)
+          .sort((a, b) => b.monthlyWageYen - a.monthlyWageYen);
+      }
+    }
+
+    if (mapping.type === "ssw_benchmark") {
+      const sswRows = this.visaRows
+        .filter((r) => r.visaStatus === "ssw")
+        .sort((a, b) => b.year - a.year);
+      const bench = sswRows.find((r) => r.year === targetYear) ?? sswRows[0];
+      if (bench) {
+        return [
+          {
+            industry: `${mapping.sswIndustry}（特定技能全国平均ベンチマーク / JSIC個別非公表）`,
+            monthlyWageYen: bench.monthlyWageYen,
+            estimatedAnnualIncomeYen: bench.monthlyWageYen * 12,
+            ageAvgYears: bench.ageAvgYears,
+            tenureAvgYears: bench.tenureAvgYears,
+            year: bench.year,
+          },
+        ];
+      }
+    }
+
+    if (mapping.type === "all_industries") {
+      return [...yearRows].sort((a, b) => b.monthlyWageYen - a.monthlyWageYen);
+    }
+
+    return yearRows
+      .filter((r) => r.industry.includes(params.industry!))
       .sort((a, b) => b.monthlyWageYen - a.monthlyWageYen);
   }
 
@@ -229,17 +270,31 @@ export class WageBundledCsvFetcher implements WageInsightsFetcher {
   }): Promise<WageByIndustryTenureRow[]> {
     freshnessTracker.recordFetch("estatWage");
     const targetYear = params.year ?? this.latestIndustryTenureYear();
-    return this.industryTenureRows
-      .filter((r) => {
-        if (r.year !== targetYear) return false;
-        if (params.industry && !r.industry.includes(params.industry)) return false;
-        return true;
-      })
-      .sort(
+    const yearRows = this.industryTenureRows.filter((r) => r.year === targetYear);
+
+    const sortTenure = (rows: WageByIndustryTenureRow[]) =>
+      [...rows].sort(
         (a, b) =>
           a.industry.localeCompare(b.industry) ||
           TENURE_BAND_SORT_ORDER[a.tenureBand] - TENURE_BAND_SORT_ORDER[b.tenureBand],
       );
+
+    if (!params.industry) {
+      return sortTenure(yearRows);
+    }
+
+    const mapping = resolveWageIndustryMapping(params.industry);
+    const directMatches = yearRows.filter(
+      (r) =>
+        r.industry.includes(params.industry!) ||
+        (mapping.type === "jsic" && r.industry.includes(mapping.jsicCategory)),
+    );
+    if (directMatches.length > 0) {
+      return sortTenure(directMatches);
+    }
+
+    // Fall back to "産業計" tenure curve when specific industry cross-tab is not bundled
+    return sortTenure(yearRows.filter((r) => r.industry === "産業計"));
   }
 
   latestVisaStatusYear(): number {

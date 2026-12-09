@@ -5,7 +5,7 @@
 
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import type { IntelEngine, McpEdition } from "../core/index.js";
+import { type IntelEngine, type McpEdition, normalizeIndustry } from "../core/index.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { ConfidenceSchema, IntelAttributionSchema } from "../types/intel.js";
@@ -15,7 +15,7 @@ const DEFAULT_DATA_DIR = resolve(import.meta.dirname ?? ".", "../data/sending-or
 
 const INPUT_SCHEMA = z
   .object({
-    industry: z.string().optional().describe("対象分野 / Target industry / Bidang target"),
+    industry: z.string().optional().describe("対象分野 / Target industry"),
   })
   .strict();
 
@@ -123,19 +123,29 @@ export function registerGetSendingOrgCapacity(
 
   registerStandardTool(server, {
     name: "intel_get_sending_org_capacity",
-    title: "インドネシア送出機関（KP2MI）供給キャパシティ",
+    title: "インドネシア送出機関（KP2MI）キャパシティ / Indonesia Sending Org Capacity",
     description: isPublic
-      ? "インドネシア移住労働者保護省（KP2MI / 旧BP2MI）認定送出機関の公式承認キャパシティ統計を取得する（PII フリー: 機関 ID と数値のみ）。" +
-        " Get official KP2MI-approved sending organization capacity in Indonesia (PII-free)."
-      : "送出機関（インドネシア移住労働者保護省 KP2MI / 旧BP2MI 認定・ロンボクLPK・国内転職プール）の契約キャパシティを取得する（PII フリー: 機関 ID と数値のみ）。" +
-        " Get sending organization capacity (KP2MI-approved, Indonesia). PII-free.",
+      ? "インドネシア移住労働者保護省（KP2MI / 旧BP2MI）認定送出機関の年間供給キャパシティ統計を返す（PIIフリー）。" +
+        " Returns KP2MI-approved sending organization capacity in Indonesia (PII-free)."
+      : "送出機関（KP2MI認定・ロンボクLPK・国内転職プール）の契約キャパシティを返す（PIIフリー）。" +
+        " Returns sending organization capacity (KP2MI-approved, Indonesia, PII-free).",
     inputSchema: INPUT_SCHEMA,
     outputSchema: OUTPUT_SCHEMA,
     annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
     spanName: "get_sending_org_capacity",
     spanAttributes: (args) => ({ industry: args.industry ?? "all" }),
     handler: async (args) => {
-      const { industry } = args;
+      let industry: string | undefined;
+      if (args.industry !== undefined) {
+        const indNorm = normalizeIndustry(args.industry);
+        if (!indNorm.ok) {
+          return {
+            isError: true as const,
+            error: { message: indNorm.error, candidates: indNorm.candidates },
+          };
+        }
+        industry = indNorm.value;
+      }
       const today = new Date().toISOString().slice(0, 10);
 
       try {
@@ -147,6 +157,28 @@ export function registerGetSendingOrgCapacity(
         }
 
         if (isPublic) {
+          const industryMap = new Map<string, { orgs: Set<string>; capacity: number }>();
+          for (const row of filteredKp2mi) {
+            for (const ind of row.industries) {
+              if (industry && ind !== industry) continue;
+              const entry = industryMap.get(ind) ?? {
+                orgs: new Set<string>(),
+                capacity: 0,
+              };
+              entry.orgs.add(row.orgId);
+              entry.capacity += row.annualCapacity;
+              industryMap.set(ind, entry);
+            }
+          }
+
+          const byIndustry = [...industryMap.entries()].map(([ind, data]) => ({
+            industry: ind,
+            orgs: data.orgs.size,
+            capacity: data.capacity,
+          }));
+          const totalContractedOrgs = new Set(filteredKp2mi.map((r) => r.orgId)).size;
+          const totalAnnualCapacity = filteredKp2mi.reduce((sum, r) => sum + r.annualCapacity, 0);
+
           const degradedReasons: string[] = [];
           if (usedLegacyFile) {
             degradedReasons.push(
@@ -160,14 +192,15 @@ export function registerGetSendingOrgCapacity(
           }
 
           const isDegraded = degradedReasons.length > 0;
+          const hasData = filteredKp2mi.length > 0;
 
           return {
             agencyName:
               kp2miData.agency?.officialNameJa ??
               "インドネシア移住労働者保護省（KP2MI / 旧BP2MI）",
-            totalContractedOrgs: 0,
-            totalAnnualCapacity: 0,
-            byIndustry: [],
+            totalContractedOrgs,
+            totalAnnualCapacity,
+            byIndustry,
             kp2miApprovedTotal: filteredKp2mi.length,
             bp2miApprovedTotal: filteredKp2mi.length,
             degraded: isDegraded,
@@ -175,14 +208,13 @@ export function registerGetSendingOrgCapacity(
             confidence: {
               overall: isDegraded ? ("degraded" as const) : ("actual" as const),
               perField: {
-                totalContractedOrgs: "missing" as const,
-                totalAnnualCapacity: "missing" as const,
-                byIndustry: "missing" as const,
-                kp2miApprovedTotal:
-                  filteredKp2mi.length > 0 ? ("actual" as const) : ("missing" as const),
+                totalContractedOrgs: hasData ? ("actual" as const) : ("missing" as const),
+                totalAnnualCapacity: hasData ? ("actual" as const) : ("missing" as const),
+                byIndustry: byIndustry.length > 0 ? ("actual" as const) : ("missing" as const),
+                kp2miApprovedTotal: hasData ? ("actual" as const) : ("missing" as const),
               },
               methodology:
-                "インドネシア移住労働者保護省（KP2MI / SISKOP2MI）公式認定送出機関リストから集計（公開エディションでは個別契約データを除外）。",
+                "インドネシア移住労働者保護省（KP2MI / SISKOP2MI）公式認定送出機関リストから機関別・分野別キャパシティを集計。",
             },
             attribution: {
               sourceId: "kp2mi-siskop2mi",
@@ -190,7 +222,7 @@ export function registerGetSendingOrgCapacity(
               sourceUrl: kp2miData.agency?.portalUrl ?? "https://siskop2mi.bp2mi.go.id/",
               license: "Public Official Portal (KP2MI)",
               asOf: today,
-              note: "PII フリー: 公式認定件数の集計値のみを出力。個人名・送出機関名・所在地・個別契約情報は含まれません。",
+              note: "PII フリー: 公式認定件数および年間供給キャパシティの集計値のみを出力。個人名・送出機関名・所在地は含まれません。",
             },
           };
         }

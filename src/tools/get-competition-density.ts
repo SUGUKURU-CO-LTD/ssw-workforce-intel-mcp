@@ -1,4 +1,8 @@
-import type { IntelEngine } from "../core/index.js";
+import {
+  type IntelEngine,
+  normalizeIndustry,
+  normalizePrefecture,
+} from "../core/index.js";
 import {
   GetCompetitionDensityInputSchema,
   GetCompetitionDensityOutputSchema,
@@ -21,11 +25,10 @@ export function registerGetCompetitionDensity(
 ): void {
   registerStandardTool(server, {
     name: "intel_get_competition_density",
-    title: "競合密度分析",
+    title: "競合密度分析 / Support Org Competition Density",
     description:
-      "都道府県別の競合密度（登録支援機関数・SSW人数 / 機関）を分析する。飽和市場の早期特定に使用する。" +
-      " Analyze competition density (registered support orgs, SSW per org) by prefecture. Use for early identification of saturated markets." +
-      " Menganalisis kepadatan persaingan (org pendukung terdaftar, SSW per org) per prefektur. Digunakan untuk identifikasi dini pasar jenuh.",
+      "都道府県別の登録支援機関数と1機関あたりSSW人数を分析し、供給不足・飽和市場を特定する（分野省略時は全分野集計）。" +
+      " Analyzes registered support organization density and SSW-per-org ratios by prefecture (all industries when omitted).",
     inputSchema: GetCompetitionDensityInputSchema,
     outputSchema: GetCompetitionDensityOutputSchema,
     annotations: {
@@ -36,11 +39,36 @@ export function registerGetCompetitionDensity(
     ui: { resourceUri: UI_URIS.gapDashboard },
     spanName: "intel_get_competition_density",
     spanAttributes: (args) => ({
-      "tool.industry": String(args.industry ?? ""),
+      "tool.industry": String(args.industry ?? "all"),
       "tool.csv_fallback": isCsvFallback,
     }),
     handler: async (args) => {
-      const result = await engine.getCompetitionDensity(args);
+      let industry: string | undefined;
+      if (args.industry !== undefined) {
+        const indNorm = normalizeIndustry(args.industry);
+        if (!indNorm.ok) {
+          return {
+            isError: true as const,
+            error: { message: indNorm.error, candidates: indNorm.candidates },
+          };
+        }
+        industry = indNorm.value;
+      }
+      let prefecture: string | undefined;
+      if (args.prefecture !== undefined) {
+        const prefNorm = normalizePrefecture(args.prefecture);
+        if (!prefNorm.ok) {
+          return {
+            isError: true as const,
+            error: { message: prefNorm.error, candidates: prefNorm.candidates },
+          };
+        }
+        prefecture = prefNorm.value;
+      }
+      const result = await engine.getCompetitionDensity({
+        ...(industry !== undefined ? { industry } : {}),
+        ...(prefecture !== undefined ? { prefecture } : {}),
+      });
       const estatStatus = getEStatFallbackStatus(engine, isCsvFallback);
       const degradedState = mergeDegradedState(result.degraded, result.degradedReasons, [
         estatStatus.isFallback ? estatStatus.reason : undefined,

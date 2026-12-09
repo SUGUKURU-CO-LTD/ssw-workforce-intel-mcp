@@ -3,7 +3,13 @@
  * ユーザーが提示した仮説を全 19 分野の最新統計に基づいて検証する。
  */
 
-import { type IntelEngine, SSW_INDUSTRIES, SSW_INDUSTRY_NAMES } from "../core/index.js";
+import {
+  type IntelEngine,
+  normalizeIndustry,
+  normalizePrefecture,
+  SSW_INDUSTRIES,
+  SSW_INDUSTRY_NAMES,
+} from "../core/index.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { ConfidenceSchema, IntelAttributionSchema } from "../types/intel.js";
@@ -176,10 +182,10 @@ export function registerValidateHypothesis(
 ): void {
   registerStandardTool(server, {
     name: "intel_validate_hypothesis",
-    title: "市場仮説検証",
+    title: "市場仮説検証 / Market Hypothesis Validator",
     description:
-      "ユーザーが提示した仮説を全19分野の SSW 統計・ギャップ・競合密度・枠状況データに基づいて検証する。" +
-      " Validate a user-provided hypothesis against SSW stats, gap, competition density, and quota data.",
+      "労働市場に関する仮説を全19分野のSSW統計・ギャップ・競合密度・枠状況で検証する。" +
+      " Validate a market hypothesis against SSW stats, gaps, competition, and quotas.",
     inputSchema: INPUT_SCHEMA,
     outputSchema: OUTPUT_SCHEMA,
     annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
@@ -189,11 +195,35 @@ export function registerValidateHypothesis(
       prefecture: args.prefecture ?? "all",
     }),
     handler: async (args) => {
-      const { hypothesis, industry: industryHint, prefecture: prefectureHint } = args;
-      const entities = parseHypothesis(hypothesis, industryHint, prefectureHint);
+      let normalizedIndustryHint: string | undefined;
+      if (args.industry !== undefined && args.industry.trim() !== "") {
+        const indNorm = normalizeIndustry(args.industry);
+        if (!indNorm.ok) {
+          return {
+            isError: true as const,
+            error: `${indNorm.error} 候補: ${indNorm.candidates.join("、")}`,
+          };
+        }
+        normalizedIndustryHint = indNorm.value;
+      }
+
+      let normalizedPrefectureHint: string | undefined;
+      if (args.prefecture !== undefined && args.prefecture.trim() !== "") {
+        const prefNorm = normalizePrefecture(args.prefecture);
+        if (!prefNorm.ok) {
+          return {
+            isError: true as const,
+            error: `${prefNorm.error} 候補例: ${prefNorm.candidates.slice(0, 10).join("、")}…`,
+          };
+        }
+        normalizedPrefectureHint = prefNorm.value;
+      }
+
+      const { hypothesis } = args;
+      const entities = parseHypothesis(hypothesis, normalizedIndustryHint, normalizedPrefectureHint);
       const evidence: EvidencePiece[] = [];
-      const industry = entities.industries[0] ?? (industryHint ? normalizeIndustryAlias(industryHint) : "農業");
-      const prefecture = entities.prefectures[0] ?? prefectureHint;
+      const industry = entities.industries[0] ?? normalizedIndustryHint ?? "農業";
+      const prefecture = entities.prefectures[0] ?? normalizedPrefectureHint;
 
       try {
         const sswStats = await engine.getSswStats({ industry, prefecture });

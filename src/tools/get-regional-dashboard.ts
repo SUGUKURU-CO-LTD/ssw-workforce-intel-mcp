@@ -1,4 +1,8 @@
-import type { IntelEngine } from "../core/index.js";
+import {
+  type IntelEngine,
+  normalizeIndustry,
+  normalizePrefecture,
+} from "../core/index.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { ConfidenceSchema, IntelAttributionSchema } from "../types/intel.js";
@@ -12,8 +16,8 @@ import {
 
 const INPUT_SCHEMA = z
   .object({
-    prefecture: z.string().min(1).describe("都道府県名 / Prefecture name / Nama prefektur"),
-    industry: z.string().optional().describe("対象分野（省略時は農業） / Industry / Industri"),
+    prefecture: z.string().min(1).describe("都道府県 / Prefecture"),
+    industry: z.string().optional().describe("対象分野（省略時は全19分野集計） / Industry (all 19 if omitted)"),
   })
   .strict();
 
@@ -70,10 +74,10 @@ export function registerGetRegionalDashboard(
 ): void {
   registerStandardTool(server, {
     name: "intel_get_regional_dashboard",
-    title: "都道府県別 総合ダッシュボード",
+    title: "都道府県別 総合ダッシュボード / Prefectural Workforce Dashboard",
     description:
-      "指定都道府県の SSW/労働（2025年農林業センサス）/賃金/求人/支援機関を総合ダッシュボードとして返す。" +
-      " Returns a comprehensive dashboard of SSW/labor/wage/job-opening/support-org data for a given prefecture.",
+      "指定都道府県のSSW在留者・2025年農林業センサス・登録支援機関・賃金・求人を統合返却する（分野省略時は全19分野集計）。" +
+      " Returns a prefectural dashboard combining SSW counts (all 19 fields when omitted), 2025 Agri Census, and support orgs.",
     inputSchema: INPUT_SCHEMA,
     outputSchema: OUTPUT_SCHEMA,
     annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
@@ -83,21 +87,52 @@ export function registerGetRegionalDashboard(
       industry: args.industry ?? "all",
     }),
     handler: async (args) => {
-      const { prefecture, industry } = args;
-      const targetIndustry = industry ?? "農業";
+      const prefNorm = normalizePrefecture(args.prefecture);
+      if (!prefNorm.ok) {
+        return {
+          isError: true as const,
+          error: { message: prefNorm.error, candidates: prefNorm.candidates },
+        };
+      }
+      const prefecture = prefNorm.value;
+
+      let normalizedIndustry: string | undefined;
+      if (args.industry !== undefined) {
+        const indNorm = normalizeIndustry(args.industry);
+        if (!indNorm.ok) {
+          return {
+            isError: true as const,
+            error: { message: indNorm.error, candidates: indNorm.candidates },
+          };
+        }
+        normalizedIndustry = indNorm.value;
+      }
+      const targetIndustry = normalizedIndustry ?? "農業";
 
       const [sswStats, underserved, competition] = await Promise.all([
-        engine.getSswStats({ industry: targetIndustry, prefecture }),
+        engine.getSswStats({
+          ...(normalizedIndustry !== undefined ? { industry: normalizedIndustry } : {}),
+          prefecture,
+        }),
         engine.findUnderservedRegions({ industry: targetIndustry }),
         engine.getCompetitionDensity({ industry: targetIndustry, prefecture }),
       ]);
 
-      const sswByIndustry = sswStats.rows.map((r, idx) => ({
-        industry: r.industry,
-        count: r.count,
-        rank: idx + 1,
-      }));
-      const sswTotal = sswStats.rows.reduce((sum, r) => sum + r.count, 0);
+      const sswCountsByIndustry = new Map<string, number>();
+      for (const r of sswStats.rows) {
+        if (r.prefecture !== prefecture && sswStats.rows.some((row) => row.prefecture === prefecture)) {
+          continue;
+        }
+        sswCountsByIndustry.set(r.industry, (sswCountsByIndustry.get(r.industry) ?? 0) + r.count);
+      }
+      const sswByIndustry = [...sswCountsByIndustry.entries()]
+        .sort((a, b) => b[1] - a[1])
+        .map(([ind, count], idx) => ({
+          industry: ind,
+          count,
+          rank: idx + 1,
+        }));
+      const sswTotal = sswByIndustry.reduce((sum, r) => sum + r.count, 0);
 
       const census = loadAgriCensus2025();
       const censusPref = census?.byPrefecture.get(prefecture);
@@ -125,7 +160,7 @@ export function registerGetRegionalDashboard(
       };
 
       const fetchers = engine.dataFetchers;
-      if (fetchers) {
+      if (fetchers?.wages) {
         try {
           const wageSnapshot = await fetchers.wages.fetch({
             prefecture,
@@ -143,7 +178,9 @@ export function registerGetRegionalDashboard(
         } catch {
           // v2 fetcher error fallback
         }
+      }
 
+      if (fetchers?.jobOpenings) {
         try {
           const jobSnapshot = await fetchers.jobOpenings.fetch({
             prefecture,

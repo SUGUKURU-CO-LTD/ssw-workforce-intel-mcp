@@ -4,7 +4,7 @@
 
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import type { IntelEngine, McpEdition } from "../core/index.js";
+import { type IntelEngine, type McpEdition, normalizePrefecture } from "../core/index.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { MunicipalityAgriFetcher } from "../adapters/municipality-agri-fetcher.js";
 import {
@@ -87,10 +87,12 @@ export function registerPlanRecruitmentLeadtime(
 
   registerStandardTool(server, {
     name: "intel_plan_recruitment_leadtime",
-    title: "採用・在留申請リードタイム逆算プランナー",
+    title: "採用・在留申請リードタイム逆算 / Recruitment & Visa Leadtime Planner",
     description: isPublic
-      ? "希望稼働開始日（targetStartDate）から逆算し、海外教育訓練機関（LPK等）育成トラック（新規海外育成 165〜245日）・国内転職（在留資格変更 75〜95日・許可前就労不可）・社内リレー（7〜14日・開始後14日以内dispatch_change随時届出）の実現可否、地方入管局別COE日数（2〜4月+15日バッファ含む）、標準コホート容量、代替トラック推奨を出力する。"
-      : "希望稼働開始日（targetStartDate）から逆算し、ロンボクLPK（新規海外育成 165〜245日）・国内転職（在留資格変更 75〜95日・許可前就労不可）・社内リレー（7〜14日・開始後14日以内dispatch_change随時届出）の実現可否、地方入管局別COE日数（2〜4月+15日バッファ含む）、LPKスロット容量、代替トラック推奨を出力する。",
+      ? "希望稼働開始日から逆算し、海外教育訓練機関育成・国内転職（許可前就労不可）・既存スタッフ配置転換（14日以内事後届出）の実現可否と地方入管局別COE審査日数を算出する。" +
+        " Reverse-schedule overseas training, domestic transfer, and relay tracks using regional ISA COE days."
+      : "希望稼働開始日から逆算し、ロンボクLPK・国内転職（許可前就労不可）・社内リレー（14日以内事後届出）の実現可否、地方入管局別COE日数、LPK枠、代替トラック推奨を出力する。" +
+        " Reverse-schedule Lombok LPK, domestic transfer, and internal relay tracks using regional ISA COE days.",
     inputSchema: PlanRecruitmentLeadtimeInputSchema,
     outputSchema: PlanRecruitmentLeadtimeOutputSchema,
     annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
@@ -101,10 +103,17 @@ export function registerPlanRecruitmentLeadtime(
       requestedCount: args.requestedCount,
     }),
     handler: async (args) => {
+      const prefNorm = normalizePrefecture(args.prefecture);
+      if (!prefNorm.ok) {
+        return {
+          isError: true as const,
+          error: `${prefNorm.error} 候補例: ${prefNorm.candidates.slice(0, 10).join("、")}…`,
+        };
+      }
+      const prefecture = prefNorm.value;
       const {
         targetStartDate,
         currentDate: currentDateArg,
-        prefecture,
         requestedCount,
         track,
         entryJapaneseLevel,
@@ -255,7 +264,12 @@ export function registerPlanRecruitmentLeadtime(
       if (selectedTracks.includes("internal_relay")) {
         const prepDays = requestedCount > 5 ? 14 : 10;
         const steps = [
-          { step: "社内待機・契約満了コホート選定・社宅/送迎ルート手配", durationDays: prepDays },
+          {
+            step: isPublic
+              ? "在籍待機・契約満了予定スタッフ選定・社宅/送迎ルート手配"
+              : "社内待機・契約満了コホート選定・社宅/送迎ルート手配",
+            durationDays: prepDays,
+          },
         ];
 
         const { milestones, latestStartBy, totalLeadDays } = buildReverseMilestones(
@@ -307,7 +321,9 @@ export function registerPlanRecruitmentLeadtime(
       }
       if (recommendedTrack === null) {
         degradedReasons.push(
-          `指定希望日（${targetStartDate}、残余 ${availableDaysUntilTarget}日）までに選択トラックでの配属が間に合いません（国内転職または社内リレー・開始日延期を検討してください）`,
+          isPublic
+            ? `指定希望日（${targetStartDate}、残余 ${availableDaysUntilTarget}日）までに選択トラックでの配属が間に合いません（国内転職・在籍者配置転換・開始日延期を検討してください）`
+            : `指定希望日（${targetStartDate}、残余 ${availableDaysUntilTarget}日）までに選択トラックでの配属が間に合いません（国内転職または社内リレー・開始日延期を検討してください）`,
         );
       }
 
@@ -347,8 +363,9 @@ export function registerPlanRecruitmentLeadtime(
             lpkCapacityStatus: isPublic || contractFallback ? ("estimated" as const) : ("actual" as const),
             milestones: "estimated" as const,
           },
-          methodology:
-            "targetStartDate から各トラック工程（LPK等育成・KP2MI・地方入管局COE/変更＋2〜4月+15日バッファ・社内リレー14日以内事後届出）を逆算。",
+          methodology: isPublic
+            ? "targetStartDate から各トラック工程（LPK等育成・KP2MI・地方入管局COE/変更＋2〜4月+15日バッファ・配置転換14日以内事後届出）を逆算。"
+            : "targetStartDate から各トラック工程（LPK等育成・KP2MI・地方入管局COE/変更＋2〜4月+15日バッファ・社内リレー14日以内事後届出）を逆算。",
         },
       };
     },

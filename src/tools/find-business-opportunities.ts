@@ -3,11 +3,12 @@
  * 全 19 分野・都道府県に基づいてビジネス機会（補助金・入札）を検索する。
  */
 
-import type { IntelEngine } from "../core/index.js";
+import { type IntelEngine, normalizeIndustry, normalizePrefecture } from "../core/index.js";
 import type { GatewayCallResult, PublicMcpJpClient } from "../utils/index.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { ConfidenceSchema, IntelAttributionSchema } from "../types/intel.js";
+import { FY2026_OFFICIAL_SUBSIDY_CATALOG } from "./official-data-cache.js";
 import { registerStandardTool } from "./register-standard-tool.js";
 
 const INPUT_SCHEMA = z
@@ -116,13 +117,13 @@ export function registerFindBusinessOpportunities(
 ): void {
   registerStandardTool(server, {
     name: "intel_find_business_opportunities",
-    title: "補助金・入札ビジネス機会検索",
+    title: "補助金・入札ビジネス機会検索 / Subsidies & Bid Opportunities",
     description:
-      "全 19 分野・都道府県に基づいてビジネス機会（補助金・入札）を検索する。" +
-      " Find business opportunities (subsidies, bids) by industry and prefecture.",
+      "全19分野・都道府県別に補助金・公的支援制度や入札機会を検索する。" +
+      " Find subsidy and public procurement opportunities by industry and prefecture.",
     inputSchema: INPUT_SCHEMA,
     outputSchema: OUTPUT_SCHEMA,
-    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true },
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: Boolean(gatewayClient) },
     spanName: "find_business_opportunities",
     spanAttributes: (args) => ({
       industry: args.industry,
@@ -130,7 +131,27 @@ export function registerFindBusinessOpportunities(
       lookbackDays: args.lookbackDays,
     }),
     handler: async (args) => {
-      const { industry, prefecture, lookbackDays } = args;
+      const indNorm = normalizeIndustry(args.industry);
+      if (!indNorm.ok) {
+        return {
+          isError: true as const,
+          error: `${indNorm.error} 候補: ${indNorm.candidates.join("、")}`,
+        };
+      }
+      const industry = indNorm.value;
+
+      let prefecture: string | undefined;
+      if (args.prefecture !== undefined && args.prefecture.trim() !== "") {
+        const prefNorm = normalizePrefecture(args.prefecture);
+        if (!prefNorm.ok) {
+          return {
+            isError: true as const,
+            error: `${prefNorm.error} 候補例: ${prefNorm.candidates.slice(0, 10).join("、")}…`,
+          };
+        }
+        prefecture = prefNorm.value;
+      }
+      const { lookbackDays } = args;
 
       let gapScore: number | null = null;
       let gapPrefecture: string | null = null;
@@ -206,15 +227,48 @@ export function registerFindBusinessOpportunities(
         }
       }
 
+      if (!gatewayClient) {
+        const matchedCatalog = FY2026_OFFICIAL_SUBSIDY_CATALOG.filter((item) =>
+          item.industries.includes(industry),
+        );
+        const catalogRows =
+          matchedCatalog.length > 0 ? matchedCatalog : FY2026_OFFICIAL_SUBSIDY_CATALOG;
+
+        for (const item of catalogRows) {
+          const isDirectIndustryMatch = item.industries.includes(industry);
+          let matchScore = isDirectIndustryMatch ? 0.65 : 0.45;
+          if (item.eligibilitySummary.includes("外国人") || item.title.includes("就農")) {
+            matchScore += 0.15;
+          }
+          if (gapScore !== null && gapScore > 50) {
+            matchScore += Math.min(0.15, (gapScore - 50) / 200);
+          }
+          matchScore = Math.min(1.0, Math.round(matchScore * 100) / 100);
+          opportunities.push({
+            type: "subsidy",
+            title: `${item.title}（${item.fiscalYear}）`,
+            deadline: item.status,
+            matchScore,
+            rationale: `${item.eligibilitySummary}（上限目安: ${item.maxAmount}）。${gapPrefecture && gapScore !== null ? `${gapPrefecture}ギャップスコア ${gapScore.toFixed(1)}。` : ""}`,
+            source: item.ministry,
+          });
+        }
+        subsidyConfidence = "estimated";
+      }
+
       opportunities.sort((a, b) => b.matchScore - a.matchScore);
 
       const overallConfidence =
-        subsidyConfidence === "actual" || bidConfidence === "actual" ? "mixed" : "missing";
+        subsidyConfidence === "actual" ||
+        bidConfidence === "actual" ||
+        subsidyConfidence === "estimated"
+          ? "mixed"
+          : "missing";
 
       const degradedReasons: string[] = [];
       if (!gatewayClient) {
         degradedReasons.push(
-          "ゲートウェイ未接続 / Gateway client unavailable / Klien gateway tidak tersedia",
+          "ゲートウェイ未接続のため令和8年度（FY2026）公式補助金カタログから代替候補を抽出 / Synthesized from FY2026 official subsidy catalog (gateway unavailable)",
         );
       }
       if (opportunities.length === 0) {
@@ -239,7 +293,9 @@ export function registerFindBusinessOpportunities(
             opportunities:
               subsidyConfidence === "actual" || bidConfidence === "actual"
                 ? ("actual" as const)
-                : ("missing" as const),
+                : subsidyConfidence === "estimated"
+                  ? ("estimated" as const)
+                  : ("missing" as const),
             gapContext: gapScore !== null ? ("estimated" as const) : ("missing" as const),
           },
         },

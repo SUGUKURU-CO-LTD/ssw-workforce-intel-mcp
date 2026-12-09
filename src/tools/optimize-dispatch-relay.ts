@@ -2,7 +2,7 @@
  * intel_optimize_dispatch_relay — 待機ゼロ化（リレー派遣）最適化・12か月稼働率予測・随時届出期限算出ツール。
  */
 
-import type { IntelEngine, McpEdition } from "../core/index.js";
+import { type IntelEngine, type McpEdition, normalizePrefecture } from "../core/index.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
   type MonthlyUtilizationPoint,
@@ -93,9 +93,12 @@ export function registerOptimizeDispatchRelay(
   const isPublic = edition === "public";
   registerStandardTool(server, {
     name: "intel_optimize_dispatch_relay",
-    title: isPublic ? "季節派遣の配置案と待機費用の試算" : "待機ゼロ化・季節リレー派遣最適化",
+    title: isPublic
+      ? "季節派遣の配置案・待機費用試算 / Seasonal Dispatch Roster & Standby Saver"
+      : "待機ゼロ化・季節リレー派遣最適化 / Seasonal Dispatch Relay Optimizer",
     description:
-      "通年型（畜産・養鶏・ハウス）と季節型（関東・北日本春夏秋 ↔ 九州冬春）の12か月労働強度マトリクスに基づき、待機中/契約満了予定コホートと新規案件需要をマッチングし、削減可能な休業手当額と随時届出（異動日から14日以内）コンプライアンス期限を算出する。",
+      "通年型と季節型の12か月労働強度マトリクスに基づき、待機中・契約満了コホートと新規需要をマッチングし、削減可能な休業手当と14日以内随時届出期限を算出する。" +
+      " Optimize seasonal dispatch allocation and 14-day ISA notification deadlines.",
     inputSchema: OptimizeDispatchRelayInputSchema,
     outputSchema: OptimizeDispatchRelayOutputSchema,
     annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
@@ -106,13 +109,37 @@ export function registerOptimizeDispatchRelay(
       dealsCount: args.openDealDemands.length,
     }),
     handler: async (args) => {
+      const normalizedCohorts: typeof args.activeSiteCohorts = [];
+      for (const c of args.activeSiteCohorts) {
+        const prefNorm = normalizePrefecture(c.prefecture);
+        if (!prefNorm.ok) {
+          return {
+            isError: true as const,
+            error: `activeSiteCohorts[${c.siteKey}]: ${prefNorm.error}`,
+          };
+        }
+        normalizedCohorts.push({ ...c, prefecture: prefNorm.value });
+      }
+
+      const normalizedDemands: typeof args.openDealDemands = [];
+      for (const d of args.openDealDemands) {
+        const prefNorm = normalizePrefecture(d.prefecture);
+        if (!prefNorm.ok) {
+          return {
+            isError: true as const,
+            error: `openDealDemands[${d.dealKey}]: ${prefNorm.error}`,
+          };
+        }
+        normalizedDemands.push({ ...d, prefecture: prefNorm.value });
+      }
+
       const {
         standbyHeadcount,
-        activeSiteCohorts,
-        openDealDemands,
         avgHourlyRateYen,
         dailyHousingSupportFixedYen,
       } = args;
+      const activeSiteCohorts = normalizedCohorts;
+      const openDealDemands = normalizedDemands;
 
       // 労基法第12条/第26条に基づく1日あたり休業手当 + 固定社宅支援日額コスト
       const monthlyScheduled = avgHourlyRateYen * STANDARD_MONTHLY_HOURS;

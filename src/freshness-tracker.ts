@@ -27,6 +27,7 @@ const DEFAULT_STALE_THRESHOLD_MINUTES = 1440;
 
 export class DataSourceFreshnessTracker {
   private readonly lastFetchTimes = new Map<string, Date>();
+  private readonly bundledSources = new Set<string>();
 
   /**
    * データ取得成功を記録する。
@@ -35,6 +36,17 @@ export class DataSourceFreshnessTracker {
    */
   recordFetch(sourceId: string): void {
     this.lastFetchTimes.set(sourceId, new Date());
+  }
+
+  /**
+   * バンドル済み公式スナップショットの読み込みを記録する（24時間経過後も stale: true にならない）。
+   * Record a bundled official snapshot load so /health does not report false-alarm stale: true.
+   */
+  recordBundledLoad(sourceId: string): void {
+    this.bundledSources.add(sourceId);
+    if (!this.lastFetchTimes.has(sourceId)) {
+      this.lastFetchTimes.set(sourceId, new Date());
+    }
   }
 
   /**
@@ -55,7 +67,7 @@ export class DataSourceFreshnessTracker {
     return {
       lastFetched: lastFetch.toISOString(),
       ageMinutes,
-      stale: ageMinutes > threshold,
+      stale: this.bundledSources.has(sourceId) ? false : ageMinutes > threshold,
     };
   }
 
@@ -66,8 +78,14 @@ export class DataSourceFreshnessTracker {
    */
   getAllStatuses(): Record<string, DataSourceStatus> {
     const allSourceIds = new Set([
-      ...Object.keys(STALE_THRESHOLD_MINUTES),
+      ...Object.keys(STALE_THRESHOLD_MINUTES).filter(
+        (id) =>
+          (id !== "estatJobOpening" && id !== "estatResident") ||
+          this.lastFetchTimes.has(id) ||
+          this.bundledSources.has(id),
+      ),
       ...this.lastFetchTimes.keys(),
+      ...this.bundledSources,
     ]);
 
     const result: Record<string, DataSourceStatus> = {};

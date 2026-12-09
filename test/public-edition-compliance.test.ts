@@ -230,6 +230,7 @@ describe("MCP_EDITION=public vs MCP_EDITION=sugukuru compliance", () => {
           tools: Array<{
             name: string;
             title?: string;
+            inputSchema?: { properties?: Record<string, { description?: string }> };
             annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean };
           }>;
         };
@@ -237,10 +238,14 @@ describe("MCP_EDITION=public vs MCP_EDITION=sugukuru compliance", () => {
 
       const tools = listRes.result.tools;
       expect(tools).toHaveLength(29);
+      expect(Buffer.byteLength(JSON.stringify(tools), "utf-8")).toBeLessThan(65_536);
       for (const tool of tools) {
         expect(tool.title?.trim().length).toBeGreaterThan(0);
         expect(tool.annotations?.readOnlyHint).toBe(true);
         expect(tool.annotations?.destructiveHint).toBe(false);
+        for (const [propName, propSchema] of Object.entries(tool.inputSchema?.properties ?? {})) {
+          expect(propSchema.description?.trim().length, `${tool.name}.${propName}`).toBeGreaterThan(0);
+        }
       }
 
       if (edition === "public") {
@@ -292,9 +297,9 @@ describe("MCP_EDITION=public vs MCP_EDITION=sugukuru compliance", () => {
       };
     };
 
-    expect(pubCap.result.structuredContent.totalContractedOrgs).toBe(0);
-    expect(pubCap.result.structuredContent.totalAnnualCapacity).toBe(0);
-    expect(pubCap.result.structuredContent.byIndustry).toEqual([]);
+    expect(pubCap.result.structuredContent.totalContractedOrgs).toBeGreaterThan(0);
+    expect(pubCap.result.structuredContent.totalAnnualCapacity).toBeGreaterThan(0);
+    expect(pubCap.result.structuredContent.byIndustry.length).toBeGreaterThan(0);
     expect(pubCap.result.structuredContent.channelSummary).toBeUndefined();
     expect(pubCap.result.structuredContent.kp2miApprovedTotal).toBeGreaterThan(0);
     expect(findForbidden(JSON.stringify(pubCap))).toEqual([]);
@@ -356,12 +361,15 @@ describe("MCP_EDITION=public vs MCP_EDITION=sugukuru compliance", () => {
       ],
       ["intel_find_branch_candidates_v2", { industry: "農業", topN: 5 }],
       ["intel_generate_insight_article", { industry: "農業", targetPlatform: "internal" }],
+      ["intel_find_subsidies_for_employer", { industry: "農業", prefecture: "茨城県" }],
     ];
 
     let rpcId = 20;
     for (const [name, args] of publicCalls) {
       const res = await callRpc(publicApp, pub.sessionId, "tools/call", { name, arguments: args }, rpcId++);
-      expect(findForbidden(JSON.stringify(res))).toEqual([]);
+      const serialized = JSON.stringify(res);
+      expect(findForbidden(serialized)).toEqual([]);
+      expect(serialized).not.toContain("PUBLIC_MCP_JP_GATEWAY_URL");
     }
 
     // 3. Attribution resource in public mode hides internal ops entry

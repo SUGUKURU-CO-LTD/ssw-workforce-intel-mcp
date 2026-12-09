@@ -1,4 +1,4 @@
-import type { IntelEngine } from "../core/index.js";
+import { type IntelEngine, normalizeIndustry } from "../core/index.js";
 import {
   RecommendTargetRegionsInputSchema,
   RecommendTargetRegionsOutputSchema,
@@ -21,11 +21,10 @@ export function registerRecommendTargetRegions(
 ): void {
   registerStandardTool(server, {
     name: "intel_recommend_target_regions",
-    title: "進出推奨地域ランキング",
+    title: "進出推奨地域ランキング / Target Region Recommendations",
     description:
-      "ギャップスコアと市場空白度に基づき、新規進出すべき優先地域を上位 N 件推奨する。" +
-      " Recommend top N priority regions for new market entry based on gap score and market whitespace." +
-      " Rekomendasikan N wilayah prioritas teratas untuk masuk pasar baru berdasarkan skor gap dan ruang pasar.",
+      "ギャップスコアに基づき進出優先度の高い都道府県上位N件を推奨する。" +
+      " Recommends top N target prefectures ranked by gap score and estimated demand.",
     inputSchema: RecommendTargetRegionsInputSchema,
     outputSchema: RecommendTargetRegionsOutputSchema,
     annotations: {
@@ -37,7 +36,17 @@ export function registerRecommendTargetRegions(
     spanName: "recommend_target_regions",
     spanAttributes: (args) => ({ industry: String(args.industry ?? "all") }),
     handler: async (args) => {
-      const result = await engine.recommendTargetRegions(args);
+      const indNorm = normalizeIndustry(args.industry);
+      if (!indNorm.ok) {
+        return {
+          isError: true as const,
+          error: { message: indNorm.error, candidates: indNorm.candidates },
+        };
+      }
+      const result = await engine.recommendTargetRegions({
+        ...args,
+        industry: indNorm.value,
+      });
       const estatStatus = getEStatFallbackStatus(engine, isCsvFallback);
       const degradedState = mergeDegradedState(result.degraded, result.degradedReasons, [
         estatStatus.isFallback ? estatStatus.reason : undefined,

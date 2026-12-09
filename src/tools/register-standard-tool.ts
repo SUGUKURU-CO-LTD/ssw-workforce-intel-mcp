@@ -281,8 +281,88 @@ function buildErrorResponse(errorPayload: unknown) {
   };
 }
 
+function compactOutputFieldSchema(schema: z.ZodTypeAny): z.ZodTypeAny {
+  let isOptional = false;
+  let isNullable = false;
+  let current: z.ZodTypeAny = schema;
+
+  while (true) {
+    if (current instanceof z.ZodOptional) {
+      isOptional = true;
+      current = current._def.innerType;
+    } else if (current instanceof z.ZodNullable) {
+      isNullable = true;
+      current = current._def.innerType;
+    } else if (current instanceof z.ZodDefault) {
+      isOptional = true;
+      current = current._def.innerType;
+    } else if (current instanceof z.ZodEffects) {
+      current = current._def.schema;
+    } else {
+      break;
+    }
+  }
+
+  let base: z.ZodTypeAny;
+  if (current instanceof z.ZodString) {
+    base = z.string();
+  } else if (current instanceof z.ZodNumber) {
+    base = current.isInt ? z.number().int() : z.number();
+  } else if (current instanceof z.ZodBoolean) {
+    base = z.boolean();
+  } else if (current instanceof z.ZodEnum) {
+    base = z.enum(current._def.values);
+  } else if (current instanceof z.ZodLiteral) {
+    base = z.literal(current._def.value);
+  } else if (current instanceof z.ZodArray) {
+    const elem = current._def.type;
+    if (elem instanceof z.ZodString) {
+      base = z.array(z.string());
+    } else if (elem instanceof z.ZodNumber) {
+      base = z.array(z.number());
+    } else if (elem instanceof z.ZodBoolean) {
+      base = z.array(z.boolean());
+    } else {
+      base = z.array(z.unknown());
+    }
+  } else if (current instanceof z.ZodObject || current instanceof z.ZodRecord) {
+    base = z.record(z.unknown());
+  } else if (current instanceof z.ZodUnion) {
+    const options = current._def.options as z.ZodTypeAny[];
+    const nonNull = options.filter((o) => !(o instanceof z.ZodNull));
+    if (nonNull.length < options.length) {
+      isNullable = true;
+    }
+    if (nonNull.length === 1 && nonNull[0]) {
+      base = compactOutputFieldSchema(nonNull[0]);
+    } else if (
+      nonNull.length > 0 &&
+      nonNull.every((o) => o instanceof z.ZodObject || o instanceof z.ZodRecord)
+    ) {
+      base = z.record(z.unknown());
+    } else {
+      base = z.unknown();
+    }
+  } else if (current instanceof z.ZodNull) {
+    base = z.null();
+  } else {
+    base = z.unknown();
+  }
+
+  if (isNullable && !(base instanceof z.ZodNullable)) {
+    base = base.nullable();
+  }
+  if (isOptional && !(base instanceof z.ZodOptional)) {
+    base = base.optional();
+  }
+  return base;
+}
+
 function normalizeOutputShape(outputSchema: z.ZodObject<z.ZodRawShape>): ZodRawShapeCompat {
-  const shape = { ...outputSchema.shape } as Record<string, z.ZodTypeAny>;
+  const shape: Record<string, z.ZodTypeAny> = {};
+  for (const [key, fieldSchema] of Object.entries(outputSchema.shape)) {
+    shape[key] = compactOutputFieldSchema(fieldSchema);
+  }
   if (!("degraded" in shape)) {
     shape.degraded = DEGRADED_OUTPUT_FIELDS.degraded;
   }

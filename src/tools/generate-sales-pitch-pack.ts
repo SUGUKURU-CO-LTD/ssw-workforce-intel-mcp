@@ -5,6 +5,7 @@
 import {
   type IntelEngine,
   type McpEdition,
+  normalizePrefecture,
   SSW_INDUSTRY_BY_NAME_JA,
   SSW_QUOTA_CABINET_DECISION_DATE,
 } from "../core/index.js";
@@ -28,13 +29,34 @@ import {
   registerStandardTool,
 } from "./register-standard-tool.js";
 
-function estimateMonthsUntilStart(targetStartMonth: string): number {
-  const [yStr, mStr] = targetStartMonth.split("-");
-  const y = Number.parseInt(yStr ?? "", 10);
-  const m = Number.parseInt(mStr ?? "", 10);
-  if (Number.isNaN(y) || Number.isNaN(m)) return 6;
-  const now = new Date();
-  return (y - now.getUTCFullYear()) * 12 + (m - (now.getUTCMonth() + 1));
+function defaultTargetStartMonth(now: Date = new Date()): string {
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 4, 1))
+    .toISOString()
+    .slice(0, 7);
+}
+
+function estimateDaysUntilStart(targetStartMonth: string): number {
+  const startDateMs = Date.parse(`${targetStartMonth}-01T00:00:00Z`);
+  if (Number.isNaN(startDateMs)) return 180;
+  return Math.round((startDateMs - Date.now()) / 86_400_000);
+}
+
+function trackLabelJa(
+  track: "lombok_lpk" | "domestic_transfer" | "internal_relay",
+  isPublic: boolean,
+): string {
+  switch (track) {
+    case "lombok_lpk":
+      return isPublic
+        ? "海外教育訓練機関（LPK等）新規育成トラック"
+        : "ロンボクLPK新規育成トラック";
+    case "domestic_transfer":
+      return "国内転職・在留資格変更トラック";
+    case "internal_relay":
+      return isPublic
+        ? "既存在籍スタッフ再配置（短期リレー）トラック"
+        : "社内リレー（短期配置転換）トラック";
+  }
 }
 
 function audienceLabelJa(audience: "farm_owner" | "agri_corp" | "ja_union"): string {
@@ -60,10 +82,12 @@ export function registerGenerateSalesPitchPack(
 
   registerStandardTool(server, {
     name: "intel_generate_sales_pitch_pack",
-    title: "農業営業提案パック（エビデンス＋Markdownデッキ）",
+    title: "農業人材提案パック生成 / Agriculture Workforce Proposal Pack",
     description: isPublic
-      ? "都道府県×市町村×品目別に、2025年農林業センサス・令和6年市町村別農業産出額・特定技能農業トレンド（1号44,050人/73,300枠余力）・農業派遣特例（3点セット/協議会/月1回巡回代行）・KP2MI/海外教育訓練機関（LPK）人材品質・FY2026補助金を統合した提案JSON＆Markdownを生成する。"
-      : "都道府県×市町村×品目別に、2025年農林業センサス・令和6年市町村別農業産出額・特定技能農業トレンド（1号44,050人/73,300枠余力）・農業派遣特例（3点セット/協議会/月1回巡回代行）・KP2MIロンボク強み・FY2026補助金を統合した営業提案JSON＆Markdownを生成する。",
+      ? "都道府県×市町村×品目別に2025年農林業センサス・令和6年農業産出額・特定技能農業動向（1号44,050人/73,300枠）・農業派遣特例・KP2MI/海外教育訓練機関（LPK）・FY2026補助金を統合した提案JSON＆Markdownを生成する。" +
+        " Generate citation-backed agriculture workforce proposal packs (JSON & Markdown) by prefecture, municipality, and crop."
+      : "都道府県×市町村×品目別に2025年農林業センサス・令和6年市町村別農業産出額・特定技能農業動向（1号44,050人/73,300枠）・農業派遣特例・KP2MIロンボク強み・FY2026補助金を統合した営業提案JSON＆Markdownを生成する。" +
+        " Generate citation-backed agriculture workforce sales pitch packs (JSON & Markdown).",
     inputSchema: GenerateSalesPitchPackInputSchema,
     outputSchema: GenerateSalesPitchPackOutputSchema,
     annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
@@ -75,8 +99,16 @@ export function registerGenerateSalesPitchPack(
       requestedCount: args.requestedCount,
     }),
     handler: async (args) => {
-      const { prefecture, municipality, cropTypes, requestedCount, targetStartMonth, audience } =
-        args;
+      const prefNorm = normalizePrefecture(args.prefecture);
+      if (!prefNorm.ok) {
+        return {
+          isError: true as const,
+          error: `${prefNorm.error} 候補例: ${prefNorm.candidates.slice(0, 10).join("、")}…`,
+        };
+      }
+      const prefecture = prefNorm.value;
+      const { municipality, cropTypes, requestedCount, audience } = args;
+      const targetStartMonth = args.targetStartMonth ?? defaultTargetStartMonth();
       const today = new Date().toISOString().slice(0, 10);
 
       const [sswStats, quotaStatus, prodSnapshot, muniSnapshot, examSnapshot] = await Promise.all([
@@ -112,15 +144,17 @@ export function registerGenerateSalesPitchPack(
         (r) => r.examType === "skills" && r.industry === "農業",
       );
 
-      const monthsUntil = estimateMonthsUntilStart(targetStartMonth);
+      const bureau = muniFetcher.getBureauForPrefecture(prefecture);
+      const daysUntil = estimateDaysUntilStart(targetStartMonth);
+      const monthsUntil = Math.max(0, Math.round(daysUntil / 30.4375));
+      const overseasMinDays = 165 + Math.max(0, bureau.coeAvgDays - 45);
       const recommendedTrack: "lombok_lpk" | "domestic_transfer" | "internal_relay" =
-        monthsUntil <= 1
+        daysUntil <= 35
           ? "internal_relay"
-          : monthsUntil <= 4
+          : daysUntil < overseasMinDays
             ? "domestic_transfer"
             : "lombok_lpk";
-
-      const bureau = muniFetcher.getBureauForPrefecture(prefecture);
+      const recommendedTrackLabel = trackLabelJa(recommendedTrack, isPublic);
       const areaLabel = municipality ? `${prefecture}${municipality}` : prefecture;
       const cropLabel = cropTypes.join("・");
 
@@ -269,13 +303,13 @@ export function registerGenerateSalesPitchPack(
       const executiveSummary = [
         `${areaLabel}で${cropLabel}を手掛ける${audienceLabelJa(audience)}向けに、${targetStartMonth}からの${requestedCount}名配属を前提とした特定技能（農業）派遣プランをご提案します。`,
         `2025年農林業センサスでは基幹的農業従事者が全国で-24.0%（103.6万人・平均67.7歳）まで減少する一方、農業特定技能の5年枠は73,300名と十分な受入余力があります。`,
-        `希望開始月（${targetStartMonth}、約${monthsUntil}か月先）を踏まえた最適調達トラックは「${recommendedTrack}」です。`,
+        `希望開始月（${targetStartMonth}、約${monthsUntil}か月/${Math.max(0, daysUntil)}日先）を踏まえた最適調達トラックは「${recommendedTrackLabel}」です。`,
       ].join(" ");
 
       const markdownDeck = [
         `# ${title}`,
         ``,
-        `> 対象地域: **${areaLabel}** / 品目: **${cropLabel}** / 希望人数: **${requestedCount}名** / 希望稼働開始: **${targetStartMonth}** / 推奨トラック: **${recommendedTrack}**`,
+        `> 対象地域: **${areaLabel}** / 品目: **${cropLabel}** / 希望人数: **${requestedCount}名** / 希望稼働開始: **${targetStartMonth}** / 推奨トラック: **${recommendedTrackLabel}**`,
         ``,
         `## エグゼクティブサマリー`,
         executiveSummary,

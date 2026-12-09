@@ -1,4 +1,4 @@
-import type { IntelEngine } from "../core/index.js";
+import { type IntelEngine, normalizeIndustry } from "../core/index.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { ConfidenceSchema, IntelAttributionSchema } from "../types/intel.js";
@@ -22,7 +22,11 @@ const KYUSHU_PREFECTURES = [
 
 const INPUT_SCHEMA = z
   .object({
-    industry: z.string().min(1).describe("対象分野 / Target industry / Bidang target"),
+    industry: z
+      .string()
+      .min(1)
+      .default("農業")
+      .describe("対象分野（省略時は農業） / Target industry (defaults to Agriculture)"),
   })
   .strict();
 
@@ -70,22 +74,35 @@ function rankDescending(values: number[]): number[] {
   return values.map((v) => sorted.indexOf(v) + 1);
 }
 
+function rankAscending(values: number[]): number[] {
+  const sorted = [...values].sort((a, b) => a - b);
+  return values.map((v) => sorted.indexOf(v) + 1);
+}
+
 export function registerCompareKyushuPrefectures(
   server: Pick<McpServer, "registerTool">,
   engine: IntelEngine,
 ): void {
   registerStandardTool(server, {
     name: "intel_compare_kyushu_prefectures",
-    title: "九州 7 県 8 指標比較",
+    title: "九州7県 8指標比較 / Kyushu 7-Prefecture Benchmark",
     description:
-      "九州 7 県（福岡・佐賀・長崎・熊本・大分・宮崎・鹿児島）を 8 指標（SSW数・成長率・2025年農業センサス就業者/労働力・高齢化率・賃金・求人倍率・支援機関密度・ギャップスコア）で比較する。",
+      "九州7県（福岡・佐賀・長崎・熊本・大分・宮崎・鹿児島）をSSW数・成長率・就業者・高齢化率・賃金・求人倍率・支援機関密度（昇順）・ギャップスコアで比較する（分野省略時は農業）。" +
+      " Compares all 7 Kyushu prefectures across 8 labor market indicators (defaults to Agriculture when industry is omitted).",
     inputSchema: INPUT_SCHEMA,
     outputSchema: OUTPUT_SCHEMA,
     annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
     spanName: "compare_kyushu_prefectures",
     spanAttributes: (args) => ({ industry: args.industry }),
     handler: async (args) => {
-      const { industry } = args;
+      const indNorm = normalizeIndustry(args.industry);
+      if (!indNorm.ok) {
+        return {
+          isError: true as const,
+          error: { message: indNorm.error, candidates: indNorm.candidates },
+        };
+      }
+      const industry = indNorm.value;
 
       const [sswStats, underserved, competition] = await Promise.all([
         engine.getSswStats({ industry }),
@@ -125,7 +142,7 @@ export function registerCompareKyushuPrefectures(
       const wageMap = new Map<string, number>();
       const jobRatioMap = new Map<string, number>();
 
-      if (fetchers) {
+      if (fetchers?.wages) {
         try {
           const wageSnapshot = await fetchers.wages.fetch({ industry });
           for (const row of wageSnapshot.rows) {
@@ -136,7 +153,9 @@ export function registerCompareKyushuPrefectures(
         } catch {
           // skip
         }
+      }
 
+      if (fetchers?.jobOpenings) {
         try {
           const jobSnapshot = await fetchers.jobOpenings.fetch({ industry });
           for (const row of jobSnapshot.rows) {
@@ -178,13 +197,18 @@ export function registerCompareKyushuPrefectures(
         };
       });
 
+      const hasGrowthData = [...growthMap.values()].some((rate) => rate !== 0);
+      const hasWageData = wageMap.size > 0;
+      const hasJobData = jobRatioMap.size > 0;
+
       const sswRanks = rankDescending(baseRows.map((r) => r.sswCount));
-      const growthRanks = rankDescending(baseRows.map((r) => r.growthRate));
+      const growthRanks = hasGrowthData ? rankDescending(baseRows.map((r) => r.growthRate)) : [];
       const workerRanks = rankDescending(baseRows.map((r) => r.totalWorkers));
       const agingRanks = rankDescending(baseRows.map((r) => r.agingRate));
-      const wageRanks = rankDescending(baseRows.map((r) => r.averageWage ?? 0));
-      const jobRanks = rankDescending(baseRows.map((r) => r.jobToApplicantRatio ?? 0));
-      const orgDensityRanks = rankDescending(baseRows.map((r) => r.supportOrgDensity));
+      const wageRanks = hasWageData ? rankDescending(baseRows.map((r) => r.averageWage ?? 0)) : [];
+      const jobRanks = hasJobData ? rankDescending(baseRows.map((r) => r.jobToApplicantRatio ?? 0)) : [];
+      // 競合密度（登録支援機関密度）は低いほど参入余地が大きいため昇順（密度低 = 1位）で評価
+      const orgDensityRanks = rankAscending(baseRows.map((r) => r.supportOrgDensity));
       const gapRanks = rankDescending(baseRows.map((r) => r.gapScore));
 
       const totalRankScores = baseRows.map(
@@ -199,17 +223,28 @@ export function registerCompareKyushuPrefectures(
           (gapRanks[i] ?? 0),
       );
 
-      const sortedTotalScores = [...totalRankScores].sort((a, b) => a - b);
-      const finalRanks = totalRankScores.map((s) => sortedTotalScores.indexOf(s) + 1);
+      const indexed = baseRows.map((row, i) => ({
+        row,
+        score: totalRankScores[i] ?? Number.MAX_SAFE_INTEGER,
+      }));
+      indexed.sort(
+        (a, b) =>
+          a.score - b.score ||
+          b.row.gapScore - a.row.gapScore ||
+          b.row.sswCount - a.row.sswCount ||
+          a.row.prefecture.localeCompare(b.row.prefecture, "ja"),
+      );
 
-      const rankedRows: KyushuPrefectureRow[] = baseRows
-        .map(
-          (row, i): KyushuPrefectureRow => ({
-            ...row,
-            totalRank: finalRanks[i] ?? baseRows.length,
-          }),
-        )
-        .sort((a, b) => a.totalRank - b.totalRank);
+      let currentRank = 1;
+      const rankedRows: KyushuPrefectureRow[] = indexed.map((entry, idx) => {
+        if (idx > 0 && entry.score > indexed[idx - 1]!.score) {
+          currentRank = idx + 1;
+        }
+        return {
+          ...entry.row,
+          totalRank: currentRank,
+        };
+      });
 
       const extraReasons: string[] = [];
       if (!census) {
@@ -252,7 +287,7 @@ export function registerCompareKyushuPrefectures(
         ],
         rows: rankedRows,
         methodology:
-          "8 指標それぞれ降順ランク（1 位〜7 位）を付け、合計ランクが低い順に総合順位を決定。" +
+          "支援機関密度は昇順（低いほど参入余地大）、他指標は降順でランク付けし、利用可能指標の合計ランク昇順で総合順位を決定（未取得指標はランク歪みを防ぐため除外）。" +
           " totalWorkers・agingRate は 2025年農林業センサス確定値（非農業時は2025年国勢調査推計労働人口）を使用。",
         generatedAt: new Date().toISOString(),
         ...degradedState,

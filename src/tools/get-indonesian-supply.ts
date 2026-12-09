@@ -3,7 +3,11 @@
  * ISA 2026-06-30 インドネシア構成比 (25.2%)・JFT-Basic・NCA ASAT 公式試験統計に対応。
  */
 
-import type { IntelEngine } from "../core/index.js";
+import {
+  type IntelEngine,
+  normalizeIndustry,
+  normalizePrefecture,
+} from "../core/index.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { ManualExamStatsFetcher } from "../adapters/exam-stats-fetcher.js";
@@ -22,8 +26,8 @@ const INDONESIA_SSW_SHARE_2026_06 = 0.252;
 
 const INPUT_SCHEMA = z
   .object({
-    industry: z.string().optional().describe("対象分野 / Target industry / Bidang target"),
-    prefecture: z.string().optional().describe("都道府県 / Prefecture / Prefektur"),
+    industry: z.string().optional().describe("対象分野 / Target industry"),
+    prefecture: z.string().optional().describe("都道府県 / Prefecture"),
   })
   .strict();
 
@@ -78,10 +82,10 @@ export function registerGetIndonesianSupply(
 ): void {
   registerStandardTool(server, {
     name: "intel_get_indonesian_supply",
-    title: "インドネシア人特定技能 供給・試験実績",
+    title: "インドネシア人特定技能 供給・試験実績 / Indonesian SSW Supply & Exams",
     description:
-      "インドネシア人特定技能労働者の供給状況（人数・分野別・都道府県別・JFT-Basic / ASAT試験結果）を取得する。" +
-      " Get Indonesian SSW worker supply status (count, by industry, by prefecture, exam results).",
+      "インドネシア人特定技能労働者の供給状況（構成比・分野別・都道府県別・JFT-Basic/ASAT試験結果）を返す。" +
+      " Returns Indonesian SSW worker supply estimates, distribution, and JFT-Basic/ASAT exam benchmarks.",
     inputSchema: INPUT_SCHEMA,
     outputSchema: OUTPUT_SCHEMA,
     annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
@@ -91,7 +95,29 @@ export function registerGetIndonesianSupply(
       prefecture: args.prefecture ?? "all",
     }),
     handler: async (args) => {
-      const { industry, prefecture } = args;
+      let industry: string | undefined;
+      if (args.industry !== undefined) {
+        const indNorm = normalizeIndustry(args.industry);
+        if (!indNorm.ok) {
+          return {
+            isError: true as const,
+            error: { message: indNorm.error, candidates: indNorm.candidates },
+          };
+        }
+        industry = indNorm.value;
+      }
+
+      let prefecture: string | undefined;
+      if (args.prefecture !== undefined) {
+        const prefNorm = normalizePrefecture(args.prefecture);
+        if (!prefNorm.ok) {
+          return {
+            isError: true as const,
+            error: { message: prefNorm.error, candidates: prefNorm.candidates },
+          };
+        }
+        prefecture = prefNorm.value;
+      }
       const today = new Date().toISOString().slice(0, 10);
 
       let totalIndonesianSsw = 0;

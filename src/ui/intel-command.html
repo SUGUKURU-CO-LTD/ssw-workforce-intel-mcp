@@ -618,6 +618,8 @@ let quotaData = null;
 let branchV2Data = null;
 let gapData = null;
 let activeLoadToken = 0;
+let hostToolActivity = false;
+let userInteracted = false;
 
 function escapeHtml(s) {
   return String(s ?? "")
@@ -909,6 +911,7 @@ function renderQuotaPanel(output) {
       </div>
     `;
     card.addEventListener("click", () => {
+      userInteracted = true;
       document.querySelectorAll(".quota-card").forEach(c => c.classList.remove("selected"));
       card.classList.add("selected");
       currentIndustry = String(row.industry || currentIndustry);
@@ -1439,6 +1442,7 @@ async function init() {
   app.onhostcontextchanged = (ctx) => applyThemeAndVars(ctx);
 
   app.ontoolresult = (result) => {
+    hostToolActivity = true;
     if (result?.isError) {
       hideLoading();
       return;
@@ -1448,6 +1452,7 @@ async function init() {
   };
 
   app.ontoolinput = (params) => {
+    hostToolActivity = true;
     if (params?.arguments?.industry) {
       currentIndustry = String(params.arguments.industry);
       setIndustrySelectorValue(currentIndustry);
@@ -1469,7 +1474,11 @@ async function init() {
   if (connected) {
     const caps = app.getHostCapabilities?.();
     if (!caps || caps.serverTools !== false) {
-      await loadAllData(currentIndustry);
+      setTimeout(() => {
+        if (!hostToolActivity && !userInteracted) {
+          void loadAllData(currentIndustry);
+        }
+      }, 650);
     } else {
       hideLoading();
     }
@@ -1487,6 +1496,7 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   document.getElementById("industry-selector").addEventListener("change", (e) => {
+    userInteracted = true;
     currentIndustry = e.target.value;
     document.querySelectorAll(".quota-card").forEach(c => {
       c.classList.toggle("selected", c.dataset.industry === currentIndustry);
