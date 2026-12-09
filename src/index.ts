@@ -299,7 +299,6 @@ app.get("/.well-known/mcp.json", (c) => {
       resources: true,
       prompts: true,
       completions: true,
-      logging: true,
     },
     ui_resources: Object.values(UI_URIS).filter((uri) => uri.startsWith("ui://")),
     a2ui_resources: [...A2UI_DISCOVERY_URIS],
@@ -346,8 +345,8 @@ app.get("/privacy", (c) => {
       <li><strong>ログの利用と保持:</strong> アクセス頻度の制御、稼働監視、障害調査にリクエスト情報を使用します。運用ログには、接続時にランダムに発行したセッション識別子が含まれる場合があります。基盤提供者のGoogle Cloudと、当社の権限を持つ運用担当者が必要な範囲で取り扱います。本番プロジェクトのCloud Loggingに保存されたリクエストログと運用ログは30日間保持されます。</li>
       <li><strong>利用者による管理:</strong> MCPの接続先クライアントから終了リクエスト（<code>DELETE /mcp</code>）を送信すると、メモリ上のセッションが終了します。データの取り扱いや記録の確認・削除のご相談は<a href="https://sugu-kuru.co.jp/contact">お問い合わせ窓口</a>までご連絡ください。</li>
       <li><strong>公的統計データのみ使用:</strong> 提供される分析値は政府・公的機関（e-Stat、出入国在留管理庁、農林水産省、厚生労働省、国際交流基金、全国農業会議所、KP2MI/SISKOP2MI）の公開統計データに基づきます。</li>
-      <li><strong>一時的なセッション管理:</strong> Streamable HTTP の MCP セッションはメモリ上のみで管理され、無通信状態が 4 時間経過すると自動破棄（4h idle session TTL）されます。</li>
-      <li><strong>読み取り専用・Stateless A2UI 保証:</strong> 公開されている全29ツールは読み取り専用（<code>readOnlyHint: true</code>, <code>destructiveHint: false</code>）であり、外部状態の破壊・更新を行いません。Stateless A2UI エンドポイント（<code>/a2ui/catalog</code>, <code>/a2ui/surface</code>, <code>/a2ui/action</code>）も同一の NFKC Zero-PII ガードを適用し、Cookie・トラッキングおよび無断のローカル設定変更や外部送信フックを一切行いません。</li>
+      <li><strong>一時的なセッション管理・ステートレス対応:</strong> <code>POST /mcp</code> はセッション状態を残さないステートレス単発実行（zero-persistence stateless）と、任意の <code>Mcp-Session-Id</code> によるメモリ上のみの一時セッション（無通信 4 時間で自動破棄 / 4h idle session TTL）の両方に対応しています。</li>
+      <li><strong>読み取り専用・Stateless A2UI 保証:</strong> 公開されている全29ツールは読み取り専用（<code>readOnlyHint: true</code>, <code>destructiveHint: false</code>, <code>idempotentHint: true</code>, <code>openWorldHint: false</code>）であり、外部状態の破壊・更新を行いません。Stateless A2UI エンドポイント（<code>/a2ui/catalog</code>, <code>/a2ui/surface</code>, <code>/a2ui/action</code>）も同一の NFKC Zero-PII ガードを適用し、Cookie・トラッキングおよび無断のローカル設定変更や外部送信フックを一切行いません。</li>
     </ul>
   </section>
   <section class="lang" lang="en">
@@ -357,8 +356,8 @@ app.get("/privacy", (c) => {
       <li><strong>Log use and retention:</strong> Request metadata supports rate limiting, service monitoring and incident investigation. Operational logs may include the randomly generated session identifier. Google Cloud, our infrastructure provider, and authorized members of our operations team handle this data as needed. The production project retains request and operational logs stored in Cloud Logging for 30 days.</li>
       <li><strong>User controls:</strong> An MCP client can send <code>DELETE /mcp</code> to close its in-memory session. Use our <a href="https://sugu-kuru.co.jp/contact">support contact</a> for privacy questions or to ask about access to or deletion of records.</li>
       <li><strong>Official Public Statistics Only:</strong> Analytical responses are derived from official public statistical releases (e-Stat, Immigration Services Agency of Japan, MAFF, MHLW, Japan Foundation, NCA, and KP2MI/SISKOP2MI).</li>
-      <li><strong>Ephemeral Session Management:</strong> Streamable HTTP MCP sessions are held strictly in memory with a 4-hour idle session TTL and are automatically evicted upon expiration or explicit <code>DELETE /mcp</code>.</li>
-      <li><strong>Read-Only &amp; Stateless A2UI Guarantees:</strong> All 29 exposed tools are read-only (<code>readOnlyHint: true</code>, <code>destructiveHint: false</code>) and perform no external state mutation. Stateless A2UI endpoints (<code>/a2ui/catalog</code>, <code>/a2ui/surface</code>, <code>/a2ui/action</code>) enforce the same NFKC Zero-PII guard with zero cookies, zero tracking, and zero unscoped egress hooks or silent host changes.</li>
+      <li><strong>Stateless Execution &amp; Ephemeral Session Management:</strong> <code>POST /mcp</code> supports both zero-persistence stateless single-request execution and optional memory-only <code>Mcp-Session-Id</code> sessions with a 4-hour idle session TTL (automatically evicted upon expiration or explicit <code>DELETE /mcp</code>).</li>
+      <li><strong>Read-Only &amp; Stateless A2UI Guarantees:</strong> All 29 exposed tools are strictly read-only (<code>readOnlyHint: true</code>, <code>destructiveHint: false</code>, <code>idempotentHint: true</code>, <code>openWorldHint: false</code>) and perform no external state mutation. Stateless A2UI endpoints (<code>/a2ui/catalog</code>, <code>/a2ui/surface</code>, <code>/a2ui/action</code>) enforce the same NFKC Zero-PII guard with zero cookies, zero tracking, and zero unscoped egress hooks or silent host changes.</li>
     </ul>
   </section>
 </body>

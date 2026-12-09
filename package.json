@@ -1,13 +1,35 @@
 {
   "name": "@sugukuru/ssw-workforce-intel-mcp",
   "version": "1.0.0",
-  "description": "SSW workforce intelligence MCP server providing regional and industry analysis",
+  "description": "Japan Specified Skilled Worker (SSW) workforce intelligence & FY2026 minimum wage/pricing MCP server with 29 read-only tools, 5 zero-CSP MCP Apps, and A2UI v1.0 support",
   "license": "Apache-2.0",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "bin": {
-    "japan-foreign-workforce-data": "./dist/cli.js"
+    "japan-foreign-workforce-data": "./dist/cli.js",
+    "ssw-workforce-intel-mcp": "./dist/cli.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/SUGUKURU-CO-LTD/ssw-workforce-intel-mcp.git"
+  },
+  "homepage": "https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/docs",
+  "bugs": {
+    "url": "https://github.com/SUGUKURU-CO-LTD/ssw-workforce-intel-mcp/issues"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "a2ui",
+    "ssw",
+    "tokutei-ginou",
+    "japan-workforce",
+    "minimum-wage",
+    "agriculture-dispatch"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
   },
   "mcpName": "io.github.SUGUKURU-CO-LTD/japan-foreign-workforce-data",
   "files": [

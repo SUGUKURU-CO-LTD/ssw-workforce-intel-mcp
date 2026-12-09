@@ -246,6 +246,36 @@ async function main(): Promise<void> {
     );
   }
 
+  const thirdPartyOrigin = "https://partner-embed.example.com";
+  const a2uiCatRes = await app.request("/a2ui/catalog", {
+    headers: { Origin: thirdPartyOrigin },
+  });
+  const a2uiCatAcao = a2uiCatRes.headers.get("access-control-allow-origin");
+  const a2uiCatAceh = a2uiCatRes.headers.get("access-control-expose-headers") ?? "";
+  record(
+    "CORS",
+    `GET /a2ui/catalog from third-party Origin returns 200 + reflected CORS`,
+    a2uiCatRes.status === 200 &&
+      a2uiCatAcao === thirdPartyOrigin &&
+      a2uiCatAceh.includes("Mcp-Session-Id"),
+    `status=${a2uiCatRes.status}, ACAO=${String(a2uiCatAcao)}, ACEH=${a2uiCatAceh}`,
+  );
+
+  const a2uiOptRes = await app.request("/a2ui/surface", {
+    method: "OPTIONS",
+    headers: { Origin: thirdPartyOrigin },
+  });
+  const a2uiOptAcao = a2uiOptRes.headers.get("access-control-allow-origin");
+  const a2uiOptAceh = a2uiOptRes.headers.get("access-control-expose-headers") ?? "";
+  record(
+    "CORS",
+    `OPTIONS /a2ui/surface from third-party Origin returns 204 + reflected CORS`,
+    a2uiOptRes.status === 204 &&
+      a2uiOptAcao === thirdPartyOrigin &&
+      a2uiOptAceh.includes("Mcp-Session-Id"),
+    `status=${a2uiOptRes.status}, ACAO=${String(a2uiOptAcao)}, ACEH=${a2uiOptAceh}`,
+  );
+
   // 3. Initialize MCP HTTP session in public mode
   const initRes = await app.request("/mcp", {
     method: "POST",

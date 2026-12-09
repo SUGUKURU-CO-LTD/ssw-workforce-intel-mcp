@@ -221,7 +221,7 @@ export function buildDispatchThreeDocsPreview(params: {
     {
       key: "ledger.dispatch_agency",
       label: "派遣元事業主",
-      value: "スグクル株式会社（労働者派遣事業・登録支援機関・労使協定方式締結済）",
+      value: "スグクル株式会社（労働者派遣事業 派46-300262・登録支援機関提携・労使協定方式締結済）",
       required: true,
       present: true,
     },

@@ -23,7 +23,7 @@ export function DispatchLandingPage(): React.JSX.Element {
             </div>
             <div className="lp-brand-text">
               <strong>スグクル株式会社 — 特定技能「農業」派遣インテリジェンス</strong>
-              <span>労働者派遣事業・登録支援機関 ／ インドネシア KP2MI・ロンボクLPK直結</span>
+              <span>労働者派遣事業（派46-300262）・有料職業紹介事業（46-ユ-300203） ／ インドネシア KP2MI・ロンボクLPK直結</span>
             </div>
           </div>
 

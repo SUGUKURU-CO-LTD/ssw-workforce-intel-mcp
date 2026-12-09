@@ -22,7 +22,7 @@
    - `https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/privacy`
    - `https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/terms`
    *(Replace the base URL above if deploying to a custom Cloud Run project/region.)*
-3. Confirm `bash scripts/leak-scan.sh --public-strict` and `npx -y pnpm run release:check` (`115/115`) pass with exit code `0`.
+3. Confirm `bash scripts/leak-scan.sh --public-strict` (on Windows: `& "C:\Program Files\Git\bin\bash.exe" scripts/leak-scan.sh --public-strict`) and `npx -y pnpm run release:check` (`118/118`) pass with exit code `0` (`34/34` test files / `331/331` tests).
 
 ---
 
@@ -33,8 +33,9 @@
 3. Paste the **Metadata (Japanese-First + `[EN]`)** from Section 3 below.
 4. Configure **Connection & Authentication**:
    - **MCP Server URL:** `https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/mcp`
+   - **Transport / Session Behavior:** `Streamable HTTP` supporting both zero-persistence stateless `POST /mcp` single-request execution and optional 4-hour memory-only `Mcp-Session-Id` sessions; standalone `GET /mcp` returns fast `405 Method Not Allowed` (or `302 -> /docs` for `Accept: text/html` browsers).
    - **Authentication Type:** `None` (Public Read-Only — no OAuth / no Bearer token required in `public` edition)
-   - **CORS / Origin:** Already configured on `/mcp` and `/a2ui/*` for `https://claude.ai` and `https://claude.com` (including `OPTIONS` preflight and `Mcp-Session-Id` header exposure).
+   - **CORS / Origin:** Open CORS enabled on `/mcp` and `/a2ui/*` in unauthenticated `public` mode (reflecting `Origin` or `*` for `https://claude.ai`, `https://claude.com`, and third-party embeds, including `OPTIONS` preflight and `Access-Control-Expose-Headers: Mcp-Session-Id, MCP-Protocol-Version`).
 5. Enter **Policy & Legal URLs**:
    - **Documentation / Homepage URL:** `https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/docs`
    - **Privacy Policy URL:** `https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/privacy` (canonical source: [PRIVACY.md](../../PRIVACY.md))
@@ -44,7 +45,7 @@
    - **License:** `Apache-2.0`
 6. Upload **5 Screenshots** (`docs/submission/assets/01-*.png` – `05-*.png`) matching Section 4 specifications (`>= 1000px` wide, no OS window borders).
 7. Paste the **3 Showcase Prompts** from Section 5.
-8. Verify tool discovery in the preview inspector: confirm all **29 tools** appear with `readOnlyHint: true`, `destructiveHint: false`, and all **5 MCP App UIs** render without external network requests (`csp: {}`).
+8. Verify tool discovery in the preview inspector: confirm all **29 tools** appear with `readOnlyHint: true`, `destructiveHint: false`, `idempotentHint: true`, `openWorldHint: false`, flexible bilingual EN/JA/ID/short-name/JIS `01`–`47` input normalization, and all **5 MCP App UIs** render without external network requests (`csp: {}`).
 9. Submit for Anthropic directory review.
 
 ---
@@ -78,8 +79,8 @@
 • 5つの完全ゼロ外部通信 UI（csp: {}）＆ A2UI v1.0 対応: 料金シミュレーター、47都道府県カルトグラム市場マップ、ギャップ比較ダッシュボード、ソート対応統計テーブル、戦略司令塔ダッシュボードに加え、全29ツール向けの A2UI v1.0（application/a2ui+json, a2ui://workforce/*）を提供。
 
 プライバシー・安全性:
-• 全29ツールが読み取り専用（readOnlyHint: true, destructiveHint: false）。
-• PII非収集・非保存、4時間揮発性セッション、ローカル NFKC PII ガードによる個人情報入力の自動拒否を実装。
+• 全29ツールが読み取り専用（readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false）。
+• PII非収集・非保存、ステートレス POST /mcp ＋ 任意4時間揮発性セッション、日英・JISコード柔軟入力、ローカル NFKC PII ガードによる個人情報入力の自動拒否を実装。
 
 --- [English Overview for Reviewers & Global Users] ---
 
@@ -93,8 +94,8 @@ Key Capabilities (29 Read-Only Tools & 5 Zero-CSP MCP App UIs):
 • 5 Self-Contained MCP App UIs (csp: {}) & A2UI v1.0: Pricing Simulator, 47-Prefecture Japan Cartogram Market Map, Gap Comparison Dashboard, Interactive Statistics Table, and Strategy Command Dashboard — 100% inline SVG/HTML with light & dark host theming and zero external network calls — plus declarative A2UI v1.0 (application/a2ui+json, a2ui://workforce/*) surfaces across all 29 tools.
 
 Privacy & Safety:
-• Strictly read-only (readOnlyHint: true, destructiveHint: false on all 29 tools).
-• Zero PII collection, zero tracking, 4-hour ephemeral in-memory sessions, and a local NFKC PII guard that rejects passport, residence card, MyNumber, NIK, phone, and email inputs before execution.
+• Strictly read-only (readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false on all 29 tools).
+• Zero PII collection, zero tracking, stateless POST /mcp + optional 4-hour ephemeral in-memory sessions, flexible bilingual EN/JA/JIS 01–47 input normalization, and a local NFKC PII guard that rejects passport, residence card, MyNumber, NIK, phone, and email inputs before execution.
 ```
 
 ---

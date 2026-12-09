@@ -13,6 +13,8 @@
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { Hono } from "hono";
+import { registerA2uiHttpRoutes } from "../../src/a2ui/http-routes.js";
 import {
   A2UI_MIME_TYPE,
   A2UI_VERSION,
@@ -654,6 +656,101 @@ describe("A2UI v1.0 Stateless HTTP Routes (/a2ui/*)", () => {
         process.env.MCP_EDITION = prevEdition;
       }
       vi.resetModules();
+    }
+  });
+
+  it("allows open third-party CORS on /a2ui/catalog & OPTIONS /a2ui/surface in unauthenticated MCP_EDITION=public mode", async () => {
+    const prevEdition = process.env.MCP_EDITION;
+    const prevToken = process.env.INTEL_MCP_BEARER_TOKEN;
+    process.env.MCP_EDITION = "public";
+    delete process.env.INTEL_MCP_BEARER_TOKEN;
+    try {
+      vi.resetModules();
+      const { app: publicApp } = await import("../../src/index.js");
+
+      // Third-party Origin on GET /a2ui/catalog -> 200 with reflected ACAO + ACEH
+      const thirdPartyCat = await publicApp.request("/a2ui/catalog", {
+        headers: { origin: "https://partner-embed.example.com" },
+      });
+      expect(thirdPartyCat.status).toBe(200);
+      expect(thirdPartyCat.headers.get("access-control-allow-origin")).toBe(
+        "https://partner-embed.example.com",
+      );
+      expect(thirdPartyCat.headers.get("access-control-expose-headers")).toContain("Mcp-Session-Id");
+      expect(thirdPartyCat.headers.get("vary")).toContain("Origin");
+
+      // Missing Origin on GET /a2ui/catalog -> 200 with Access-Control-Allow-Origin: *
+      const wildcardCat = await publicApp.request("/a2ui/catalog");
+      expect(wildcardCat.status).toBe(200);
+      expect(wildcardCat.headers.get("access-control-allow-origin")).toBe("*");
+
+      // Third-party Origin on OPTIONS /a2ui/surface -> 204 preflight with reflected ACAO
+      const optSurface = await publicApp.request("/a2ui/surface", {
+        method: "OPTIONS",
+        headers: { origin: "https://partner-embed.example.com" },
+      });
+      expect(optSurface.status).toBe(204);
+      expect(optSurface.headers.get("access-control-allow-origin")).toBe(
+        "https://partner-embed.example.com",
+      );
+      expect(optSurface.headers.get("access-control-expose-headers")).toContain("Mcp-Session-Id");
+    } finally {
+      if (prevEdition === undefined) {
+        delete process.env.MCP_EDITION;
+      } else {
+        process.env.MCP_EDITION = prevEdition;
+      }
+      if (prevToken === undefined) {
+        delete process.env.INTEL_MCP_BEARER_TOKEN;
+      } else {
+        process.env.INTEL_MCP_BEARER_TOKEN = prevToken;
+      }
+      vi.resetModules();
+    }
+  });
+
+  it("enforces strict origin allowlist when registerA2uiHttpRoutes uses sugukuru edition or explicit bearerToken even if process.env.MCP_EDITION=public", async () => {
+    const prevEdition = process.env.MCP_EDITION;
+    const prevToken = process.env.INTEL_MCP_BEARER_TOKEN;
+    process.env.MCP_EDITION = "public";
+    delete process.env.INTEL_MCP_BEARER_TOKEN;
+    try {
+      const server = createMcpServer(new CsvDataFetcher(), null, null, null, null, {
+        isCsvFallback: true,
+        edition: "sugukuru",
+      });
+
+      const sugukuruApp = new Hono();
+      registerA2uiHttpRoutes(sugukuruApp, { server, edition: "sugukuru" });
+      const sugukuruBlocked = await sugukuruApp.request("/a2ui/catalog", {
+        headers: { origin: "https://evil.example.com" },
+      });
+      expect(sugukuruBlocked.status).toBe(403);
+
+      const bearerApp = new Hono();
+      registerA2uiHttpRoutes(bearerApp, {
+        server,
+        edition: "public",
+        bearerToken: "explicit-route-token",
+      });
+      const bearerBlocked = await bearerApp.request("/a2ui/catalog", {
+        headers: {
+          origin: "https://evil.example.com",
+          authorization: "Bearer explicit-route-token",
+        },
+      });
+      expect(bearerBlocked.status).toBe(403);
+    } finally {
+      if (prevEdition === undefined) {
+        delete process.env.MCP_EDITION;
+      } else {
+        process.env.MCP_EDITION = prevEdition;
+      }
+      if (prevToken === undefined) {
+        delete process.env.INTEL_MCP_BEARER_TOKEN;
+      } else {
+        process.env.INTEL_MCP_BEARER_TOKEN = prevToken;
+      }
     }
   });
 });

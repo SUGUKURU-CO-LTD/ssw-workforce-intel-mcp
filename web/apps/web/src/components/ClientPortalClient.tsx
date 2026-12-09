@@ -1688,7 +1688,7 @@ export function ClientPortalClient({
                   {liveOvertimeSim.disclosedMarginPercent}%
                 </strong>{" "}
                 （請求単価 {formatYen(portal.company.billing_rate)}/時・スタッフ時給{" "}
-                {formatYen(portal.company.hourly_rate)}/時。マージンには社会保険料事業主負担、有給休暇引当、労基法第26条休業手当引当、月1回巡回訪問・登録支援機関費用が含まれます）
+                {formatYen(portal.company.hourly_rate)}/時。マージンには社会保険料事業主負担、有給休暇引当、労基法第26条休業手当引当、月1回巡回訪問・登録支援機関委託費用が含まれます）
               </p>
               <p style={{ margin: 0, color: "var(--slate-700)" }}>{ROSHI_KYOTEI_NOTICE}</p>
             </div>

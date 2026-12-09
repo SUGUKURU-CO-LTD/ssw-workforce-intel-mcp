@@ -20,10 +20,10 @@
 1. 以下を順番に実行し、1件でも失敗したら原因を修正して再検証する:
    - npx -y pnpm run typecheck
    - npx -y pnpm run build
-   - npx -y pnpm run test -- --no-color
-   - npx -y pnpm run ingest:validate
-   - npx -y pnpm run release:check
-   - bash scripts/leak-scan.sh --public-strict (Git Bash 等が利用可能な場合。社内名称・非公開URLゼロを確認)
+   - npx -y pnpm run test -- --no-color (34/34 ファイル・331/331 テスト合格)
+   - npx -y pnpm run ingest:validate (16/16 データセット合格)
+   - npx -y pnpm run release:check (118/118 合格)
+   - Windows Git Bash: `& "C:\Program Files\Git\bin\bash.exe" scripts/leak-scan.sh --public-strict` (Linux/macOS: `bash scripts/leak-scan.sh --public-strict`。社内名称・非公開URLゼロを確認)
 
 【フェーズ 2: Google Cloud Run デプロイ (`japan-foreign-workforce-data`)】
 1. `gcloud auth list` および `gcloud config get-value project` で認証済み GCP プロジェクトを確認する（未ログインや ProjectId 不明の場合はユーザーに確認して一時停止）。
@@ -40,8 +40,8 @@
 3. `GET /a2ui/catalog` & `POST /a2ui/surface` -> `200`, `version: "1.0"`, `application/a2ui+json`
 4. `GET /.well-known/openai-apps-challenge` -> トークン設定時は `200`（トークン文字列完全一致）、未設定時は `404`
 5. `GET /docs`, `GET /privacy` & `GET /terms` -> `200 text/html`, `<html lang="ja">`, 日本語セクションが先頭・English セクションが2番目
-6. `OPTIONS /mcp` (`Origin: https://claude.ai` と `Origin: https://chatgpt.com`) -> `204` + `Access-Control-Allow-Origin` + `Access-Control-Expose-Headers: Mcp-Session-Id`
-7. `POST /mcp` (`initialize` -> `tools/list` -> 5ポジティブテスト + 3ネガティブテスト):
+6. `OPTIONS /mcp` & `OPTIONS /a2ui/surface` (`Origin: https://claude.ai`, `https://chatgpt.com`, および第三者埋め込み Origin) -> `204` + `Access-Control-Allow-Origin` + `Access-Control-Expose-Headers: Mcp-Session-Id, MCP-Protocol-Version`。単独 `GET /mcp` -> 即時 `405`（`Accept: text/html` は `302 -> /docs`）。
+7. `POST /mcp`（ステートレス単発実行 + ステートフル `initialize` -> `tools/list` 29ツール全件 `readOnlyHint: true`, `destructiveHint: false`, `idempotentHint: true`, `openWorldHint: false` + 日英/略称/JIS `01`〜`47` 入力 + 5ポジティブテスト + 3ネガティブテスト）:
    - docs/submission/openai-app-manifest.json の `reviewTestCases.positive` (5件) が `isError` なしで成功すること
    - `reviewTestCases.negative` (3件: PII入力拒否・`expectedAnnualStandbyDays: 252`・未知産業エラー) がすべて `isError: true` で安全拒否されること
    - レスポンスに社内固有名称が一切含まれないこと
@@ -72,6 +72,6 @@
    - `docs/submission/chatgpt-apps-submission.md` および `docs/submission/openai-app-manifest.json` に従い、App Name (`日本の外国人雇用・賃金と単価データ`)・122文字 Short Summary・日英 Full Description・`csp: {}` 注記・5ポジティブ＋3ネガティブテスト手順・512x512 アイコン・5枚スクリーンショットを入力する。
    - **最終「Submit」直前で一時停止**し、ユーザーの最終確認を得てから提出する。
 3. **Antigravity Marketplace (`Antigravity Plugin Interest Form`)**:
-   - `plugins/japan-foreign-workforce-data/`（`plugin.json`, `mcp_config.json`, `skills/`, `rules/AGENTS.md`, `assets/logo.png`）が GitHub `main` に公開されていることを確認する。
+   - `plugins/japan-foreign-workforce-data/`（`plugin.json`, `mcp_config.json` [`"serverUrl"` + 5 `eager: true` ツール], `skills/`, `rules/AGENTS.md`, `assets/logo.png`）が GitHub `main` に公開されていることを確認する。
    - `docs/submission/antigravity-marketplace-submission.md` に従い 4 ページを入力し、**最終「送信」直前で一時停止**してユーザー確認後に提出する。
 ```
