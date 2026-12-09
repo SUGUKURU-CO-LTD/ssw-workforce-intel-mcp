@@ -23,6 +23,8 @@
   "connection": {
     "transport": "streamable_http",
     "mcpEndpointPath": "https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/mcp",
+    "statelessPostSupported": true,
+    "statefulSessionSupported": true,
     "discoveryPath": "/.well-known/mcp.json",
     "openaiAppsChallengePath": "/.well-known/openai-apps-challenge",
     "docsPath": "https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/docs",
@@ -42,6 +44,7 @@
       "type": "none",
       "readOnlyPublicEdition": true
     },
+    "corsPolicy": "Open CORS on /mcp and /a2ui/* when MCP_EDITION=public and INTEL_MCP_BEARER_TOKEN is unset; strict origin allowlist in authenticated or private edition",
     "corsAllowedOrigins": [
       "https://claude.ai",
       "https://claude.com",
@@ -80,7 +83,9 @@
     "allNonDestructive": true,
     "annotations": {
       "readOnlyHint": true,
-      "destructiveHint": false
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
     }
   },
   "uiApps": {
@@ -147,13 +152,14 @@
         "title": "FY2026 Minimum Wage vs Foreign Wage Benchmark",
         "tool": "intel_get_minimum_wage_premium",
         "arguments": {
-          "monthlyHours": 168
+          "monthlyHours": 174
         },
         "expected": {
           "isError": false,
           "assertions": [
             "rows.length === 47",
             "metadata.fiscalYear === 2026",
+            "metadata.violationCount === 2",
             "sswMonthlyWageYen === 221400"
           ]
         }
@@ -249,7 +255,7 @@
         },
         "expected": {
           "isError": true,
-          "errorContains": "見つかりません"
+          "errorContains": "を特定できません"
         }
       }
     ]

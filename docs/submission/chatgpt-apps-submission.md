@@ -20,11 +20,14 @@
 3. **Strict `csp: {}` Zero-External-Domain Compliance:**
    - All 5 MCP App HTML resources (`pricing-simulator.html`, `market-map.html`, `gap-dashboard.html`, `stats-table.html`, `intel-command.html`) are 100% self-contained with inline SVG/CSS/JS and zero external network calls (`connectDomains: []`, `resourceDomains: []`, `csp: {}`).
    - This eliminates third-party CDN CSP review friction in OpenAI's sandboxed iframe runtime.
-4. **Tool Safety Annotations (`readOnlyHint` + `destructiveHint`):**
+4. **Tool Safety Annotations (`readOnlyHint` + `destructiveHint` + `idempotentHint` + `openWorldHint`):**
    - Every single one of the **29 registered tools** explicitly sets:
      - `readOnlyHint: true`
      - `destructiveHint: false`
+     - `idempotentHint: true`
+     - `openWorldHint: false` (in the public / gateway-free edition)
    - No mutations, no external account writes, and no user state side effects occur.
+   - All tools also accept flexible bilingual (EN/JA/ID), short-name (`茨城`, `東京`), and JIS `01`–`47` prefecture & 19-industry reviewer inputs via `normalizePrefecture` / `normalizeIndustry`.
 5. **Visual Assets, A2UI `v1.0` Interoperability & Cold-Start Protection (`--min-instances=1`):**
    - **App Icon (`512x512`):** `docs/submission/assets/app-icon-512.png`
    - **5 Screenshots (`>= 1000px`):** `docs/submission/assets/01-pricing-simulator.png` through `05-stats-table.png` (and `workforce-walkthrough.webm`)
@@ -48,9 +51,9 @@
 - **MCP Server URL:** `https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/mcp`
 - **Challenge Verification URL:** `https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/.well-known/openai-apps-challenge`
 - **Documentation / Preview URL:** `https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/docs`
-- **Transport:** `Streamable HTTP`
+- **Transport:** `Streamable HTTP` (supports both zero-persistence stateless `POST /mcp` and optional 4-hour memory-only `Mcp-Session-Id` sessions)
 - **Authentication:** `None` (Public Read-Only)
-- **Allowed Origins Verified:** `https://chatgpt.com`, `https://chat.openai.com`, `https://platform.openai.com`, `https://claude.ai`, `https://claude.com`, `https://gemini.google.com`, `https://sugu-kuru.co.jp`, `https://portal.sugu-kuru.co.jp`
+- **CORS / Origin Policy:** Open CORS enabled on `/mcp` and `/a2ui/*` in unauthenticated `MCP_EDITION=public` mode (reflects `Origin` or `*` with `Access-Control-Expose-Headers: Mcp-Session-Id, MCP-Protocol-Version`), covering `https://chatgpt.com`, `https://chat.openai.com`, `https://platform.openai.com`, `https://claude.ai`, `https://claude.com`, `https://gemini.google.com`, `https://sugu-kuru.co.jp`, `https://portal.sugu-kuru.co.jp`, and third-party web embeds.
 - **Privacy Policy URL:** `https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/privacy`
 - **Terms of Service URL:** `https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/terms`
 - **Support / Security Contact:** `info@sugu-kuru.co.jp` (`https://sugu-kuru.co.jp/contact`)
@@ -184,4 +187,4 @@ Paste or attach these exact test cases in the **App Review / Testing Instruction
   }
   ```
 - **Expected Result:**
-  - Rejected cleanly with `isError: true` and explicit Japanese/structured error message (`{"error":"分野「存在しない産業」が見つかりません"}`).
+  - Rejected cleanly with `isError: true` and explicit bilingual structured error message from `normalizeIndustry` (`分野「存在しない産業」を特定できません。特定技能19分野（例: 農業, 介護, 建設, 飲食料品製造業, 外食業）または英語名を指定してください。 / Unrecognized SSW industry: "存在しない産業".` plus candidate industry list).

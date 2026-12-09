@@ -29,13 +29,24 @@
 >   }
 >   ```
 > - **Antigravity (`mcp_config.json`):** Use `"serverUrl": "https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/mcp"` (bundled in [plugins/japan-foreign-workforce-data/mcp_config.json](plugins/japan-foreign-workforce-data/mcp_config.json)).
-> - **Local stdio (`npx`):**
+> - **Local stdio via `mcp-remote` (remote bridge) or local clone:**
 >   ```json
 >   {
 >     "mcpServers": {
 >       "japan-foreign-workforce-data": {
 >         "command": "npx",
->         "args": ["-y", "@sugukuru/ssw-workforce-intel-mcp"]
+>         "args": ["-y", "mcp-remote", "https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/mcp"]
+>       }
+>     }
+>   }
+>   ```
+>   Or after cloning & building locally (`npx -y pnpm run build`):
+>   ```json
+>   {
+>     "mcpServers": {
+>       "japan-foreign-workforce-data": {
+>         "command": "node",
+>         "args": ["/path/to/ssw-workforce-intel-mcp/dist/cli.js"]
 >       }
 >     }
 >   }
@@ -54,7 +65,12 @@ A Model Context Protocol (MCP) server providing comprehensive workforce market i
 ## English
 
 ### Features
-- **29 Unconditionally Registered MCP Tools** (wrapped via unified `registerStandardTool` with `title`, `inputSchema`, `outputSchema`, `annotations`, Zod validation, and recursive Zero-PII guard).
+- **29 Unconditionally Registered MCP Tools** (wrapped via unified `registerStandardTool` with `title`, `inputSchema`, `outputSchema`, `readOnlyHint: true`, `destructiveHint: false`, `idempotentHint: true`, `openWorldHint: false` in public/gateway-free mode, Zod validation, and recursive NFKC Zero-PII guard).
+- **Flexible Input Normalization & Intelligent Fallbacks**:
+  - **Bilingual / Short-Name / JIS `01`–`47` Normalization**: Accepts full Japanese names (`茨城県`, `東京都`), suffix-omitted names (`茨城`, `東京`), English/romaji (`Ibaraki`, `Tokyo`, `Ibaraki Prefecture`), JIS codes (`08`, `13`, `JP-08`), and bilingual/aliased 19-industry names (`農業`, `Agriculture`, `Pertanian`, `飲食料品製造業`, `Food manufacturing`).
+  - **Optional `industry` / `targetStartMonth`**: Tools like `intel_get_ssw_stats` aggregate all 19 industries when `industry` is omitted; `intel_generate_sales_pitch_pack` defaults `targetStartMonth` to `+4` months when omitted.
+  - **JSIC / SSW Wage Fallbacks**: `intel_get_wage_by_industry` maps SSW 19 fields to JSIC major categories or the SSW national benchmark; `intel_get_wage_by_industry_tenure` falls back to the national `"産業計"` (all-industries) tenure curve when an industry-specific cross-tab is unbundled.
+  - **Public KP2MI Capacity Aggregation & Gateway-Free FY2026 Subsidies**: In `public` mode, `intel_get_sending_org_capacity` aggregates public KP2MI/SISKOP2MI sending-org capacity without proprietary contracts; `intel_find_subsidies_for_employer` synthesizes the curated FY2026 MAFF/MHLW official subsidy catalog even without `PUBLIC_MCP_JP_GATEWAY_URL`.
 - **2026 Official Data Foundation**:
   - **ISA (2026-06-30)**: 444,256 total SSW residents (SSW1: 425,961, SSW2: 18,295; Agriculture SSW1: 44,050; Indonesia share: 25.2%).
   - **Cabinet Decision (2026-01-23)**: FY2024–2028 cap across **19 fields / 805,700 total** (Agriculture: 73,300; new 2026 fields: 物流倉庫, リネンサプライ, 資源循環).
@@ -71,6 +87,9 @@ A Model Context Protocol (MCP) server providing comprehensive workforce market i
 - **A2UI `v1.0` (`application/a2ui+json`) Across All 29 Tools**:
   - MCP resources `a2ui://workforce/catalog` and `a2ui://workforce/surface/{toolName}` (`_meta.a2ui` on all 29 tools, opt-in `EmbeddedResource`).
   - Stateless 1-RTT HTTP endpoints: `GET /a2ui/catalog`, `POST /a2ui/surface` (JSON / SSE / JSONL), `POST /a2ui/action`, plus `GET /.well-known/mcp.json` (`Access-Control-Allow-Origin: *`).
+- **Stateless & Ephemeral Streamable HTTP (`POST /mcp`) + Open Public CORS**:
+  - `POST /mcp` supports both zero-persistence stateless single-request calls and optional 4-hour idle-TTL in-memory `Mcp-Session-Id` sessions (`DELETE /mcp` closes immediately).
+  - Unauthenticated `MCP_EDITION=public` enables open CORS on `/mcp` and `/a2ui/*` (reflecting `Origin` or `*` with `Access-Control-Expose-Headers: Mcp-Session-Id, MCP-Protocol-Version`) so third-party `<sugukuru-workforce-surface>` embeds and browser hosts work cleanly; `sugukuru` or Bearer-authenticated mode enforces strict `ALLOWED_ORIGINS` allowlisting (`403 forbidden_origin`).
 - **Dual-Edition Architecture**:
   - `MCP_EDITION=public` (`japan-foreign-workforce-data`): Public read-only edition live at `https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app` (zero internal company/contract data).
   - `MCP_EDITION=sugukuru` (`ssw-workforce-intel-mcp`): Full operational edition with Bearer/IAM auth, Lombok LPK cohort capacity, and v3 investment axes.
@@ -99,7 +118,7 @@ npx -y pnpm install
 # Validate 16 bundled official datasets
 npx -y pnpm run ingest:validate
 
-# Typecheck & test
+# Typecheck & test (34 test files, 331 tests)
 npx -y pnpm run typecheck
 npx -y pnpm run test
 
@@ -107,7 +126,7 @@ npx -y pnpm run test
 npx -y pnpm run build
 npx -y pnpm run start
 
-# Verify public release compliance (116 checks)
+# Verify public release compliance (118 checks)
 npx -y pnpm run release:check
 
 # Optional: Agentic Web monorepo (`web/`)
@@ -125,11 +144,11 @@ When combining internal CRM/ATS/ERP MCPs (e.g., `sugukuru-data`) with `ssw-workf
 
 ### Environment Variables
 - `MCP_EDITION`: `"sugukuru"` (default) or `"public"` (`japan-foreign-workforce-data` read-only directory edition).
-- `ESTAT_APP_ID`: e-Stat API Application ID (optional; falls back to 2026-06 bundled CSVs with `degraded: true` metadata).
-- `PUBLIC_MCP_JP_GATEWAY_URL`: Optional gateway URL for J-Grants / JP Bids / NTA Corporate Number API.
+- `ESTAT_APP_ID`: e-Stat API Application ID (optional; when unset, serves bundled official 2026-06 CSV/JSON snapshots natively with `degraded: false` and `stale: false` — `degraded: true` only triggers if a configured live API fetch fails or specific historical series are missing).
+- `PUBLIC_MCP_JP_GATEWAY_URL`: Optional gateway URL for J-Grants / JP Bids / NTA Corporate Number API (when unset, `intel_find_subsidies_for_employer` still returns the curated FY2026 MAFF/MHLW subsidy catalog).
 - `PORT`: Server port (default: `8081`).
 - `INTEL_MCP_BEARER_TOKEN`: Optional Bearer token for `/mcp` and `/a2ui/*` HTTP endpoints.
-- `ALLOWED_ORIGINS`: Comma-separated allowed CORS origins (default allows `claude.ai`, `claude.com`, `chatgpt.com`, `chat.openai.com`, `platform.openai.com`, `gemini.google.com`, `sugu-kuru.co.jp`, `portal.sugu-kuru.co.jp`, and `localhost` / `127.0.0.1`).
+- `ALLOWED_ORIGINS`: Comma-separated allowed CORS origins enforced in `sugukuru` or Bearer-authenticated mode (default allowlist includes `claude.ai`, `claude.com`, `chatgpt.com`, `chat.openai.com`, `platform.openai.com`, `gemini.google.com`, `sugu-kuru.co.jp`, `portal.sugu-kuru.co.jp`, and `localhost` / `127.0.0.1`). In unauthenticated `MCP_EDITION=public` mode, `/mcp` and `/a2ui/*` allow open CORS.
 - `OPENAI_APPS_CHALLENGE`: Optional challenge token served at `GET /.well-known/openai-apps-challenge`.
 - `SLACK_WEBHOOK_URL`: Optional Slack webhook for fetch-failure alerts.
 
@@ -169,13 +188,24 @@ When combining internal CRM/ATS/ERP MCPs (e.g., `sugukuru-data`) with `ssw-workf
   }
   ```
 - **Antigravity (`mcp_config.json`):** `"serverUrl": "https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/mcp"` を指定します（[plugins/japan-foreign-workforce-data/mcp_config.json](plugins/japan-foreign-workforce-data/mcp_config.json) に同梱）。
-- **ローカル stdio (`npx`):**
+- **ローカル stdio（`mcp-remote` 経由またはローカルビルド）:**
   ```json
   {
     "mcpServers": {
       "japan-foreign-workforce-data": {
         "command": "npx",
-        "args": ["-y", "@sugukuru/ssw-workforce-intel-mcp"]
+        "args": ["-y", "mcp-remote", "https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/mcp"]
+      }
+    }
+  }
+  ```
+  またはリポジトリをクローンして `npx -y pnpm run build` 後にローカル stdio で接続する場合：
+  ```json
+  {
+    "mcpServers": {
+      "japan-foreign-workforce-data": {
+        "command": "node",
+        "args": ["/path/to/ssw-workforce-intel-mcp/dist/cli.js"]
       }
     }
   }
@@ -197,6 +227,10 @@ When combining internal CRM/ATS/ERP MCPs (e.g., `sugukuru-data`) with `ssw-workf
   2. `intel_generate_sales_pitch_pack`: 2025センサス・市町村産出額・農業派遣特例（3点セット/協議会/月1回巡回代行）・KP2MIロンボク・FY2026補助金（社労士法注記付）入りの提案JSON & Markdownデッキ生成。
   3. `intel_optimize_dispatch_relay`: 通年型65–70%×季節型30–35%の12か月労働強度マトリクスで待機ゼロ化リレーと `dispatch_change`（異動日から14日以内随時届出）を算出。
   4. `intel_plan_recruitment_leadtime`: ロンボクLPK（165〜245日）・国内転職（75〜95日・許可前就労不可）・社内リレー（7〜14日・開始後14日以内届出）を地方入管局COE日数＋2〜4月+15日バッファで逆算。
+- **柔軟な入力正規化・フォールバック・通信互換性**:
+  - **日英・インドネシア語・略称・JISコード `01`〜`47` 対応**: `茨城県` / `茨城` / `Ibaraki` / `08` / `JP-08` や特定技能19分野の日英・略称入力を自動正規化。`intel_get_ssw_stats` の `industry` 省略時は全19分野を集計、`intel_generate_sales_pitch_pack` の `targetStartMonth` 省略時は 4か月先を自動補完します。
+  - **賃金・送出枠・補助金フォールバック**: `intel_get_wage_by_industry` は特定技能19分野を JSIC 大分類または特定技能全国ベンチマークへ自動対応、`intel_get_wage_by_industry_tenure` は個別産業未収録時に全国「産業計」カーブへフォールバック。公開版でも KP2MI 送出機関集計とゲートウェイ不要の FY2026 公式補助金カタログ生成が動作し、`ESTAT_APP_ID` 未設定時は 2026年6月公式スナップショットをネイティブ配信（`degraded: false`, `stale: false`）します。
+  - **ステートレス＆オープン CORS 保証**: `POST /mcp` はステートレス単発実行と任意 4時間TTL `Mcp-Session-Id` セッションに両対応。全29ツールが `readOnlyHint: true`, `destructiveHint: false`, `idempotentHint: true`, `openWorldHint: false`（公開/ゲートウェイ未接続時）を設定。無認証の `MCP_EDITION=public` では `/mcp` と `/a2ui/*` がオープン CORS を許可（`sugukuru` / Bearer モードでは `ALLOWED_ORIGINS` を厳格検証し `403 forbidden_origin`）。
 - **Zero-PII Cross-MCP 運用**: 全29ツールが `containsPiiInValue()` による再帰的個人情報チェック（パスポート・在留カード・マイナンバー・16桁NIK・電話・メール拒否）を標準搭載。プロンプトは公開版 4本 / `sugukuru` 版 7本を提供。
 - **5つのゼロCSP MCP App UI (`ui://`) ＆ A2UI `v1.0` (`a2ui://` + `/a2ui/*`)**:
   - 既存の自己完結型 5画面（`pricing-simulator.html`, `market-map.html`, `gap-dashboard.html`, `stats-table.html`, `intel-command.html`）を維持しつつ、全29ツール向けの A2UI `v1.0`（`application/a2ui+json`）リソース・Stateless HTTP API（`/a2ui/catalog`, `/a2ui/surface`, `/a2ui/action`）を提供。
@@ -208,9 +242,9 @@ When combining internal CRM/ATS/ERP MCPs (e.g., `sugukuru-data`) with `ssw-workf
 npx -y pnpm install
 npx -y pnpm run ingest:validate
 npx -y pnpm run typecheck
-npx -y pnpm run test
+npx -y pnpm run test        # 34 ファイル / 331 テスト
 npx -y pnpm run build
-npx -y pnpm run release:check
+npx -y pnpm run release:check  # 118/118 公開リリース検査
 npx -y pnpm run start
 
 # Agentic Web モノレポ (`web/`)
@@ -224,16 +258,28 @@ npx -y pnpm --dir web run build
 
 ## Bahasa Indonesia
 
-Server Model Context Protocol (MCP) untuk analisis pasar tenaga kerja Pekerja Terampil Khusus (SSW / Tokutei Ginou) Jepang dan operasional penempatan sektor pertanian Sugukuru (**29 tool**, 5 MCP App UI, dukungan **A2UI v1.0** + monorepo Web Agentik `web/` + plugin Antigravity `plugins/japan-foreign-workforce-data/`, data resmi 2026: ISA 2026-06-30, Keputusan Kabinet 2026-01-23 19 bidang / kuota 805.700, Sensus Pertanian MAFF 2025, Upah Minimum FY2026 MHLW, KP2MI/SISKOP2MI, JFT-Basic & ASAT).
+Server Model Context Protocol (MCP) untuk analisis pasar tenaga kerja Pekerja Terampil Khusus (SSW / Tokutei Ginou) Jepang dan operasional penempatan sektor pertanian Sugukuru (**29 tool read-only**, 5 MCP App UI `csp: {}`, dukungan **A2UI v1.0** `application/a2ui+json` + monorepo Web Agentik `web/` + plugin Antigravity `plugins/japan-foreign-workforce-data/`, data resmi 2026: ISA 2026-06-30, Keputusan Kabinet 2026-01-23 19 bidang / kuota 805.700, Sensus Pertanian MAFF 2025, Upah Minimum FY2026 MHLW, KP2MI/SISKOP2MI, JFT-Basic & ASAT).
+
+### Koneksi Cepat (10 Detik, Tanpa API Key / Tanpa PII)
+- **Remote Streamable HTTP (`public`):** `https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/mcp` (mendukung eksekusi stateless `POST /mcp` maupun sesi `Mcp-Session-Id` 4 jam di memori, serta CORS terbuka saat `MCP_EDITION=public` tanpa Bearer token).
+- **Local stdio via `mcp-remote` atau clone lokal:** gunakan `npx -y mcp-remote https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/mcp` atau `node /path/to/ssw-workforce-intel-mcp/dist/cli.js`.
+- **Normalisasi Input & Fallback Cerdas:** Menerima nama prefektur JP/EN/singkatan/kode JIS `01`–`47`, nama 19 bidang SSW (JA/EN/ID/alias), `industry` / `targetStartMonth` opsional, fallback upah JSIC / nasional, agregasi kapasitas KP2MI publik, katalog subsidi FY2026 tanpa gateway, dan snapshot resmi bawaan 2026-06 (`degraded: false`, `stale: false` saat `ESTAT_APP_ID` kosong).
 
 ### Perintah Cepat (Windows & Linux/macOS)
 ```powershell
 npx -y pnpm install
 npx -y pnpm run ingest:validate
 npx -y pnpm run typecheck
-npx -y pnpm run test
+npx -y pnpm run test        # 34 file / 331 pengujian
 npx -y pnpm run build
+npx -y pnpm run release:check  # 118/118 pemeriksaan kepatuhan publik
 npx -y pnpm run start
+
+# Monorepo Web Agentik (`web/`)
+npx -y pnpm --dir web install
+npx -y pnpm --dir web run typecheck
+npx -y pnpm --dir web run test
+npx -y pnpm --dir web run build
 ```
 
 ---

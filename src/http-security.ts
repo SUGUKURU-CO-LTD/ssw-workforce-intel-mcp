@@ -285,6 +285,7 @@ export function createPayloadTooLargeResponse(
   origin: string | undefined,
   jsonRpc = false,
   requestHost?: string,
+  forcePublicOpenCors?: boolean,
 ): Response {
   const payload = jsonRpc
     ? {
@@ -310,6 +311,7 @@ export function createPayloadTooLargeResponse(
     }),
     origin,
     requestHost,
+    forcePublicOpenCors,
   );
 }
 
@@ -342,8 +344,9 @@ export function withCorsHeaders(
   response: Response,
   origin: string | undefined,
   requestHost?: string,
+  forcePublicOpenCors?: boolean,
 ): Response {
-  const publicOpen = isPublicOpenCorsMode();
+  const publicOpen = forcePublicOpenCors ?? isPublicOpenCorsMode();
   if (!publicOpen && (!origin || !isAllowedOrigin(origin, requestHost))) {
     return response;
   }
@@ -373,14 +376,16 @@ export function withCorsHeaders(
 export function createCorsPreflightResponse(
   origin: string | undefined,
   requestHost?: string,
+  forcePublicOpenCors?: boolean,
 ): Response {
+  const publicOpen = forcePublicOpenCors ?? isPublicOpenCorsMode();
   const headers = new Headers({
     "Access-Control-Allow-Methods": CORS_ALLOW_METHODS,
     "Access-Control-Allow-Headers": CORS_ALLOW_HEADERS,
     "Access-Control-Expose-Headers": CORS_EXPOSE_HEADERS,
     "Access-Control-Max-Age": CORS_MAX_AGE,
   });
-  if (isPublicOpenCorsMode()) {
+  if (publicOpen) {
     const allowOrigin = origin && origin.toLowerCase() !== "null" ? origin : "*";
     headers.set("Access-Control-Allow-Origin", allowOrigin);
     if (allowOrigin !== "*") {

@@ -8,13 +8,14 @@
 
 ## Included Components
 
-- **Remote MCP Server (`mcp_config.json`)**: `https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/mcp` (Streamable HTTP, Authentication: None / Public Read-Only)
+- **Remote MCP Server (`mcp_config.json`)**: `https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/mcp` via `"serverUrl"` (Streamable HTTP supporting both stateless `POST /mcp` single-request execution and optional 4-hour memory-only `Mcp-Session-Id` sessions; Authentication: None / Public Read-Only) with 5 `eager: true` starter tools (`intel_get_ssw_stats`, `intel_get_quota_status`, `intel_get_regional_dashboard`, `intel_get_minimum_wage_premium`, `intel_simulate_dispatch_unit_economics`)
 - **Skill (`skills/japan-workforce-analysis/SKILL.md`)**: Guides Antigravity agents across all 29 read-only tools, 5 MCP Apps, and A2UI `v1.0` surfaces
 - **Rules (`rules/AGENTS.md`)**: Enforces Zero-PII inputs, `degraded` fallback transparency, official statistical citations, and statutory compliance disclaimers
 - **Logo (`assets/logo.png`)**: 512×512 PNG plugin icon
 
 ## Key Capabilities
 
+- **Flexible Bilingual & JIS Input Normalization**: Accepts Japanese full names (`茨城県`, `東京都`), short names (`茨城`, `東京`), English/romaji (`Ibaraki`, `Tokyo`), JIS codes `01`–`47` (`08`, `JP-08`), and 19 SSW industries in JA/EN/ID/aliases.
 - **FY2026 Minimum Wage & Wage Benchmarks**: Compare all 47 prefectures' FY2026 minimum wages against MHLW wage surveys (through 2025) with explicit `minWageViolation` checks.
 - **19-Field SSW Quotas & Regional Gaps**: Track FY2024–2028 five-year acceptance targets (`805,700` total across 19 fields) against ISA resident counts, 2025 MAFF Agricultural Census, 2024 Agricultural Output, 11,900+ Registered Support Organizations, and KP2MI / JFT-Basic / ASAT indicators.
 - **Dispatch Unit Economics & Seasonal Relay**: Model monthly billing rate `B*`, Labor Standards Act Art. 12/26 standby allowances, Worker Dispatch Act Art. 23(5) margin rates, 12-month seasonal crop relays, and reverse-schedule recruitment lead times.
@@ -22,7 +23,7 @@
 
 ## Privacy, Terms & License
 
-- **Zero-PII & Read-Only**: All 29 tools set `readOnlyHint: true` and `destructiveHint: false`, enforcing NFKC Zero-PII input rejection with 4-hour ephemeral memory-only sessions.
+- **Zero-PII & Read-Only**: All 29 tools set `readOnlyHint: true`, `destructiveHint: false`, `idempotentHint: true`, and `openWorldHint: false`, enforcing NFKC Zero-PII input rejection with stateless `POST /mcp` execution and optional 4-hour ephemeral memory-only sessions.
 - **Privacy Policy**: https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/privacy
 - **Terms of Service**: https://japan-foreign-workforce-data-aeqvsod3aq-an.a.run.app/terms
 - **Repository**: https://github.com/SUGUKURU-CO-LTD/ssw-workforce-intel-mcp

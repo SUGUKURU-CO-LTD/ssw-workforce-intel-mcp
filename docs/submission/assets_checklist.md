@@ -9,7 +9,7 @@
 - **Anthropic Claude Connectors Directory:** [claude-connectors-submission.md](./claude-connectors-submission.md)
 - **OpenAI ChatGPT Apps Directory:** [chatgpt-apps-submission.md](./chatgpt-apps-submission.md)
 - **Antigravity Marketplace:** [antigravity-marketplace-submission.md](./antigravity-marketplace-submission.md)
-- **Antigravity プラグインバンドル:** [plugin.json](../../plugins/japan-foreign-workforce-data/plugin.json) / [mcp_config.json](../../plugins/japan-foreign-workforce-data/mcp_config.json)
+- **Antigravity プラグインバンドル:** [plugin.json](../../plugins/japan-foreign-workforce-data/plugin.json) / [mcp_config.json](../../plugins/japan-foreign-workforce-data/mcp_config.json)（`"serverUrl"` + 5 `eager: true` ツール構成）
 - **OpenAI 機械可読マニフェスト:** [openai-app-manifest.json](./openai-app-manifest.json)
 - **自動デプロイ・提出ランブック (`/goal` 用):** [AGENT_DEPLOY_AND_SUBMIT_PROMPT.md](./AGENT_DEPLOY_AND_SUBMIT_PROMPT.md)
 - **Privacy Policy:** [PRIVACY.md](../../PRIVACY.md) (`GET /privacy` でも同内容を配信)
@@ -51,10 +51,11 @@ OS フレームやウィンドウ枠を含めず、MCP App / クライアント�
 
 - [x] `npx -y pnpm run typecheck` がエラーゼロで通過
 - [x] `npx -y pnpm run build` が成功し、`dist/ui/*.html`・`dist/data/*`・`dist/data/submission/*` が揃うこと
-- [x] `npx -y pnpm run test` の全テストがグリーン（`33/33` ファイル・`310/310` テスト合格）
+- [x] `npx -y pnpm run test` の全テストがグリーン（`34/34` ファイル・`331/331` テスト合格）
 - [x] `npx -y pnpm run ingest:validate` が正常終了（`16/16` データセット合格）
-- [x] `npx -y pnpm run release:check`（公開エディション健全性チェック `115/115` 合格・失敗 `0`）
-- [x] 全 29 ツールに `readOnlyHint: true`・`destructiveHint: false`・`_meta.a2ui`（`a2ui://workforce/surface/{toolName}`）が付与されていること
+- [x] `npx -y pnpm run release:check`（公開エディション健全性チェック `118/118` 合格・失敗 `0`）
+- [x] `& "C:\Program Files\Git\bin\bash.exe" scripts/leak-scan.sh --public-strict`（Windows Git Bash）でリーク・非公開URLゼロを確認
+- [x] 全 29 ツールに `readOnlyHint: true`・`destructiveHint: false`・`idempotentHint: true`・`openWorldHint: false`・`_meta.a2ui`（`a2ui://workforce/surface/{toolName}`）および日英/略称/JIS `01`〜`47` 柔軟入力正規化が付与されていること
 - [x] 全 5 UI リソースが `csp: {}`（外部ネットワーク通信ゼロ）かつライト／ダークテーマ両対応であること
 
 ---
@@ -71,7 +72,7 @@ OS フレームやウィンドウ枠を含めず、MCP App / クライアント�
 - [x] `GET /.well-known/mcp.json` が `200 OK`（`Access-Control-Allow-Origin: *`, `ui_resources` 5件, `a2ui_endpoints.version: "1.0"`）を返却
 - [x] `GET /a2ui/catalog` ＆ `POST /a2ui/surface` が `200 OK`（A2UI `v1.0` `application/a2ui+json`）を返却
 - [x] `GET /.well-known/openai-apps-challenge` が `200 OK` で有効なチャレンジトークンを返却
-- [x] `OPTIONS /mcp` ＆ `POST /mcp`（`initialize` → `tools/list` 29件 → `resources/list` → `tools/call`）が本番疎通済み
+- [x] `OPTIONS /mcp` ＆ `OPTIONS /a2ui/surface` ＆ `GET /a2ui/catalog`（無認証 `public` モードでオープン CORS + `Access-Control-Expose-Headers: Mcp-Session-Id, MCP-Protocol-Version`）と `POST /mcp`（ステートレス単発実行 ＆ ステートフル `initialize` → `tools/list` 29件 → `resources/list` → `tools/call`）、単独 `GET /mcp`（即時 `405` / ブラウザ HTML `302 -> /docs`）が本番疎通済み
 
 ---
 

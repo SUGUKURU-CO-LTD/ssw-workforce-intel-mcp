@@ -13,7 +13,7 @@
  */
 
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import type { Hono } from "hono";
+import type { Context, Hono } from "hono";
 import type { McpEdition } from "../core/index.js";
 import {
   checkRateLimit,
@@ -56,11 +56,28 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function getRequestHost(c: Context): string | undefined {
+  return (
+    c.req.header("x-forwarded-host")?.split(",")[0]?.trim() ||
+    c.req.header("host")?.trim() ||
+    undefined
+  );
+}
+
+function isRoutePublicOpenCors(edition: McpEdition, bearerToken?: string): boolean {
+  if (edition !== "public") return false;
+  if ((bearerToken ?? "").trim()) return false;
+  if ((process.env.INTEL_MCP_BEARER_TOKEN ?? "").trim()) return false;
+  return true;
+}
+
 function jsonWithCors(
   payload: unknown,
   status: number,
   origin: string | undefined,
   contentType = "application/json; charset=utf-8",
+  requestHost?: string,
+  openPublicCors?: boolean,
 ): Response {
   return withCorsHeaders(
     new Response(JSON.stringify(payload), {
@@ -71,6 +88,8 @@ function jsonWithCors(
       },
     }),
     origin,
+    requestHost,
+    openPublicCors,
   );
 }
 
@@ -90,6 +109,8 @@ function streamMessages(
   messages: readonly A2uiAgentToRendererMessage[],
   format: "sse" | "ndjson",
   origin: string | undefined,
+  requestHost?: string,
+  openPublicCors?: boolean,
 ): Response {
   const encoder = new TextEncoder();
   const body = new ReadableStream<Uint8Array>({
@@ -118,6 +139,8 @@ function streamMessages(
       },
     }),
     origin,
+    requestHost,
+    openPublicCors,
   );
 }
 
@@ -130,10 +153,9 @@ export function registerA2uiHttpRoutes(app: Hono, options: A2uiHttpRouteOptions)
   // Shared security middleware for all /a2ui/* endpoints
   app.use("/a2ui/*", async (c, next) => {
     const origin = c.req.header("origin");
-    const requestHost =
-      c.req.header("x-forwarded-host")?.split(",")[0]?.trim() ||
-      c.req.header("host")?.trim();
-    if (origin && !isAllowedOrigin(origin, requestHost)) {
+    const requestHost = getRequestHost(c);
+    const openPublicCors = isRoutePublicOpenCors(edition, bearerToken);
+    if (!openPublicCors && origin && !isAllowedOrigin(origin, requestHost)) {
       return new Response(
         JSON.stringify({
           error: "forbidden_origin",
@@ -151,7 +173,7 @@ export function registerA2uiHttpRoutes(app: Hono, options: A2uiHttpRouteOptions)
 
     // Handle CORS preflight BEFORE rate limit & Bearer token check
     if (c.req.method === "OPTIONS") {
-      return createCorsPreflightResponse(origin, requestHost);
+      return createCorsPreflightResponse(origin, requestHost, openPublicCors);
     }
 
     // Rate limit BEFORE Bearer auth to protect against token brute-force & flood
@@ -174,6 +196,7 @@ export function registerA2uiHttpRoutes(app: Hono, options: A2uiHttpRouteOptions)
         ),
         origin,
         requestHost,
+        openPublicCors,
       );
     }
 
@@ -196,6 +219,7 @@ export function registerA2uiHttpRoutes(app: Hono, options: A2uiHttpRouteOptions)
           ),
           origin,
           requestHost,
+          openPublicCors,
         );
       }
     }
@@ -207,16 +231,27 @@ export function registerA2uiHttpRoutes(app: Hono, options: A2uiHttpRouteOptions)
   // GET /a2ui/catalog — returns the edition-aware A2UI v1.0 catalog
   app.get("/a2ui/catalog", (c) => {
     const origin = c.req.header("origin");
-    return jsonWithCors(getWorkforceCatalog(edition), 200, origin);
+    const requestHost = getRequestHost(c);
+    const openPublicCors = isRoutePublicOpenCors(edition, bearerToken);
+    return jsonWithCors(
+      getWorkforceCatalog(edition),
+      200,
+      origin,
+      "application/json; charset=utf-8",
+      requestHost,
+      openPublicCors,
+    );
   });
 
   // POST /a2ui/surface — 1-RTT tool execution + full A2UI v1.0 surface sequence
   app.post("/a2ui/surface", async (c) => {
     const origin = c.req.header("origin");
+    const requestHost = getRequestHost(c);
+    const openPublicCors = isRoutePublicOpenCors(edition, bearerToken);
 
     const bodyResult = await readBoundedRequestText(c.req.raw, MAX_REQUEST_BODY_BYTES);
     if (!bodyResult.ok) {
-      return createPayloadTooLargeResponse(origin, false);
+      return createPayloadTooLargeResponse(origin, false, requestHost, openPublicCors);
     }
 
     let body: unknown;
@@ -227,6 +262,9 @@ export function registerA2uiHttpRoutes(app: Hono, options: A2uiHttpRouteOptions)
         { error: "invalid_json", message: "Request body must be valid JSON." },
         400,
         origin,
+        "application/json; charset=utf-8",
+        requestHost,
+        openPublicCors,
       );
     }
 
@@ -244,6 +282,9 @@ export function registerA2uiHttpRoutes(app: Hono, options: A2uiHttpRouteOptions)
         },
         400,
         origin,
+        "application/json; charset=utf-8",
+        requestHost,
+        openPublicCors,
       );
     }
 
@@ -252,6 +293,9 @@ export function registerA2uiHttpRoutes(app: Hono, options: A2uiHttpRouteOptions)
         { error: "invalid_request", message: "`toolName` (non-empty string) is required." },
         400,
         origin,
+        "application/json; charset=utf-8",
+        requestHost,
+        openPublicCors,
       );
     }
 
@@ -262,6 +306,9 @@ export function registerA2uiHttpRoutes(app: Hono, options: A2uiHttpRouteOptions)
         { error: "invalid_request", message: "`arguments` must be a JSON object when provided." },
         400,
         origin,
+        "application/json; charset=utf-8",
+        requestHost,
+        openPublicCors,
       );
     }
 
@@ -275,6 +322,9 @@ export function registerA2uiHttpRoutes(app: Hono, options: A2uiHttpRouteOptions)
           },
           400,
           origin,
+          "application/json; charset=utf-8",
+          requestHost,
+          openPublicCors,
         );
       }
       surfaceId = body.surfaceId.trim();
@@ -287,6 +337,9 @@ export function registerA2uiHttpRoutes(app: Hono, options: A2uiHttpRouteOptions)
         { error: "unknown_tool", message: `Unknown tool: ${toolName}` },
         404,
         origin,
+        "application/json; charset=utf-8",
+        requestHost,
+        openPublicCors,
       );
     }
 
@@ -302,6 +355,9 @@ export function registerA2uiHttpRoutes(app: Hono, options: A2uiHttpRouteOptions)
           },
           400,
           origin,
+          "application/json; charset=utf-8",
+          requestHost,
+          openPublicCors,
         );
       }
 
@@ -316,13 +372,13 @@ export function registerA2uiHttpRoutes(app: Hono, options: A2uiHttpRouteOptions)
 
       const accept = (c.req.header("accept") ?? "").toLowerCase();
       if (streamFlag || accept.includes("text/event-stream")) {
-        return streamMessages(messages, "sse", origin);
+        return streamMessages(messages, "sse", origin, requestHost, openPublicCors);
       }
       if (accept.includes("application/x-ndjson") || accept.includes("application/jsonl")) {
-        return streamMessages(messages, "ndjson", origin);
+        return streamMessages(messages, "ndjson", origin, requestHost, openPublicCors);
       }
 
-      return jsonWithCors(messages, 200, origin, A2UI_MIME_TYPE);
+      return jsonWithCors(messages, 200, origin, A2UI_MIME_TYPE, requestHost, openPublicCors);
     } catch (err) {
       logger.error({ err, toolName }, "Unhandled error in POST /a2ui/surface");
       return jsonWithCors(
@@ -332,6 +388,9 @@ export function registerA2uiHttpRoutes(app: Hono, options: A2uiHttpRouteOptions)
         },
         500,
         origin,
+        "application/json; charset=utf-8",
+        requestHost,
+        openPublicCors,
       );
     }
   });
@@ -339,10 +398,12 @@ export function registerA2uiHttpRoutes(app: Hono, options: A2uiHttpRouteOptions)
   // POST /a2ui/action — Inbound A2UI v1.0 action (or legacy v0.8 userAction) -> [updateDataModel]
   app.post("/a2ui/action", async (c) => {
     const origin = c.req.header("origin");
+    const requestHost = getRequestHost(c);
+    const openPublicCors = isRoutePublicOpenCors(edition, bearerToken);
 
     const bodyResult = await readBoundedRequestText(c.req.raw, MAX_REQUEST_BODY_BYTES);
     if (!bodyResult.ok) {
-      return createPayloadTooLargeResponse(origin, false);
+      return createPayloadTooLargeResponse(origin, false, requestHost, openPublicCors);
     }
 
     let body: unknown;
@@ -353,6 +414,9 @@ export function registerA2uiHttpRoutes(app: Hono, options: A2uiHttpRouteOptions)
         { error: "invalid_json", message: "Request body must be valid JSON." },
         400,
         origin,
+        "application/json; charset=utf-8",
+        requestHost,
+        openPublicCors,
       );
     }
 
@@ -366,6 +430,9 @@ export function registerA2uiHttpRoutes(app: Hono, options: A2uiHttpRouteOptions)
         },
         400,
         origin,
+        "application/json; charset=utf-8",
+        requestHost,
+        openPublicCors,
       );
     }
 
@@ -379,6 +446,9 @@ export function registerA2uiHttpRoutes(app: Hono, options: A2uiHttpRouteOptions)
         },
         400,
         origin,
+        "application/json; charset=utf-8",
+        requestHost,
+        openPublicCors,
       );
     }
 
@@ -390,6 +460,9 @@ export function registerA2uiHttpRoutes(app: Hono, options: A2uiHttpRouteOptions)
         },
         400,
         origin,
+        "application/json; charset=utf-8",
+        requestHost,
+        openPublicCors,
       );
     }
 
@@ -403,6 +476,9 @@ export function registerA2uiHttpRoutes(app: Hono, options: A2uiHttpRouteOptions)
         },
         400,
         origin,
+        "application/json; charset=utf-8",
+        requestHost,
+        openPublicCors,
       );
     }
 
@@ -411,6 +487,9 @@ export function registerA2uiHttpRoutes(app: Hono, options: A2uiHttpRouteOptions)
         { error: "unknown_tool", message: `Unknown tool: ${resolved.toolName}` },
         404,
         origin,
+        "application/json; charset=utf-8",
+        requestHost,
+        openPublicCors,
       );
     }
 
@@ -426,6 +505,9 @@ export function registerA2uiHttpRoutes(app: Hono, options: A2uiHttpRouteOptions)
           },
           400,
           origin,
+          "application/json; charset=utf-8",
+          requestHost,
+          openPublicCors,
         );
       }
 
@@ -438,7 +520,7 @@ export function registerA2uiHttpRoutes(app: Hono, options: A2uiHttpRouteOptions)
         normalized.action.surfaceId,
       );
 
-      return jsonWithCors(patch, 200, origin, A2UI_MIME_TYPE);
+      return jsonWithCors(patch, 200, origin, A2UI_MIME_TYPE, requestHost, openPublicCors);
     } catch (err) {
       logger.error(
         { err, toolName: resolved.toolName, actionName: normalized.action.name },
@@ -451,6 +533,9 @@ export function registerA2uiHttpRoutes(app: Hono, options: A2uiHttpRouteOptions)
         },
         500,
         origin,
+        "application/json; charset=utf-8",
+        requestHost,
+        openPublicCors,
       );
     }
   });

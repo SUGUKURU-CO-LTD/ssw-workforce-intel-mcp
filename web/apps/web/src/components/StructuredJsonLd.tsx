@@ -12,7 +12,7 @@ export function StructuredJsonLd(): React.JSX.Element {
       {
         "@type": "Service",
         name: "特定技能「農業」派遣 × A2UI リアルタイム経営シミュレーター",
-        serviceType: "特定技能外国人 農業労働者派遣・登録支援機関サービス",
+        serviceType: "特定技能外国人 農業労働者派遣・登録支援機関提携支援サービス",
         areaServed: {
           "@type": "Country",
           name: "Japan",
